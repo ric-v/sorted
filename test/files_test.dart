@@ -1,0 +1,109 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:sorted/book.dart';
+import 'package:sorted/device/local_device.dart';
+
+class _Paths extends PathProviderPlatform {
+  _Paths(this.dir);
+  final String dir;
+  @override
+  Future<String?> getApplicationSupportPath() async => dir;
+}
+
+class _Picker extends FileSelectorPlatform {
+  String? next;
+  @override
+  Future<XFile?> openFile({List<XTypeGroup>? acceptedTypeGroups, String? initialDirectory, String? confirmButtonText}) async => next == null ? null : XFile(next!);
+  @override
+  Future<FileSaveLocation?> getSaveLocation({List<XTypeGroup>? acceptedTypeGroups, SaveDialogOptions options = const SaveDialogOptions()}) async => next == null ? null : FileSaveLocation(next!);
+}
+
+/// The computer version on real files: one finance.json in a synced folder, shared with another device.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory dir;
+  late File file;
+  final picker = _Picker();
+  setUp(() {
+    dir = Directory.systemTemp.createTempSync('sorted');
+    file = File('${dir.path}/My Drive/finance.json')..createSync(recursive: true)..writeAsStringSync(File('test/sample.json').readAsStringSync());
+    PathProviderPlatform.instance = _Paths('${dir.path}/app');
+    FileSelectorPlatform.instance = picker;
+    picker.next = file.path;
+  });
+  tearDown(() => dir.deleteSync(recursive: true));
+  Future<LocalDevice> open() async {
+    final d = LocalDevice(wait: Duration.zero);
+    await d.open();
+    return d;
+  }
+
+  Map<String, dynamic> inFile() => jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+  Iterable<dynamic> rows() => inFile()['transactions'] as List;
+
+  test('changes reach the picked file, and what others wrote comes back', () async {
+    final a = await open();
+    expect(a.history, isNull);
+    await a.chooseFile();
+    expect(a.state['syncError'], '');
+    expect(a.state['cloudWhere'], 'Google Drive');
+    final before = rows().length;
+    expect(await a.add({'payee': 'Corner Cafe', 'amount': 250, 'category': 'Eating out and delivery', 'account': 'Cash', 'note': '', 'tags': '', 'split': []}), true);
+    await a.sync();
+    expect(rows().length, before + 1);
+
+    // Another device adds a row and changes a limit.
+    final other = inFile(), row = Map<String, dynamic>.of((other['transactions'] as List).last as Map<String, dynamic>);
+    (other['transactions'] as List).add({...row, 'id': 'other-1', 'payee': 'From elsewhere', 'updated_at': '2027-01-01T00:00:00Z'});
+    file.writeAsStringSync(jsonEncode(other));
+    await a.resumed();
+    expect(Book(a.state, a.history).all.any((e) => e.payee == 'From elsewhere'), true);
+    expect(rows().length, before + 2);
+    expect(await a.copies(), isNotEmpty);
+    a.dispose();
+
+    // Opened again, everything is still there and nothing is counted twice.
+    final b = await open();
+    await b.sync();
+    final cafe = Book(b.state, b.history).all.where((e) => e.payee == 'Corner Cafe' && e.paise == 25000 && e.account == 'Cash');
+    expect(cafe.length, 1);
+    expect(rows().length, before + 2);
+    b.dispose();
+  });
+
+  test('a file that is not ours is left alone', () async {
+    final a = await open();
+    file.writeAsStringSync('{"hello": 1}');
+    await a.chooseFile();
+    expect(a.history, isNull);
+    expect(a.state['histError'], isNotEmpty);
+    expect(file.readAsStringSync(), '{"hello": 1}');
+    file.writeAsStringSync(File('test/sample.json').readAsStringSync());
+    await a.chooseFile();
+    file.writeAsStringSync('half a fi');
+    await a.pref('saving', 100);
+    await a.sync();
+    expect(a.state['syncError'], isNotEmpty);
+    expect(file.readAsStringSync(), 'half a fi');
+    a.dispose();
+  });
+
+  test('a monthly update is merged and keeps your edits', () async {
+    final a = await open();
+    await a.chooseFile();
+    final e = Book(a.state, a.history).all.firstWhere((e) => e.onStatement && e.category == 'Shopping');
+    await a.edit(e.id, {...e.toEdit(), 'category': 'Groceries'});
+    await a.sync();
+    final update = File('${dir.path}/finance-update.json')..writeAsStringSync(File('test/sample.json').readAsStringSync());
+    picker.next = update.path;
+    await a.loadUpdate();
+    await a.sync();
+    expect(Book(a.state, a.history).all.firstWhere((x) => x.day == e.day && x.payee == e.payee && x.paise == e.paise).category, 'Groceries');
+    expect(a.state['cloud'], file.path);
+    a.dispose();
+  });
+}

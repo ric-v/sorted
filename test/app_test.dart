@@ -1,0 +1,218 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sorted/app.dart';
+import 'package:sorted/icons.dart';
+import 'package:sorted/pages/home.dart';
+import 'package:sorted/parts.dart';
+import 'package:sorted/sheets/others.dart';
+import 'package:sorted/sheets/payment.dart';
+import 'package:sorted/shell.dart';
+import 'package:sorted/ui.dart';
+
+import 'fake_device.dart';
+import 'shots_test.dart' show loadFonts, shot, start, through;
+
+/// What people do in the app, tapped through on made-up data.
+void main() {
+  setUpAll(loadFonts);
+  setUp(Fold.open.clear);
+  BuildContext at(WidgetTester t) => t.element(find.byType(Shell));
+  Finder key(String label) => find.bySemanticsLabel(label);
+  Future<void> tap(WidgetTester t, Finder f) async {
+    await t.ensureVisible(f.first);
+    await t.pumpAndSettle();
+    await t.tap(f.first);
+    await t.pumpAndSettle();
+  }
+
+  testWidgets('adds an expense with a split and a tag', (t) async {
+    final d = FakeDevice(), app = await start(t, d), before = app.book.safe!.today;
+    await tap(t, key('Add an expense'));
+    await shot(t, 'sheet-add');
+    await t.enterText(find.byType(TextField).at(1), '500');
+    await t.enterText(find.byType(TextField).at(2), 'Corner Cafe');
+    await tap(t, find.text('Eating out').last);
+    await tap(t, find.text('Tags, split and receipt'));
+    await tap(t, find.text('Split with someone'));
+    await t.enterText(find.widgetWithText(TextField, 'Name'), 'Asha');
+    await tap(t, find.text('Add').last);
+    expect(find.text('Your part is ₹250. Only that counts as spending.'), findsOneWidget);
+    await tap(t, find.text('New tag'));
+    await t.enterText(find.widgetWithText(TextField, 'Beach trip'), '#Hills');
+    await tap(t, find.text('Add').last);
+    await shot(t, 'sheet-add-full');
+    await tap(t, find.text('Save'));
+    final e = app.book.all.firstWhere((e) => e.payee == 'Corner Cafe' && e.day == app.book.today);
+    expect((e.paise, e.mine, e.category, e.tags, e.account), (50000, 25000, 'Eating out and delivery', 'Hills', 'Cash'));
+    expect(app.book.safe!.today - before, 25000);
+    app.goPlan(Plan.shared);
+    await t.pumpAndSettle();
+    await tap(t, find.text('Asha'));
+    await shot(t, 'sheet-debt');
+    await tap(t, find.text('Paid back'));
+    expect(app.book.debts, isEmpty);
+    expect(find.text('All paid back'), findsOneWidget);
+  });
+
+  testWidgets('sorting a payment tags the ones like it, and can be undone', (t) async {
+    final d = FakeDevice(), app = await start(t, d);
+    for (var i = 0; i < 3; i++) {
+      await d.add({'payee': 'Moss Lane Stores', 'amount': 100 + i, 'category': '', 'account': 'Kotak', 'note': '', 'tags': '', 'split': []});
+    }
+    app.go(Tab.review);
+    await t.pumpAndSettle();
+    expect(find.text('Moss Lane Stores'), findsOneWidget);
+    await tap(t, find.text('Shopping'));
+    expect(app.book.all.where((e) => e.payee == 'Moss Lane Stores' && e.category == 'Shopping').length, 3);
+    expect(find.text('2 more like Moss Lane Stores tagged Shopping'), findsOneWidget);
+    await shot(t, 'review-toast');
+    await tap(t, find.text('Undo').last);
+    expect(app.book.all.where((e) => e.payee == 'Moss Lane Stores' && e.category == 'Shopping').length, 1);
+    await t.pump(const Duration(seconds: 13));
+  });
+
+  testWidgets('a card pushed to the left is skipped', (t) async {
+    final app = await start(t, FakeDevice());
+    app.go(Tab.review);
+    await t.pumpAndSettle();
+    final first = app.book.toReview[0].payee, second = app.book.toReview[1].payee;
+    expect(find.text(first), findsOneWidget);
+    await t.drag(find.text(first), const Offset(-160, 0));
+    await t.pumpAndSettle();
+    expect(find.text(second), findsOneWidget);
+    expect(app.book.toReview.length, 2);
+  });
+
+  testWidgets('search understands amounts and months, and opens pages', (t) async {
+    final app = await start(t, FakeDevice());
+    await t.tap(find.byType(TextField).first);
+    await t.pumpAndSettle();
+    expect(app.tab, Tab.find);
+    await t.enterText(find.byType(TextField).first, 'over 5000 october');
+    await t.pumpAndSettle();
+    await shot(t, 'find-words');
+    final want = app.book.all.where((e) => e.day.startsWith('2026-10') && e.paise > 500000).length;
+    expect(find.textContaining('$want payment'), findsOneWidget);
+    await t.enterText(find.byType(TextField).first, 'car loan');
+    await t.pumpAndSettle();
+    await tap(t, find.text('Car loan').first);
+    expect((app.tab, app.plan), (Tab.plan, Plan.loan));
+    expect(t.widget<TextField>(find.byType(TextField).first).controller!.text, '');
+    expect(app.back(), true);
+    expect(app.plan, Plan.overview);
+  });
+
+  testWidgets('budget, bills, payday, loan and Home can be changed', (t) async {
+    final d = FakeDevice(), app = await start(t, d);
+    app.goPlan(Plan.budget);
+    await t.pumpAndSettle();
+    await tap(t, find.text('Groceries'));
+    await shot(t, 'sheet-budget');
+    await t.enterText(find.byType(TextField).at(1), '9000');
+    await tap(t, find.text('Save'));
+    expect(app.book.budget(app.month).firstWhere((r) => r.name == 'Groceries').limit, 900000);
+
+    openBill(at(t), null);
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField).at(1), 'Gym');
+    await t.enterText(find.byType(TextField).at(2), '1,500');
+    await shot(t, 'sheet-bill');
+    await tap(t, find.text('Save'));
+    expect(app.book.upcoming.any((b) => b['name'] == 'Gym' && b['paise'] == 150000), true);
+
+    app.goPlan(Plan.payday);
+    await t.pumpAndSettle();
+    final fund = app.book.fund;
+    await tap(t, find.text('Move to the emergency fund'));
+    expect(app.book.steps(app.book.paydayMonth).done, {'fund'});
+    expect(app.book.fund, greaterThan(fund));
+    await tap(t, find.text('Move to the emergency fund'));
+    expect(app.book.fund, fund);
+
+    app.goPlan(Plan.loan);
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byType(Slider));
+    await t.drag(find.byType(Slider), const Offset(60, 0));
+    await t.pumpAndSettle();
+    expect(app.book.extraLoan, isNot(5000));
+
+    app.go(Tab.home);
+    await t.pumpAndSettle();
+    openHomeEditor(at(t));
+    await t.pumpAndSettle();
+    await shot(t, 'sheet-edit-home');
+    await tap(t, find.text('Money in and out'));
+    await tap(t, find.byWidgetPredicate((w) => w is Key2 && w.icon == Ico.x));
+    expect(app.book.pref('homeView')['on'], contains('flow'));
+  });
+
+  testWidgets('every sheet and Home section opens on a small phone', (t) async {
+    final d = FakeDevice(phone: true, extra: {'sources': {'com.kotak': {'label': 'Kotak811'}}, 'hidden': {'com.kotak': 1}, 'remind': {'on': true, 'h': 22, 'm': 0}}), app = await start(t, d, size: const Size(320, 640));
+    await d.pref('homeView', {'order': [], 'on': ['need', 'look', 'latest', 'plans', 'bills', 'bal', 'owe', 'where', 'pay', 'flow', 'tiles']});
+    await t.pumpAndSettle();
+    await through(t, 'small-home-full');
+    for (final x in ['Days', 'Accounts', 'Months']) {
+      await tap(t, find.text(x));
+      await shot(t, 'small-look-$x');
+    }
+    final b = app.book, sheets = <String, void Function(BuildContext)>{
+      'safe': openSafe,
+      'day': (c) => openDay(c, '2026-12-20'),
+      'account': (c) => openAccount(c, 'Kotak'),
+      'card': (c) => openAccount(c, 'HDFC card'),
+      'rent': (c) => openBudgetLine(c, b.budget(b.thisMonth).firstWhere((r) => r.share > 0).name),
+      'bills': openBills,
+      'bill': (c) => openBill(c, b.upcoming.first),
+      'categories': (c) => openCategories(c, b.thisMonth),
+      'payment': (c) => openPayment(c, b.all.first),
+      'category': openNewCategory,
+    };
+    for (final MapEntry(:key, :value) in sheets.entries) {
+      value(at(t));
+      await t.pumpAndSettle();
+      await shot(t, 'small-sheet-$key');
+      Navigator.of(at(t)).popUntil((r) => r.isFirst);
+      await t.pumpAndSettle();
+    }
+    Fold.open.addAll(['Steps that are on', 'Notifications', 'Apps to read', 'Your data', 'What the app ignored']);
+    app.go(Tab.setup);
+    await t.pumpAndSettle();
+    await through(t, 'small-phone-setup');
+    await tap(t, find.text('HDFC Bank').last);
+    expect(d.asked, contains('source'));
+  });
+
+  testWidgets('works with no data yet', (t) async {
+    final d = FakeDevice(file: false), app = await start(t, d);
+    await shot(t, 'empty-home');
+    for (final x in Tab.values) {
+      app.go(x);
+      await t.pumpAndSettle();
+    }
+    for (final x in Plan.values) {
+      app.goPlan(x);
+      await t.pumpAndSettle();
+    }
+    app.go(Tab.home);
+    await t.pumpAndSettle();
+    await tap(t, find.text('Open your finance.json'));
+    expect(d.asked, ['chooseFile']);
+  });
+
+  testWidgets('the opening logo lifts onto Home', (t) async {
+    t.view
+      ..physicalSize = const Size(390, 844)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final app = App(FakeDevice());
+    await t.pumpWidget(SortedApp(app));
+    for (var i = 0; i < 17; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+      await shot(t, 'hello-${'$i'.padLeft(2, '0')}');
+    }
+    await t.pumpAndSettle();
+    expect(app.opened, true);
+    expect(find.text('Safe to spend today'), findsOneWidget);
+    await tap(t, find.text('Safe to spend today'));
+    expect(find.text('How it is worked out'), findsOneWidget);
+  });
+}

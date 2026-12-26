@@ -1,0 +1,41 @@
+import 'bills.dart';
+import 'json.dart';
+import 'ledger.dart';
+import 'parser.dart';
+
+enum Took { nothing, payment, other }
+
+/// What one alert or bank SMS changes in the ledger: a payment, a bill that is due, a balance.
+///
+/// [through] is the last statement day of each account, to leave out older messages when past SMS are read. It is null for a new message.
+Took takeIn(Ledger l, String pkg, bool bank, String label, String title, String body, int when, [Json? through]) {
+  final r = parse(bank, label, title, body, l.accounts);
+  // Only counts are kept for what is dropped, never the text.
+  void count(String k) => l.box('stats')[k] = whole(l.box('stats'), k) + 1;
+  // Nothing of a login code or of a message that is not from a bank is looked at any further.
+  if (r.why == 'code' || r.why == 'not a bank message') {
+    if (through == null) count(r.why == 'code' ? 'codes' : 'skipped');
+    return Took.nothing;
+  }
+  final t = clean(title), acct = r.kind == Kind.drop ? account(t.isEmpty ? clean(body) : '$t\n${clean(body)}', bank ? label : '', l.accounts) : r.account;
+  var got = Took.nothing;
+  if (r.kind == Kind.drop) {
+    final b = readBill(title, body, acct, when);
+    if (b != null && keepBill(l, b)) {
+      got = Took.other;
+      if (b['src'] == 'card' && (DateTime.now().millisecondsSinceEpoch - when).abs() < dayMs) l.fresh.add(b);
+    }
+  } else if (through == null || r.account.isEmpty || dayAt(when).compareTo(str(through, r.account)) > 0) {
+    // The salary is money into the usual account that is at least 70% of the last one.
+    final pay = l.box('salary');
+    if (r.kind == Kind.payment && !r.out && r.category == 'Money in' && pay.containsKey('paise') && r.account == pay['account'] && r.paise * 10 >= whole(pay, 'paise') * 7) r.category = 'Salary';
+    if (l.add(pkg, r, when)) got = Took.payment;
+  }
+  final left = acct.isEmpty ? -1 : balance(body, acct.contains('card')), have = map(l.box('balances'), acct);
+  if (left >= 0 && (have == null || whole(have, 'at') < when)) {
+    l.box('balances')[acct] = <String, dynamic>{'paise': left, 'at': when};
+    if (got == Took.nothing) got = Took.other;
+  }
+  if (got == Took.nothing && r.kind == Kind.drop && through == null) count('skipped');
+  return got;
+}

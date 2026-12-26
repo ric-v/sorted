@@ -1,0 +1,204 @@
+enum Kind { drop, payment, unsure }
+
+/// What one alert says.
+class Alert {
+  Kind kind = Kind.drop;
+  String why = '';
+  bool out = true;
+  int paise = 0;
+  String payee = '', account = '', ref = '', category = '', text = '';
+
+  /// False for own transfers, card bill payments and money received.
+  bool spending = true;
+}
+
+RegExp _p(String s) => RegExp(s, caseSensitive: false);
+
+const _num = r'([0-9][0-9,]*(?:\.[0-9]{1,2})?)';
+const _end = r'(?=\s+(?:on|via|using|from|for|dated|ref|upi|avl|avbl|bal|not|if|at \d|is|was|has|credited|successfully|towards)\b|\s*[.;,(\n]|\s*-\s|\s*$)';
+
+/// Login codes. A match is dropped before anything is kept.
+final _otp = _p(r"\bO\.?T\.?P\b|one[- ]?time[- ]?(pass|pin|code)|verification code|security code|login code|passcode|\b(code|password|pin) (is|:)|\bis (your|the) .{0,30}(code|password|pin)\b|(do not|don't|never) share (this|the|your) (code|pin|password)");
+final _codeOnly = _p(r'\bcode\b.{0,20}\b\d{4,8}\b|\b\d{4,8}\b.{0,20}\bcode\b');
+final _amt = _p(r'(?:\bRs\.?|\bINR|₹)\s*' + _num + r'|\b' + _num + r'\s*(?:INR|rupees)\b');
+final _balance = _p(r'(bal(ance)?|limit|lmt|avl|avbl|available|outstanding|total due|o/s)\W*(is|of|:)?\W*$');
+final _notDone = _p(r"\bdeclined\b|\bfailed\b|unsuccessful|not successful|could not be|couldn't|has requested|requested (money|rs|inr|₹)|collect request|payment request|\bwill be (auto[- ]?)?(debited|deducted|charged)|\bto be debited|\bis due\b|due (on|date|by)|\bdue:|overdue|statement (is|for|has)|bill (is )?generated|minimum (amount|due)|min(imum)? amt|upcoming|scheduled|reminder|mandate (is |has been )?(created|registered|set)|autopay (is |has been )?(set|created|registered)");
+final _promo = _p(r'\b(offer|win|flat|upto|up to|get|earn|save|apply now|pre-?approved|eligible|discount|coupon|voucher|click here|t&c|invest now|hurry|limited period)\b');
+final _out = _p(r'\b(debited|spent|sent|paid|withdrawn|deducted|charged|purchase[d]?|dr\.?)\b|\bdebit (of|for|alert)\b|\b(txn|transaction|payment) (of|for)\b');
+final _into = _p(r'\b(credited|received|refund(ed)?|reversed|reversal|deposited|cashback of)\b|\bcredit (of|alert)\b|\bpaid you\b|\bsent you\b');
+final _toMe = _p(r'\byour?\b.{0,60}\bcredited\b|\bcredited (to|in) (your|a/c|ac|acct|account)|\breceived\b|\brefund|\breversed\b|\breversal\b|\bpaid you\b|\bsent you\b|\bcredit (of|alert)\b|\bdeposited\b');
+final _strongOut = _p(r"\b(debited|spent|withdrawn|deducted|charged)\b|^\W*sent (rs|inr|₹)|\bsent (rs|inr|₹)|\byou(?:'ve| have)? (paid|sent)\b|\bpaid (rs|inr|₹)");
+final _maybe = _p(r'\b(txn|transaction|payment|a/c|acct|upi|card)\b');
+final _bank = _p(r'kotak|hdfc|icici|idfc|yes ?bank|yesbnk|scapia|federal|fedbnk|canara|canbnk|\bsbi\b|axis');
+final _acctMask = _p(r'(a/?c|acct?|account|card|ending)\.?\s*(no\.?|number|with|in|ending)?\s*[xX*.]*\s*\d{3,4}\b');
+final _cardBill = _p(r'payment .{0,60}(received|credited).{0,60}(credit )?card|received .{0,60}towards your .{0,40}card|(credit )?card (bill )?payment|bill ?payment|cred\.?club|\bcred club|card bill');
+final _own = _p(r'own account|self transfer|sweep|to self\b');
+final _invest = _p(r'zerodha|indian clearing|indmoney|bse ?star|groww|mutual fund|\bnach.{0,20}(mf|sip)\b|\bsip\b');
+final _ref = _p(r'(?:ref(?:erence)?|rrn|utr|txn id|transaction id|upi)\.?\s*(?:no|id|number)?\.?\s*[:\-#]?\s*(\d{9,16})');
+final _bal = _p(r'\b(?:avl|avbl|avail(?:able)?|clear|closing|current|updated|a/c|net|total)?\.? ?bal(?:ance)?\b[^0-9\n₹]{0,40}?(?:Rs\.?|INR|₹)\s*' + _num);
+final _limit = _p(r'\b(?:avl|avbl|avail(?:able)?)\.? ?(?:credit )?(?:limit|lmt|lt)\b[^0-9\n₹]{0,30}?(?:Rs\.?|INR|₹)\s*' + _num);
+final _payeeOut = [
+  _p(r';\s*([^;\n]{2,50}?)\s+credited\b'),
+  _p(r'\b(?:paid|sent|debited|transferred|payment|trf|transfer)\b[^\n]{0,90}?\bto\s+(?!your\b|a/c|ac\b)([^\n]{2,60}?)' + _end),
+  _p(r'(?:^|\n)\s*to\s+([^\n]{2,60}?)' + _end),
+  _p(r'\bat\s+(?!\d)([^\n]{2,60}?)' + _end),
+  _p(r'\bcard\b[^\n]{0,24}?\bon\s+\d[\w\-/]+\s+(?:on|at)\s+([^\n]{2,60}?)' + _end),
+  _p(r'\bcard\s*[xX*]*\d{3,4}\s+@\s*([^\n]{2,60}?)(?=\s+\d|' + _end + r')'),
+  _p(r'\btowards\s+([^\n]{2,60}?)' + _end),
+  _p(r'\bto\s+(?!your\b|a/c|ac\b|block|report|\d)([^\n]{2,60}?)' + _end),
+];
+final _payeeIn = [
+  _p(r'^\s*([^\n]{2,50}?)\s+(?:paid|sent) you\b'),
+  _p(r'\bfrom\s+(?!your\b)([^\n]{2,60}?)' + _end),
+  _p(r'\bby\s+(?!your\b)([^\n]{2,60}?)' + _end),
+];
+final _categories = [
+  ('Groceries', _p(r'instamart|blinkit|grofers|zepto|bigbasket|grocer|supermar|lulu|hypermar|fresh|\bmart\b|dmart|milk')),
+  ('Fuel and car', _p(r'shell|fuel|petrol|indian ?oil|bpcl|hpcl|hindustan petro|car wash|parkplus|fastag|parking|honda')),
+  ('Travel and entertainment', _p(r'agoda|flight|redbus|irctc|railway|airbnb|makemytrip|mmt|easemytrip|indigo|rapido|roppen|namma|uber|\bola\b|pvr|bookmyshow|cinepolis|playstation|playo|district|resort|metro')),
+  ('Eating out and delivery', _p(r'swiggy|zomato|eternal|cafe|coffee|restau|pizza|kfc|bake|dining|dineout|food|brew|domino|\btea\b|chaayos|biriy|hotel|burger|mcdonald|starbucks|liquor|wine|\bbar\b|kabab|kebab')),
+  ('Internet, rentals, subscriptions', _p(r'rentomojo|furlenco|\bjio|airtel|google|youtube|netflix|prime video|spotify|cursor|claude|anthropic|openai|godaddy|vercel|hotstar')),
+  ('Health', _p(r'hospit|pharma|medical|apollo|clinic|optical|1mg|netmeds|diagnost')),
+  ('Insurance', _p(r'insur|hdfc ?ergo|acko|iciciprulife|policybazaar')),
+  ('Rent', _p(r'cred\.?rent|house rent')),
+  ('Shopping', _p(r'amazon|myntra|nykaa|flipkart|ajio|meesho|cred ?store|asics|h ?& ?m\b|xiaomi|fashion|croma|ikea|decathlon')),
+];
+
+/// What a message can call a bank, the word for it in account names, and the names used until finance.json has its own.
+final _banks = [
+  (_p(r'scapia|federal|fedbnk'), _p(r'scapia|federal'), 'Federal Bank', 'Scapia card'),
+  (_p(r'kotak'), _p(r'kotak'), 'Kotak', 'Kotak card'),
+  (_p(r'hdfc'), _p(r'hdfc'), 'HDFC Bank', 'HDFC card'),
+  (_p(r'icici'), _p(r'icici'), 'ICICI Bank', 'ICICI card'),
+  (_p(r'idfc'), _p(r'idfc'), 'IDFC Bank', 'IDFC card'),
+  (_p(r'yes ?bank|yesbnk'), _p(r'yes ?bank'), 'Yes Bank', 'Yes Bank card'),
+];
+
+bool isLoginCode(String s) => _otp.hasMatch(s) || !_amt.hasMatch(s) && _codeOnly.hasMatch(s);
+
+/// Reads one alert.
+///
+/// [bankApp] is true for a bank or payment app, and false for shared apps such as SMS and email.
+/// [known] holds the account names in finance.json, so that a payment gets the name used there.
+Alert parse(bool bankApp, String appLabel, String title, String body, [List<String> known = const []]) {
+  final r = Alert();
+  title = clean(title);
+  body = _cut(clean(body), 4000);
+  appLabel = clean(appLabel);
+  final all = _cut(title.isEmpty ? body : '$title\n$body', 4000);
+  if (isLoginCode(all)) return r..why = 'code';
+  if (!bankApp && !(_bank.hasMatch(all) && (_acctMask.hasMatch(all) || _strongOut.hasMatch(all)))) return r..why = 'not a bank message';
+
+  var amt = _amount(body);
+  if (amt <= 0) amt = _amount(title);
+  if (amt <= 0) return r..why = 'no amount';
+  if (_notDone.hasMatch(all)) return r..why = 'not a completed payment';
+  final strong = _strongOut.hasMatch(all), toMe = _toMe.hasMatch(all), out = _out.hasMatch(all), into = _into.hasMatch(all);
+  if (!strong && !toMe && _promo.hasMatch(all)) return r..why = 'promotion';
+  if (!out && !into && !_maybe.hasMatch(all)) return r..why = 'no payment words';
+  r
+    ..paise = amt
+    ..text = _mask(all)
+    ..ref = _ref.firstMatch(all)?[1] ?? ''
+    ..account = account(all, bankApp ? appLabel : '', known);
+  if (!out && !into) {
+    r
+      ..kind = Kind.unsure
+      ..payee = _payee(_payeeOut, body);
+    return r..category = categoryOf('${r.payee} $all');
+  }
+  r.kind = Kind.payment;
+  // "Your a/c debited for Rs 240; SWIGGY credited" is money out: the strong outgoing word wins unless it is a refund.
+  final refund = _refund.hasMatch(all);
+  r.out = !(refund || toMe && !strong || into && !out);
+  r.payee = _payee(r.out ? _payeeOut : _payeeIn, body);
+  if (r.payee.isEmpty && title.isNotEmpty) r.payee = _payee(r.out ? _payeeOut : _payeeIn, title);
+  final other = _cardBill.hasMatch(all)
+      ? 'Card bill'
+      : _own.hasMatch(all)
+      ? 'Own transfer'
+      : _invest.hasMatch(r.payee)
+      ? 'Investment'
+      : !r.out
+      ? 'Money in'
+      : '';
+  r.spending = other.isEmpty;
+  return r..category = r.spending ? categoryOf(r.payee) : other;
+}
+
+final _refund = _p(r'refund|revers'), _phone = RegExp(r'[+]?\d{7,}');
+
+/// A bank's sender name, such as AX-KOTAKB-S. Phone numbers and advertising senders (ending in -P) never match, so their messages are not opened.
+bool bankSender(String? from) => from != null && !_phone.hasMatch(from) && !from.toUpperCase().endsWith('-P') && _bank.hasMatch(from);
+
+/// The balance of a bank account, or the limit left on a card, in paise. -1 when the message has none.
+int balance(String body, bool card) {
+  final m = (card ? _limit : _bal).firstMatch(clean(body));
+  return m == null ? -1 : (double.parse(m[1]!.replaceAll(',', '')) * 100).round();
+}
+
+String _cut(String s, int n) => s.length > n ? s.substring(0, n) : s;
+
+final _invisible = RegExp('[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]'), _blanks = RegExp(r'[ \t\r]+'), _breaks = RegExp(r' ?\n ?');
+String clean(String? s) => (s ?? '').replaceAll(_invisible, '').replaceAll('\u00A0', ' ').replaceAll(_blanks, ' ').replaceAll(_breaks, '\n').trim();
+
+/// The first amount that is not a balance or a limit.
+int _amount(String s) {
+  for (final m in _amt.allMatches(s)) {
+    if (_balance.hasMatch(s.substring(m.start < 28 ? 0 : m.start - 28, m.start))) continue;
+    final v = double.parse((m[1] ?? m[2])!.replaceAll(',', '')) * 100;
+    if (v > 0 && v < 1e11) return v.round();
+  }
+  return 0;
+}
+
+final _titles = RegExp(r'^(?:VPA|UPI|M/s\.?|Mr\.?|Ms\.?|Mrs\.?)[\s:]+'), _tail = RegExp(r'[\s*:_-]+$'), _letter = RegExp('[A-Za-z]');
+final _notPayee = _p(r'^(your|the|a/c|ac|acct|account|you|(rs|inr)\b|₹|(kotak|hdfc|icici|idfc|yes)( first)? ?bank)');
+String _payee(List<RegExp> patterns, String s) {
+  for (final p in patterns) {
+    for (final m in p.allMatches(s)) {
+      final v = m[1]!.trim().replaceFirst(_titles, '').replaceFirst(_tail, '').trim();
+      if (v.length < 2 || !_letter.hasMatch(v) || _notPayee.hasMatch(v)) continue;
+      return _cut(v, 60);
+    }
+  }
+  return '';
+}
+
+final _near = _p(r'(?:from|using|on|in|your|via)\s+(?:your\s+)?((?:kotak|hdfc|icici|idfc|yes ?bank|scapia|federal)[^\n.;]{0,60})');
+final _creditCard = _p(r'credit card|\bcard\b'), _debitCard = _p('debit card'), _card = _p('card');
+
+/// The account a message is about, by its name in finance.json, or empty.
+String account(String s, String label, List<String> known) {
+  // Read the "from" / "on your" side first, so a payee's bank is not taken for yours.
+  for (final w in [_near.firstMatch(s)?[1] ?? '', label, s]) {
+    final a = _accountIn(w, s, known);
+    if (a.isNotEmpty) return a;
+  }
+  return '';
+}
+
+String _accountIn(String w, String all, List<String> known) {
+  final card = _creditCard.hasMatch(all) && !_debitCard.hasMatch(all);
+  for (final (said, named, bank, cardName) in _banks) {
+    if (!said.hasMatch(w)) continue;
+    if (known.isEmpty) return card ? cardName : bank;
+    // The account of the right kind, or else the first one with this bank.
+    final mine = known.where(named.hasMatch);
+    return mine.firstWhere((n) => _card.hasMatch(n) == card, orElse: () => mine.firstOrNull ?? '');
+  }
+  return '';
+}
+
+/// Empty when nothing fits, which puts the payment on the review list.
+String categoryOf(String s) {
+  for (final (name, p) in _categories) {
+    if (p.hasMatch(s)) return name;
+  }
+  return '';
+}
+
+final _link = RegExp(r'https?://\S+'), _long = RegExp(r'(?<![\d.,])\d{7,}(?![\d]*[.,]\d)');
+
+/// Hides all but the last 4 digits of long numbers, and links. Amounts keep their digits.
+String _mask(String s) => _cut(s.replaceAll(_link, '[link]').replaceAllMapped(_long, (m) => 'xx${m[0]!.substring(m[0]!.length - 4)}'), 400);

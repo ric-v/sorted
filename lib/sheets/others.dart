@@ -1,0 +1,318 @@
+import '../ui.dart';
+
+import '../app.dart';
+import '../book.dart';
+import '../core/json.dart';
+import '../icons.dart';
+import '../look.dart';
+import '../parts.dart';
+import '../words.dart';
+import 'payment.dart';
+import 'sheet.dart';
+
+// The sheets behind a tap: safe to spend, a day, an account, a budget line, bills, shared money and the ones tagged along.
+
+void _toList(BuildContext c, Filter f) {
+  Navigator.popUntil(c, (r) => r.isFirst);
+  c.act.openList(f);
+}
+
+void openSafe(BuildContext context) => openSheet(context, (c) {
+  final b = c.app.book, s = b.safe, l = c.look;
+  if (s == null) return const [SheetTop('Safe to spend today')];
+  return [
+    SheetTop(r0(s.now < 0 ? 0 : s.now), above: 'Safe to spend today', color: s.now < 0 ? l.bad : null),
+    const SizedBox(height: 18),
+    Strip([('Home and EMI', l.hue('cyan'), s.home), ('Savings', l.good, s.savings), ('Spent', l.violet, s.spent), ('Left', l.primary, s.pool)]),
+    Fold('How it is worked out', right: '${many(s.daysLeft, 'day')} left', [
+      Facts([for (final (name, v, x) in s.lines) Fact(name, r0(v), detail: x), Fact('Left for ${many(s.daysLeft, 'day')}', r0(s.pool), color: s.over ? l.bad : null), Fact('A day', r0(s.day)), Fact('Spent today', r0(-s.today))]),
+    ]),
+    if (s.daysLeft > 1) Note(s.after > 0 ? 'If you stop here today, you have ${r0(s.after)} a day for the rest of the month.' : 'The month’s money is used up. Anything more comes out of savings.', inset: 4),
+    const Note('One-offs are not in this. Payments the app has not seen yet are missing.', inset: 4),
+    SaveField('Savings and investing each month', b.goal / 100, (v) => c.act.device.pref('saving', plain(v))),
+  ];
+});
+
+void openDay(BuildContext context, String day) {
+  var d = day;
+  openSheet(context, (_) => [
+    StatefulBuilder(
+      builder: (c, set) {
+        final b = c.app.book, es = b.all.where((e) => e.day == d).toList(), s = es.where((e) => e.counts).toList(), name = dayName(b, d);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SheetTop(name == 'Today' || name == 'Yesterday' ? name : weekdayName(d), above: dayMonthYear(d), extra: [Key2(Ico.left, 'Day before', () => set(() => d = addDays(d, -1))), Key2(Ico.right, 'Day after', d.compareTo(b.today) >= 0 ? null : () => set(() => d = addDays(d, 1)))]),
+            Wells([('Spent', r0(total(s)), null), ('Payments', '${s.length}', null), ('Largest', r0(s.fold(0, (m, e) => e.paise > m ? e.paise : m)), null)]),
+            if (s.length > 1) Padding(padding: const EdgeInsets.only(top: 16), child: Strip([for (final (n, v) in Book.byCategory(s)) (shortName(n), c.look.of(n), v)])),
+            Panel(child: es.isEmpty ? const Nothing(Ico.wallet, 'Nothing captured', 'No payments on this day.') : Column(children: [for (final e in es) PaymentLine(e)])),
+          ],
+        );
+      },
+    ),
+  ]);
+}
+
+void openAccount(BuildContext context, String a) => openSheet(context, (c) {
+  final b = c.app.book, l = c.look, m = c.app.month, es = b.all.where((e) => e.account == a).toList(), o = Book.flow(es.where((e) => e.day.startsWith(m))), card = isCard(a), thr = str(b.through, a);
+  final late = thr.isNotEmpty && thr.compareTo(addDays(b.today, -3)) < 0 && thr.substring(0, 7).compareTo(m) <= 0 ? ' Not final: the statement so far goes to ${dayMonth(thr)}.' : '';
+  return [
+    SheetTop(a, above: monthYear(m)),
+    Wells([(card ? 'Purchases' : 'Money out', r0(o.out), null), (card ? 'Refunds' : 'Money in', r0(o.into), l.good)]),
+    Wells(top: 8, [(card ? 'Bill payments received' : 'Moved in', r0(o.movedIn), null), (card ? 'Other moves out' : 'Moved out', r0(o.movedOut), null)]),
+    Note('${card ? 'Bill payments are not income: the purchases are already counted.' : 'Moved means your own transfers and card bill payments. They are not income or spending.'}$late', inset: 4),
+    Panel(
+      title: 'Last 6 months',
+      right: Txt.quiet(card ? 'refunds · purchases' : 'in · out'),
+      pad: true,
+      child: Facts([
+        for (var i = 0; i < 6; i++)
+          () {
+            final x = addMonth(m, -i), f = Book.flow(es.where((e) => e.day.startsWith(x)));
+            return Fact(monYear(x), '${r0(f.into)} · ${r0(f.out)}');
+          }(),
+      ]),
+    ),
+    const SizedBox(height: 14),
+    Btn('See the payments', () => _toList(c, Filter(show: 'all', account: a, month: m)), wide: true),
+  ];
+});
+
+void openBudgetLine(BuildContext context, String name) => openSheet(context, (c) {
+  final app = c.app, b = app.book, l = c.look, r = b.budget(app.month).where((r) => r.name == name).firstOrNull;
+  if (r == null) return const [SheetTop('This line is empty now')];
+  final us = b.usualMonths, avg = us.isEmpty ? 0.0 : us.fold(0, (t, m) => t + (b.budget(m).where((x) => x.name == name).firstOrNull?.spent ?? 0)) / us.length, es = sorted(r.entries, (a, b) => b.paise.compareTo(a.paise)), cat = r.categories.first, over = (r.left ?? 0) < 0;
+  return [
+    SheetTop(r.title, above: monthYear(app.month)),
+    Wells([('Spent', r0(r.spent), null), (over ? 'Over' : 'Left', r.left == null ? 'No limit' : r0(r.left!.abs()), over ? l.bad : null), ('Usual month', avg == 0 ? 'Not known' : r0(avg), null)]),
+    if (r.note.isNotEmpty && r.share == 0) Note(r.note, inset: 4),
+    if (r.share > 0)
+      Note('This is the full cost. ${r0(r.share * 100)} of it comes back to you${b.sharerName.isEmpty ? '' : ' from ${b.sharerName}'}, from ${monthYear(b.starts ?? app.month)}. The limit also holds the other fixed costs in your plan, even those that are not counted here as spending.', inset: 4),
+    if (cat.isEmpty)
+      const Note('Pick a category for these payments and they move to the right line.', inset: 4)
+    else
+      SaveField('Monthly limit', r.limit == null ? null : r.limit! / 100, (v) {
+        c.act.device.limit({'category': r.name, 'limit': plain(v - r.share), 'now': plain(avg / 100), 'u': r.updated});
+        Navigator.pop(c);
+      }),
+    Panel(title: 'Largest payments', right: Txt.quiet('${es.length} in all'), child: es.isEmpty ? const Nothing(Ico.wallet, 'Nothing spent yet', 'No payments on this line this month.') : Column(children: [for (final e in es.take(8)) PaymentLine(e)])),
+    if (es.length > 8 && r.categories.length == 1 && r.payees.isEmpty) ...[const SizedBox(height: 12), Btn('See all', () => _toList(c, Filter(show: Group.spending.name, category: cat, month: app.month)), wide: true)],
+  ];
+});
+
+void openCategories(BuildContext context, String month) => openSheet(context, (c) {
+  final l = c.app.book.spendingIn(month);
+  return [
+    SheetTop('${r0(total(l))} spent', above: monthYear(month)),
+    Panel(pad: true, child: CategoryBars(l, month)),
+  ];
+});
+
+/// Every category of a month, largest first.
+class CategoryBars extends StatelessWidget {
+  const CategoryBars(this.entries, this.month, {super.key});
+  final List<Entry> entries;
+  final String month;
+  @override
+  Widget build(BuildContext context) {
+    final l = Book.byCategory(entries);
+    return Column(
+      children: [
+        for (final (n, v) in l)
+          BarLine(categoryName(n), r0(v), [(v / l.first.$2, context.look.of(n))], onTap: () {
+            Navigator.popUntil(context, (r) => r.isFirst);
+            n == noCategory ? context.act.go(Tab.review) : context.act.openList(Filter(show: Group.spending.name, category: n, month: month));
+          }),
+      ],
+    );
+  }
+}
+
+// ---- Bills ----
+
+class BillLine extends StatelessWidget {
+  const BillLine(this.b, {super.key});
+  final Json b;
+  @override
+  Widget build(BuildContext context) {
+    final l = context.look, left = whole(b, 'in'), seen = b['src'] == 'seen', late = left < 0 && !seen;
+    // A payment that only looks regular may have gone out without an alert, so a missed date is not called late.
+    return Line(
+      lead: Badge(b['src'] == 'card' ? Ico.wallet : seen ? Ico.swap : Ico.bell, late ? l.bad : left <= 3 ? l.warn : l.primary),
+      title: str(b, 'name'),
+      detail: '${left < 0 && seen ? 'Expected' : whenDue(left)} · ${dayMon(str(b, 'due'))}${seen ? ' · monthly' : b['src'] == 'auto' && str(b, 'account').isNotEmpty ? ' · ${b['account']}' : ''}',
+      detailColor: late ? l.warn : null,
+      value: '${seen ? '~' : ''}${r0(whole(b, 'paise'))}',
+      onTap: () => openBill(context, b),
+    );
+  }
+}
+
+void openBills(BuildContext context) => openSheet(context, (c) {
+  final l = c.app.book.upcoming;
+  return [
+    SheetTop('${r0(l.fold(0, (t, b) => t + whole(b, 'paise')))} coming up', above: 'Next 35 days'),
+    Panel(child: l.isEmpty ? const Nothing(Ico.bell, 'Nothing coming up', '') : Column(children: [for (final b in l) BillLine(b)])),
+    const SizedBox(height: 14),
+    Btn('Add a bill', () => openBill(c, null), icon: Ico.plus, wide: true),
+  ];
+});
+
+void openBill(BuildContext context, Json? b) {
+  if (b == null || b['src'] == 'me') {
+    openSheet(context, (_) => [_OwnBill(b)]);
+    return;
+  }
+  openSheet(context, (c) {
+    void done(String due) {
+      c.act.device.billDone(str(b, 'key'), due);
+      Navigator.pop(c);
+    }
+
+    final seen = b['src'] == 'seen';
+    return [
+      SheetTop(str(b, 'name'), above: '${whenDue(whole(b, 'in'))}, ${dayMonth(str(b, 'due'))}'),
+      Wells([(seen ? 'Usually about' : 'Amount due', r0(whole(b, 'paise')), null), ('From', str(b, 'account').isEmpty ? 'Not known' : str(b, 'account'), null)]),
+      Note(seen ? 'The app expects this because it went out about once a month. It is a guess, not a bill.' : 'From an alert your bank sent.', line: seen ? 'Why this shows' : null, inset: 4),
+      Two(Btn('Stop showing', () => done(''), wide: true), Btn('Mark as paid', () => done(str(b, 'due')), primary: true, wide: true)),
+    ];
+  });
+}
+
+class _OwnBill extends StatefulWidget {
+  const _OwnBill(this.b);
+  final Json? b;
+  @override
+  State<_OwnBill> createState() => _OwnBillState();
+}
+
+class _OwnBillState extends State<_OwnBill> {
+  late final name = TextEditingController(text: str(widget.b, 'name')), amount = TextEditingController(text: widget.b == null ? '' : numberText(whole(widget.b, 'paise') / 100));
+  late String due = widget.b == null ? addDays(context.act.book.today, 7) : str(widget.b, 'due');
+  late bool monthly = widget.b == null || yes(widget.b, 'monthly');
+  String wrong = '';
+  @override
+  void dispose() {
+    name.dispose();
+    amount.dispose();
+    super.dispose();
+  }
+
+  String get _id => widget.b == null ? '' : str(widget.b, 'key').substring(3);
+  Future<void> _save() async {
+    final v = amountOf(amount.text), nav = Navigator.of(context);
+    if (name.text.trim().isEmpty || v == null || v <= 0) return setState(() => wrong = 'Fill in a name, an amount and a date.');
+    if (await context.act.device.bill({'id': _id, 'name': name.text.trim(), 'amount': plain(v), 'due': due, 'monthly': monthly})) {
+      nav.pop();
+    } else {
+      setState(() => wrong = 'That could not be saved. Try again.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final b = widget.b, device = context.act.device;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SheetTop(b == null ? 'Add a bill' : str(b, 'name'), above: b != null ? whenDue(whole(b, 'in')) : device.captures ? 'You get a reminder before it is due' : ''),
+        Field(label: 'Name', text: name, max: 60),
+        Two(top: 0, Field(label: 'Amount', text: amount, hint: '₹0', number: true), DayField(label: 'Due on', value: due, set: (d) => setState(() => due = d))),
+        const SizedBox(height: 6),
+        SwitchLine('Every month', monthly, (v) => setState(() => monthly = v)),
+        if (wrong.isNotEmpty) Txt(wrong, size: 14, color: context.look.warn),
+        if (b != null) ...[
+          const SizedBox(height: 12),
+          Btn('Mark as paid', () {
+            device.billDone(str(b, 'key'), str(b, 'due'));
+            Navigator.pop(context);
+          }, icon: Ico.ok, wide: true),
+        ],
+        Two(
+          top: 12,
+          b == null
+              ? Btn('Cancel', () => Navigator.pop(context), wide: true)
+              : Btn('Delete', () {
+                  device.bill({'id': _id, 'gone': true});
+                  Navigator.pop(context);
+                }, wide: true),
+          Btn('Save', _save, primary: true, wide: true),
+        ),
+      ],
+    );
+  }
+}
+
+// ---- Shared money ----
+
+class OwedPanel extends StatelessWidget {
+  const OwedPanel({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final d = context.app.book.debts;
+    return Panel(
+      title: 'Owed to you',
+      right: Txt.quiet(r0(d.values.fold(0, (t, x) => t + Book.owes(x)))),
+      child: Column(children: [for (final x in d.entries) Line(lead: Badge(null, context.look.violet, letter: x.key.isEmpty ? '?' : x.key[0].toUpperCase()), title: x.key, detail: many(x.value.length, 'payment'), value: r0(Book.owes(x.value)), onTap: () => openDebt(context, x.key))]),
+    );
+  }
+}
+
+void openDebt(BuildContext context, String who) => openSheet(context, (c) {
+  final b = c.app.book, l = b.debts[who];
+  if (l == null) return [SheetTop(who, above: 'All paid back')];
+  void back(List<Debt> paid) {
+    final by = <Entry, Set<int>>{};
+    for (final x in paid) {
+      (by[x.entry] ??= {}).add(x.index);
+    }
+    for (final MapEntry(key: e, value: at) in by.entries) {
+      c.act.device.edit(e.id, {...e.toEdit(), 'split': [for (final (i, s) in e.split.indexed) at.contains(i) ? {...s as Json, 'settled': true} : s]});
+    }
+  }
+
+  return [
+    SheetTop(who, above: 'Owes you ${r0(Book.owes(l))}'),
+    Panel(
+      pad: true,
+      child: Facts([for (final x in l) Fact(x.entry.payee.isEmpty ? 'Payment' : x.entry.payee, r0(real(x.part, 'amount') * 100), detail: '${dayName(b, x.entry.day)} · of ${r0(x.entry.paise)}', action: Btn('Paid back', () => back([x]), small: true))]),
+    ),
+    if (l.length > 1) ...[const SizedBox(height: 14), Btn('All paid back', () => back(l), primary: true, wide: true)],
+  ];
+});
+
+// ---- Payments tagged along ----
+
+void openTagged(BuildContext context) {
+  context.act.hideToast();
+  openSheet(context, (c) {
+    final b = c.app.book, a = map(b.s, 'auto'), l = b.autoTagged;
+    if (a == null) return const [SheetTop('Nothing to show')];
+    return [
+      SheetTop('${l.length} tagged ${categoryName(str(a, 'cat'))}', above: 'Like ${str(a, 'payee').isEmpty ? 'this payment' : a['payee']}'),
+      const Note('New payments like these get the same category. Tap one to change it.', inset: 4),
+      const SizedBox(height: 12),
+      Btn('Undo all', () {
+        c.act.undoTagged();
+        Navigator.pop(c);
+      }, wide: true),
+      Panel(child: Column(children: [for (final e in l) PaymentLine(e)])),
+    ];
+  });
+}
+
+void openNewCategory(BuildContext context) => openSheet(context, (c) => [
+  const SheetTop('New category', above: 'Your own'),
+  const Note('It counts as everyday spending. Set a limit for it on the Budget page once it has a payment.', line: 'How it counts', inset: 4),
+  const SizedBox(height: 12),
+  OneLineForm(
+    hint: 'Such as Pets',
+    ok: 'Add',
+    back: () => Navigator.pop(c),
+    done: (v) async {
+      final nav = Navigator.of(c), ok = await c.act.device.category(v);
+      if (ok) nav.pop();
+      return ok;
+    },
+  ),
+]);

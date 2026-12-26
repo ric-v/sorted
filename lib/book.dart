@@ -1,0 +1,690 @@
+import 'dart:math';
+
+import 'core/categories.dart';
+import 'core/json.dart';
+import 'core/ledger.dart' show keyOf;
+import 'core/rows.dart' show lineCategories, others;
+import 'words.dart';
+
+export 'core/categories.dart' show loose, subscriptions, noDetails;
+
+const builtIn = ['Eating out and delivery', 'Shopping', 'Groceries', loose, 'Rent', 'Car loan EMI', 'Insurance', subscriptions, 'Fuel and car', 'Travel and entertainment', 'Health', 'Wedding', 'House move', 'One-off purchase'];
+const _oneOffs = ['Wedding', 'House move', 'One-off purchase', 'One-off money back', 'To confirm'];
+const _in = ['Salary', 'Other money in', 'Interest', 'Money in'], _investing = ['Investment', 'Investment money back'], _moves = ['Own transfer', 'Card bill (itemised)', 'Card bill'];
+
+/// Costs that are the same every month, so daily and weekly figures leave them out.
+const fixed = {'Rent', 'Car loan EMI', 'Insurance'};
+const noCategory = 'No category yet';
+
+String categoryName(String c) => switch (c) {
+  'Card bill (itemised)' => 'Card bill payment',
+  'To confirm' => 'Unidentified',
+  _ => c,
+};
+String shortName(String c) => switch (c) {
+  'Eating out and delivery' => 'Eating out',
+  subscriptions => 'Subscriptions',
+  noDetails => 'Card bills',
+  'Travel and entertainment' => 'Travel and fun',
+  loose => 'Day-to-day',
+  _ => categoryName(c),
+};
+
+enum Group { spending, oneOff, moneyIn, investing, family, transfer }
+
+/// One payment as the screens show it.
+class Entry {
+  Entry({required this.id, required this.day, required this.at, required this.paise, required this.out, required this.payee, required this.was, required this.account, required this.category, this.from = '', this.updated = 0, this.note = '', this.tags = '', this.split = const [], this.status = 'ok', this.text = '', this.onStatement = false, this.spending = true, this.byHand = false, this.touched = false});
+  final String id, day, was, account, from, status, text;
+  final int at, paise, updated;
+  final bool out, onStatement, spending, byHand, touched;
+  String payee, category, note, tags;
+  List split;
+
+  /// The alert behind a statement row, where the app has one.
+  Entry? alert;
+
+  bool get isOk => status == 'ok';
+  int get owed => others(split);
+
+  /// Your own part of a split payment. Only that counts.
+  int get mine => paise - owed;
+  int get signed => out ? mine : -mine;
+  List<String> get tagList => [for (final t in tags.split(',')) if (t.trim().isNotEmpty) t.trim()];
+
+  late final Group group = _oneOffs.contains(category)
+      ? Group.oneOff
+      : isFamily(category)
+      ? Group.family
+      : _in.contains(category)
+      ? Group.moneyIn
+      : _investing.contains(category)
+      ? Group.investing
+      : _moves.contains(category)
+      ? Group.transfer
+      : onStatement || out && spending
+      ? Group.spending
+      : out
+      ? Group.transfer
+      : Group.moneyIn;
+  late final bool counts = isOk && group == Group.spending && (onStatement || out && spending);
+  late final String searchText = [payee, tags, categoryName(category), account, note, plain(paise / 100)].join(' ').toLowerCase();
+
+  /// What is still missing, in words, or empty.
+  String get missing {
+    if (onStatement || status == 'ignored') return '';
+    if (status == 'unsure') return 'Is this a payment?';
+    if (!spending) return '';
+    final n = [if (payee.isEmpty) 'payee', if (category.isEmpty) 'category', if (account.isEmpty) 'account'];
+    return n.isEmpty ? '' : 'Needs ${n.join(', ')}';
+  }
+
+  /// The payment as an edit, to change only some of it.
+  Json toEdit() => {
+    'payee': payee, 'account': account, 'note': note, 'category': category, 'tags': tags, 'split': split,
+    if (onStatement) ...{'d': day, 'paise': paise, 'out': out, 'from': from, 'was': was, 'u': updated},
+  };
+}
+
+int total(Iterable<Entry> l) => l.fold(0, (t, e) => t + e.signed);
+bool isCard(String account) => account.toLowerCase().contains('card');
+
+class BudgetRow {
+  BudgetRow(this.name, this.categories, this.payees, this.net, this.note, this.updated);
+  final String name, note;
+  final List<String> categories, payees;
+
+  /// The limit in the file, in rupees. Null when the line has none.
+  final double? net;
+  final int updated;
+
+  /// What someone else pays of this line, in rupees.
+  double share = 0;
+  final entries = <Entry>[];
+  int? get limit => net == null ? null : ((net! + share) * 100).round();
+  late final int spent = total(entries);
+  int? get left => limit == null ? null : limit! - spent;
+  bool get isFixed => categories.any(fixed.contains);
+  String get title => categories.length == 1 && categories[0].isNotEmpty && payees.isEmpty ? categoryName(categories[0]) : categories.contains('Rent') ? 'Rent and home costs' : name;
+}
+
+typedef Flow = ({int into, int out, int movedIn, int movedOut});
+typedef Debt = ({Entry entry, int index, Json part});
+
+/// Everything the screens show, worked out from the ledger and the data file. Amounts are in paise unless a name says rupees.
+class Book {
+  Book(this.s, this.hist) {
+    _build();
+  }
+
+  /// The ledger with what the device knows, and the history read from finance.json.
+  final Json s;
+  final Json? hist;
+  late final int now = whole(s, 'now', DateTime.now().millisecondsSinceEpoch);
+  late final String today = dayAt(now), thisMonth = today.substring(0, 7);
+  late final List<Entry> all;
+
+  late final Json more = map(hist, 'more') ?? {}, planned = map(hist, 'plan') ?? {}, through = map(hist, 'through') ?? {};
+  List<Json> section(String k) => (list(more, k) ?? const []).cast<Json>();
+
+  void _build() {
+    final he = map(s, 'hedits') ?? {}, hr = map(s, 'hrules') ?? {}, ha = map(s, 'hruleAt') ?? {}, dup = map(s, 'dup') ?? {}, by = <String, Entry>{}, rows = <Entry>[];
+    for (final r in list(hist, 'rows') ?? const []) {
+      final id = r[0] as String, day = r[1] as String, payee = r[3] as String, paise = r[4] as int, c = r[5] as String, m = r.length > 6 ? r[6] as Json : null;
+      final x = map(he, 'h:$id'), from = str(m, 'o', c), u = whole(m, 'u'), rule = hr.isEmpty ? '' : '${keyOf(payee)}|$from';
+      final e = Entry(id: 'h:$id', day: day, at: DateTime.parse('$day 12:00').millisecondsSinceEpoch, paise: paise.abs(), out: paise < 0, payee: payee, was: payee, account: r[2] as String, from: from, updated: u, category: x == null && hr.containsKey(rule) && whole(ha, rule) > u ? str(hr, rule) : c, note: str(m, 'n'), tags: str(m, 'g'), split: list(m, 'w') ?? const [], onStatement: true);
+      if (x != null && whole(x, 'ut') > u) {
+        if (x.containsKey('tags')) e.tags = str(x, 'tags');
+        e.split = list(x, 'split') ?? e.split;
+        if (str(x, 'category').isNotEmpty) e.category = str(x, 'category');
+        if (str(x, 'payee').isNotEmpty) e.payee = str(x, 'payee');
+        e.note = str(x, 'note');
+      }
+      rows.add(by[id] = e);
+    }
+    for (final x in (list(s, 'entries') ?? const []).cast<Json>()) {
+      if (x['status'] == 'ignored') continue;
+      final e = Entry(id: str(x, 'id'), day: dayAt(whole(x, 'at')), at: whole(x, 'at'), paise: whole(x, 'paise'), out: yes(x, 'out'), payee: str(x, 'payee'), was: str(x, 'payee'), account: str(x, 'account'), category: str(x, 'category'), note: str(x, 'note'), tags: str(x, 'tags'), split: list(x, 'split') ?? const [], status: str(x, 'status'), text: str(x, 'text'), spending: yes(x, 'spending'), byHand: yes(x, 'manual'), touched: yes(x, 'edited') || yes(x, 'manual'));
+      final m = by[dup[e.id]];
+      if (m == null) {
+        rows.add(e);
+        continue;
+      }
+      // A captured payment that has reached a statement shows once.
+      m.alert = e;
+      final own = he.containsKey(m.id);
+      if (str(x, 'dup') != m.id.substring(2) && e.touched) {
+        if (e.category.isNotEmpty && e.spending && !own) m.category = e.category;
+        if (e.note.isNotEmpty && m.note.isEmpty) m.note = e.note;
+      }
+      if (!own && m.tags.isEmpty && m.split.isEmpty) {
+        m.tags = e.tags;
+        m.split = e.split;
+      }
+    }
+    all = sorted(rows, (a, b) {
+      final c = b.day.compareTo(a.day);
+      return c != 0 ? c : b.at.compareTo(a.at);
+    });
+  }
+
+  // ---- Choices made on the pages ----
+  dynamic pref(String id) => map(map(s, 'prefs'), id)?['value'];
+  double prefOr(String id, num or) => (pref(id) as num? ?? or).toDouble();
+
+  // ---- Review ----
+  bool _isSorted(Entry e) {
+    final o = map(s, 'sorted') ?? {};
+    return o.containsKey(e.id) || e.alert != null && o.containsKey(e.alert!.id) || e.category == loose && map(s, 'payees')?[keyOf(e.was)] == loose;
+  }
+
+  /// Payments of the last 7 days that are still tagged only as day-to-day. Older ones are left alone.
+  bool isLoose(Entry e) => e.category == loose && e.counts && e.out && e.day.compareTo(_weekAgo) > 0 && !_isSorted(e);
+  late final String _weekAgo = addDays(today, -7);
+  bool needsLook(Entry e) => e.missing.isNotEmpty || isLoose(e);
+  late final List<Entry> toReview = all.where(needsLook).toList();
+
+  /// The payments that got the category of one like them.
+  List<Entry> get autoTagged {
+    final ids = {for (final x in list(map(s, 'auto'), 'items') ?? const []) x[0]};
+    return all.where((e) => ids.contains(e.id)).toList();
+  }
+
+  // ---- Names ----
+  /// Built-in categories, then your own, made here or in the file.
+  late final List<String> categories = [
+    ...builtIn,
+    ...{for (final c in [...?list(hist, 'cats'), ...?list(s, 'cats')]) '$c'}.where((c) => !builtIn.contains(c) && c != noDetails && !_oneOffs.contains(c) && !_in.contains(c) && !_investing.contains(c) && !_moves.contains(c) && !isFamily(c)),
+  ];
+  late final String sentToFamily = [for (final c in section('categories')) str(c, 'name')].where((c) => isFamily(c) && c.startsWith('Sent')).firstOrNull ?? 'Sent to family';
+
+  /// A statement row can also be money in, an investment or a transfer.
+  List<String> get statementCategories => [...categories, 'Other money in', 'Investment', 'Own transfer', sentToFamily];
+  late final List<String> allTags = {for (final e in all) ...e.tagList}.toList();
+
+  /// The accounts in the file, then any other that a payment names.
+  late final List<String> accounts = () {
+    final l = [for (final a in section('accounts')) str(a, 'name')];
+    return [
+      ...{...l, for (final e in all) e.account, if (l.isEmpty) ...const ['Kotak', 'HDFC Bank', 'HDFC card', 'ICICI Bank', 'ICICI card', 'IDFC Bank', 'IDFC card', 'Yes Bank', 'Scapia card']}.where((a) => a.isNotEmpty && a != 'Cash'),
+      'Cash',
+    ];
+  }();
+
+  /// How often each category was used in the last 120 days.
+  late final Map<String, int> used = () {
+    final n = <String, int>{}, from = addDays(today, -120);
+    for (final e in all) {
+      if (e.day.compareTo(from) > 0 && e.counts) n[e.category] = (n[e.category] ?? 0) + 1;
+    }
+    return n;
+  }();
+
+  // ---- Months ----
+  Iterable<Entry> inMonth(String m) => all.where((e) => e.day.startsWith(m));
+  List<Entry> spendingIn(String m) => inMonth(m).where((e) => e.counts).toList();
+  static Map<String, int> byMonth(Iterable<Entry> l) => _sums(l, (e) => e.day.substring(0, 7));
+  static Map<String, int> byDay(Iterable<Entry> l) => _sums(l, (e) => e.day);
+  static Map<String, int> _sums(Iterable<Entry> l, String Function(Entry) of) {
+    final o = <String, int>{};
+    for (final e in l) {
+      if (e.counts) o[of(e)] = (o[of(e)] ?? 0) + e.signed;
+    }
+    return o;
+  }
+
+  /// Largest categories first.
+  static List<(String, int)> byCategory(Iterable<Entry> l) {
+    final o = _sums(l, (e) => e.category.isEmpty ? noCategory : e.category);
+    return sorted([for (final x in o.entries) if (x.value > 0) (x.key, x.value)], (a, b) => b.$2.compareTo(a.$2));
+  }
+
+  /// The last 12 months whose statements are complete.
+  late final List<String> usualMonths = () {
+    final t = str(hist, 'full'), rows = list(hist, 'rows') ?? const [];
+    if (t.isEmpty || rows.isEmpty) return const <String>[];
+    final first = (rows[0][1] as String).substring(0, 7);
+    return [for (var i = 11; i >= 0; i--) if (addMonth(t, -i).compareTo(first) >= 0) addMonth(t, -i)];
+  }();
+
+  static Flow flow(Iterable<Entry> l) {
+    var a = 0, b = 0, c = 0, d = 0;
+    for (final e in l) {
+      if (!e.isOk) continue;
+      if (e.group == Group.transfer) {
+        e.out ? d += e.paise : c += e.paise;
+      } else {
+        e.out ? b += e.paise : a += e.paise;
+      }
+    }
+    return (into: a, out: b, movedIn: c, movedOut: d);
+  }
+
+  /// Accounts whose statements stop before the end of the month, and what that means for [what], or null.
+  String? late(String m, String what) {
+    final end = m == thisMonth ? today : addDays('${addMonth(m, 1)}-01', -1), from = addDays(today, -120);
+    final l = sorted([
+      for (final x in through.entries)
+        if ('${x.value}'.compareTo(end) < 0 && (m != thisMonth || '${x.value}'.compareTo(addDays(today, -3)) < 0) && all.any((e) => e.account == x.key && e.day.compareTo(from) >= 0)) (x.key, '${x.value}'),
+    ], (a, b) => a.$2.compareTo(b.$2));
+    return l.isEmpty ? null : 'Not final: $what Statements so far: ${l.map((x) => '${x.$1} to ${dayMon(x.$2)}').join(', ')}.';
+  }
+
+  // ---- Budget ----
+  final _budgets = <String, List<BudgetRow>>{};
+  List<BudgetRow> budget(String m) => _budgets[m] ??= _budget(m);
+  List<BudgetRow> _budget(String m) {
+    final limits = map(s, 'limits') ?? {};
+    final rows = [
+      for (final b in (list(hist, 'budget') ?? const []).cast<Json>())
+        () {
+          final x = map(limits, str(b, 'category')), mine = x != null && whole(x, 'ut') > whole(b, 'u');
+          return BudgetRow(str(b, 'category'), lineCategories(b), [for (final p in list(b, 'payees') ?? const []) keyOf('$p')], (mine ? x['limit'] : b['limit'] as num?)?.toDouble(), str(b, 'note'), whole(b, 'u'));
+        }(),
+    ];
+    for (final n in limits.keys) {
+      if (!rows.any((r) => r.name == n)) rows.add(BudgetRow(n, [n], const [], real(map(limits, n), 'limit'), '', 0));
+    }
+    // Someone else's share is already taken off the limit, but the full payment leaves the account. So the page shows the full cost.
+    final share = (map(planned, 'fixed_costs') ?? const {}).values.fold(0.0, (t, v) => v is num && v < 0 ? t - v : t);
+    for (final r in rows) {
+      if (r.categories.contains('Rent')) r.share = share;
+    }
+    final named = rows.where((r) => r.payees.isNotEmpty).toList();
+    for (final e in spendingIn(m)) {
+      final p = named.isEmpty ? '' : keyOf(e.payee);
+      var r = named.where((r) => r.payees.any(p.contains)).firstOrNull ?? rows.where((r) => r.categories.contains(e.category)).firstOrNull;
+      if (r == null) rows.add(r = BudgetRow(e.category.isEmpty ? noCategory : e.category, [e.category], const [], null, '', 0));
+      r.entries.add(e);
+    }
+    return rows;
+  }
+
+  late final String? starts = str(planned, 'starts').isEmpty ? null : str(planned, 'starts');
+  bool _before(String m) => starts != null && m.compareTo(starts!) < 0;
+  String afterShare([String? v]) => 'After ${_sharer.isEmpty ? 'the shared ' : '$_sharer’s '}${v ?? 'share'}';
+  late final String _sharer = str(expected.firstOrNull, 'name');
+  String get sharerName => _sharer;
+
+  // ---- Safe to spend ----
+  late final int inHand = (prefOr('inHand', real(planned, 'monthly_in_hand')) * 100).round();
+  late final double extraLoan = prefOr('extraLoan', real(planned, 'extra_loan_payment'));
+  int extraPay(String m) => _before(m) ? 0 : (extraLoan * 100).round();
+  late final int goal = (prefOr('saving', (real(planned, 'monthly_in_hand') * real(planned, 'investment_target_share')).round()) * 100).round();
+  String _lastCategory(String name) => all.where((e) => e.out && keyOf(e.payee) == keyOf(name)).firstOrNull?.category ?? (RegExp('rent|maintenance', caseSensitive: false).hasMatch(name) ? 'Rent' : '');
+  late final List<Json> upcoming = (list(s, 'upcoming') ?? const []).cast<Json>();
+
+  late final Safe? safe = () {
+    if (inHand == 0) return null;
+    final m = thisMonth, left = daysIn(m) - dayIn(today) + 1, pre = _before(m), rows = budget(m), lines = <(String, int, String)>[('Take-home pay', inHand, '')], home = <Entry>{};
+    var costs = 0;
+    for (final r in rows.where((r) => r.isFixed)) {
+      final share = pre ? 0 : (r.share * 100).round(), v = max((r.limit ?? 0) - share, r.spent - share);
+      costs += v;
+      home.addAll(r.entries);
+      lines.add((r.title, -v, share > 0 ? afterShare() : ''));
+    }
+    final ex = extraPay(m);
+    if (ex != 0) lines.add(('Extra loan payment', -ex, ''));
+    lines.add(('Savings and investing', -goal, ''));
+    var before = 0, now = 0;
+    for (final e in spendingIn(m)) {
+      if (!home.contains(e)) e.day == today ? now += e.signed : before += e.signed;
+    }
+    // Card bills are not set aside, because each purchase is already counted.
+    final due = upcoming.where((b) => b['src'] != 'card' && whole(b, 'in') >= 0 && str(b, 'due').startsWith(m) && !fixed.contains(_lastCategory(str(b, 'name')))).toList(), kept = due.fold(0, (t, b) => t + whole(b, 'paise'));
+    lines.add(('Spent before today', -before, ''));
+    if (kept > 0) lines.add(('Bills still to come this month', -kept, due.map((b) => b['name']).join(', ')));
+    return Safe(lines: lines, pool: inHand - costs - ex - goal - before - kept, today: now, daysLeft: left, home: costs, savings: goal + ex, spent: before + kept);
+  }();
+
+  // ---- Car loan ----
+  late final LoanNow? loan = () {
+    final l = section('loans').where((l) => real(l, 'balance') > 0).firstOrNull;
+    if (l == null) return null;
+    final mine = pref('loanBalance'), own = mine is Map && '${mine['date']}'.compareTo(str(l, 'balance_as_of')) > 0;
+    final amount = own ? (mine['amount'] as num).toDouble() : real(l, 'balance'), date = own ? '${mine['date']}' : str(l, 'balance_as_of');
+    final rate = prefOr('loanRate', real(l, 'yearly_rate') * 100) / 100, emi = l['emi_credited'] == null ? real(l, 'emi') : real(l, 'emi_credited'), day = whole(l, 'emi_day', 1);
+    var b = amount, m = date.substring(0, 7), past = 0;
+    if (dayIn(date) >= day) m = addMonth(m, 1);
+    final paid = [
+      for (final x in (map(s, 'prefs') ?? const {}).entries)
+        if (_extraKey.hasMatch(x.key) && x.value['value'] is Map && '${x.value['value']['date']}'.compareTo(date) > 0) ('${x.value['value']['date']}'.substring(0, 7), (x.value['value']['amount'] as num).toDouble()),
+    ];
+    double off(bool Function(String) at) => paid.where((x) => at(x.$1)).fold(0.0, (t, x) => t + x.$2);
+    while ('$m-${two(day)}'.compareTo(today) < 0 && b > 0) {
+      b = max(0, b * (1 + rate / 12) - emi - off((x) => x == m));
+      m = addMonth(m, 1);
+      past++;
+    }
+    b = max(0, b - off((x) => x.compareTo(m) >= 0));
+    return LoanNow(l, rate: rate, emi: emi, balance: b, extra: off((_) => true), first: m, from: (amount, date), past: past, extraFrom: starts != null && starts!.compareTo(m) > 0 ? starts! : m);
+  }();
+  static final _extraKey = RegExp(r'^pay:.*:extra$');
+
+  // ---- Payday ----
+  /// The salary comes at the end of a month, so it pays for the month after.
+  late final Payday payday = () {
+    final e = all.where((e) => !e.out && e.category == 'Salary' && e.mine > inHand * .5).firstOrNull;
+    return Payday(e, e == null ? thisMonth : dayIn(e.day) >= 20 ? addMonth(e.day.substring(0, 7), 1) : e.day.substring(0, 7), e != null && daysBetween(today, e.day) <= 10);
+  }();
+
+  /// The month that the payday page plans.
+  String get paydayMonth => payday.fresh ? payday.month : dayIn(today) >= 20 ? addMonth(thisMonth, 1) : payday.month.compareTo(thisMonth) > 0 ? payday.month : thisMonth;
+
+  /// The account that its note in the file calls the main one.
+  String get mainAccount => str(section('accounts').where((a) => str(a, 'note').toLowerCase().contains('main spending')).firstOrNull, 'name');
+
+  double get fund => prefOr('fund', 0);
+  Steps steps(String m) {
+    final rows = budget(m);
+    int limits(Set<String> c) => rows.where((r) => r.categories.any(c.contains)).fold(0, (t, r) => t + (r.limit ?? 0));
+    final share = _before(m) ? 0 : rows.fold(0, (t, r) => t + (r.share * 100).round()), ex = extraPay(m), l = loan?.loan;
+    final target = (real(planned, 'emergency_fund_target') * 100).round(), have = (fund * 100).round(), gave = pref('pay:$m:fund');
+    final safety = gave is Map ? ((gave['amount'] as num) * 100).round() : max(0, min(goal, target - have)), emi = (real(l, 'emi') * 100).round(), home = limits({'Rent'}) - share + limits({'Insurance'});
+    final out = <Step>[
+      if (emi > 0) Step('emi', 'Keep in ${str(l, 'paid_from').isEmpty ? 'your salary account' : str(l, 'paid_from')} for the EMI', emi, 'It goes out on the ${ordinal(whole(l, 'emi_day'))}'),
+      if (ex > 0) Step('extra', 'Pay extra on the car loan', ex, 'Once your bank confirms there is no charge'),
+      if (safety > 0) Step('fund', 'Move to the emergency fund', safety, '${r0(have)} of ${r0(target)} so far'),
+      if (goal - safety > 0) Step('invest', 'Invest', goal - safety, 'Mutual funds and stocks'),
+      Step('rent', 'Rent, home costs and insurance', home, share > 0 ? afterShare(r0(share)) : ''),
+    ];
+    final int rest = inHand - out.fold<int>(0, (t, x) => t + x.paise);
+    out.add(Step('spend', 'Everyday spending${mainAccount.isEmpty ? '' : ' in $mainAccount'}', rest, rest > 0 ? 'About ${r0(rest / daysIn(m))} a day' : 'Your plan is more than your pay'));
+    return Steps(m, out, {for (final x in out) if (pref('pay:$m:${x.id}') != null) x.id});
+  }
+
+  // ---- Investments and net worth ----
+  /// Balances read here, and those another writer put in the file, whichever is newer.
+  late final Map<String, ({int paise, int at})> balances = () {
+    final o = {for (final a in section('accounts')) if (a['balance'] != null && str(a, 'balance_as_of').isNotEmpty) str(a, 'name'): (paise: (real(a, 'balance') * 100).round(), at: DateTime.parse(str(a, 'balance_as_of').length == 10 ? '${a['balance_as_of']}T00:00:00Z' : str(a, 'balance_as_of')).millisecondsSinceEpoch)};
+    for (final x in (map(s, 'balances') ?? const {}).entries) {
+      final b = x.value as Json;
+      if (!o.containsKey(x.key) || whole(b, 'at') >= o[x.key]!.at) o[x.key] = (paise: whole(b, 'paise'), at: whole(b, 'at'));
+    }
+    return o;
+  }();
+
+  /// What each card owes: a bill from an alert, or the latest statement less what was paid since. Statements older than 45 days say nothing about today.
+  late final Map<String, int> cardDues = () {
+    final o = <String, int>{for (final b in upcoming) if (b['src'] == 'card') str(b, 'account').isEmpty ? str(b, 'name') : str(b, 'account'): whole(b, 'paise')}, last = <String, Json>{};
+    for (final b in section('card_bills')) {
+      final a = str(b, 'account'), to = str(b, 'to');
+      if (b['total_due'] != null && to.isNotEmpty && (last[a] == null || to.compareTo(str(last[a], 'to')) > 0)) last[a] = b;
+    }
+    for (final MapEntry(key: a, value: b) in last.entries) {
+      if (o.containsKey(a) || daysBetween(today, str(b, 'to')) > 45) continue;
+      final paid = all.where((e) => !e.out && e.account == a && e.day.compareTo(str(b, 'to')) > 0 && e.category.startsWith('Card bill')).fold(0, (t, e) => t + e.paise);
+      o[a] = max(0, (real(b, 'total_due') * 100).round() - paid);
+    }
+    return o;
+  }();
+
+  late final Worth worth = () {
+    final by = <String, List<Json>>{};
+    for (final x in section('holdings')) {
+      (by[holdingGroup(x)] ??= []).add(x);
+    }
+    int sumOf(List<Json> l, String k) => l.fold(0.0, (t, x) => t + real(x, k) * 100).round();
+    final groups = sorted([for (final g in by.entries) HoldingGroup(g.key, g.value, sumOf(g.value, 'value'), sumOf(g.value, 'invested'), sumOf(g.value, 'pledged_value'))], (a, b) => b.value.compareTo(a.value));
+    final banks = [for (final b in balances.entries) if (!isCard(b.key)) (b.key, b.value.paise, b.value.at)], hist = sorted(section('net_worth_history'), (a, b) => str(a, 'date').compareTo(str(b, 'date')));
+    final missing = [for (final n in list(hist.lastOrNull, 'missing') ?? const []) if (!balances.containsKey(n) && !cardDues.containsKey(n)) '$n'], own = section('other_assets');
+    return Worth(groups: groups, banks: banks, history: hist, missing: missing, own: own, things: own.fold(0, (t, x) => t + (real(x, 'value') * 100).round()), loan: ((loan?.balance ?? 0) * 100).round(), cards: cardDues.values.fold(0, (a, b) => a + b));
+  }();
+  static String holdingGroup(Json x) => str(x, 'group').replaceFirst(RegExp(r'\s*\(.*\)'), '');
+
+  /// Money moved into investments, less what came back.
+  int investedIn(String m) => inMonth(m).where((e) => e.isOk && e.group == Group.investing).fold(0, (t, e) => t + (e.out ? e.paise : -e.paise));
+
+  // ---- Subscriptions ----
+  /// Payments of about the same amount to one payee in at least two of the last five months, the latest within about a month of what is known of that account.
+  late final List<Subscription> subs = () {
+    final by = <String, List<Entry>>{}, out = <Subscription>[], from = addDays(today, -400), recent = addDays(today, -150);
+    for (final e in all) {
+      if (e.out && e.isOk && e.payee.isNotEmpty && e.day.compareTo(from) > 0 && e.category == subscriptions) (by[keyOf(e.payee)] ??= []).add(e);
+    }
+    for (final MapEntry(key: key, value: es) in by.entries) {
+      final used = <Entry>{}, active = <(Entry, List<Entry>)>[];
+      for (final a in es) {
+        if (used.contains(a) || a.paise < 3000) continue;
+        final g = [for (final e in es) if (!used.contains(e) && (e.paise - a.paise).abs() <= a.paise * .12) e], thr = str(through, a.account);
+        used.addAll(g);
+        final months = {for (final e in g) if (e.day.compareTo(recent) > 0) e.day.substring(0, 7)}, seen = !yes(s, 'smsOn') && thr.isNotEmpty && thr.compareTo(today) < 0 ? thr : today;
+        if (months.length >= 2 && daysBetween(seen, a.day) <= 45) active.add((a, g));
+      }
+      for (final (a, g) in active) {
+        final near = addDays(a.day, -55), far = addDays(a.day, -250);
+        final old = [for (final e in active.length == 1 ? es : g) if (e.day.compareTo(near) <= 0 && (active.length > 1 || e.day.compareTo(far) > 0 && e.paise > 3000)) e.paise]..sort();
+        final usual = old.isEmpty ? 0 : old[old.length >> 1];
+        out.add(Subscription('sub:$key${active.length > 1 ? ':${(a.paise / 5e4).round()}' : ''}', a, usual > 0 && a.paise > usual * 1.03 ? usual : 0));
+      }
+    }
+    return sorted(out, (a, b) => b.paise.compareTo(a.paise));
+  }();
+
+  // ---- Weekly summary ----
+  static String weekOf(String d) => addDays(d, -weekday(d));
+  Week _week(String from) {
+    final to = addDays(from, 6), l = [for (final e in all) if (e.day.compareTo(from) >= 0 && e.day.compareTo(to) <= 0 && e.counts && !fixed.contains(e.category)) e];
+    return Week(from, l, total(l), _sums(l, (e) => e.category.isEmpty ? noCategory : e.category));
+  }
+
+  late final Weekly weekly = () {
+    final from = addDays(weekOf(today), -7), to = addDays(from, 6), w = _week(from), prev = [for (var i = 1; i <= 4; i++) _week(addDays(from, -7 * i))], avg = prev.fold(0, (t, x) => t + x.spent) / 4;
+    final ups = sorted([
+      for (final x in w.by.entries)
+        () {
+          final usual = prev.fold(0, (t, p) => t + (p.by[x.key] ?? 0)) / 4;
+          return (category: x.key, spent: x.value, more: x.value - usual);
+        }(),
+    ], (a, b) => b.more.compareTo(a.more));
+    final day = dayIn(today), dim = daysIn(thisMonth), risk = <(BudgetRow, double)>[
+      for (final r in budget(thisMonth))
+        if ((r.limit ?? 0) > 0 && !r.isFixed && (r.spent > r.limit! || day >= 7 && r.spent / day * dim > r.limit! * 1.05)) (r, max(r.spent.toDouble(), r.spent / day * dim)),
+    ];
+    // Statements come late. Where they cover too little of the week, a comparison would only show the gap.
+    final captured = (list(s, 'entries') ?? const []).cast<Json>(), late = {for (final x in through.entries) if ('${x.value}'.compareTo(to) < 0 && !captured.any((e) => e['account'] == x.key && dayAt(whole(e, 'at')).compareTo(from) >= 0)) x.key};
+    final gone = prev.fold(0, (t, x) => t + total(x.entries.where((e) => late.contains(e.account)))), part = avg > 0 && gone > avg * 4 * .2;
+    var tip = '';
+    final big = ups.where((x) => x.more > 30000), top = big.where((x) => x.category != loose).firstOrNull ?? big.firstOrNull;
+    if (top != null && !part) {
+      final by = _sums(w.entries.where((e) => (e.category.isEmpty ? noCategory : e.category) == top.category), (e) => e.payee.isEmpty ? 'Unknown payee' : e.payee), b = sorted(by.entries, (a, b) => b.value.compareTo(a.value)).firstOrNull;
+      tip = '${categoryName(top.category)} was ${r0(top.more)} more than your usual week.${b == null ? '' : ' ${b.key} was the biggest part, at ${r0(b.value)}.'}';
+    }
+    return Weekly(from, to, w, prev, avg, part ? const [] : ups, risk, tip, part ? late.toList() : const [], avg > 0 && !part ? (w.spent / avg - 1) * 100 : null);
+  }();
+
+  // ---- Shared money ----
+  /// Money someone else sends each month. It may come from the 25th of the month before.
+  late final List<Json> expected = section('expected_money').where((x) => yes(x, 'monthly') && real(x, 'amount') > 0).toList();
+  bool _started(Json x) => str(x, 'starts').length < 7 || thisMonth.compareTo(str(x, 'starts').substring(0, 7)) >= 0;
+  late final List<Json> laterShares = expected.where((x) => !_started(x)).toList();
+  late final List<Share> shares = [
+    for (final x in expected.where(_started))
+      () {
+        final from = '${addMonth(thisMonth, -1)}-25', who = keyOf(str(x, 'name')), l = all.where((e) => !e.out && e.isOk && e.day.compareTo(from) >= 0 && keyOf(e.payee).split(' ').contains(who)).toList();
+        return Share(str(x, 'name'), (real(x, 'amount') * 100).round(), l);
+      }(),
+  ];
+
+  /// What each person still owes you, by name.
+  late final Map<String, List<Debt>> debts = () {
+    final o = <String, List<Debt>>{};
+    for (final e in all) {
+      for (final (i, p) in e.split.cast<Json>().indexed) {
+        if (!yes(p, 'settled')) (o[str(p, 'name').trim()] ??= []).add((entry: e, index: i, part: p));
+      }
+    }
+    return o;
+  }();
+  static int owes(List<Debt> l) => l.fold(0, (t, x) => t + (real(x.part, 'amount') * 100).round());
+
+  // ---- F&O ----
+  late final List<Json> _fo = section('realised_results').where((x) => str(x, 'group').contains('F&O')).toList();
+  late final List<String> foYears = {for (final x in _fo) ...?map(x, 'by_year')?.keys}.toList()..sort();
+  double foNet(String y) => _fo.fold(0.0, (t, x) => t + real(map(x, 'by_year'), y) * 100);
+  double foCharges(String y) => _fo.where((x) => x['kind'] == 'charges').fold(0.0, (t, x) => t + real(map(x, 'by_year'), y) * 100);
+  List<(String, double)> foParts(String y) => [for (final x in _fo) if (real(map(x, 'by_year'), y) != 0) (str(x, 'item'), real(map(x, 'by_year'), y) * 100)];
+
+  /// Results by month, after charges, newest first. Intraday shares are kept apart, because tax treats them differently.
+  late final List<FoMonth> foMonths = () {
+    const segments = {'index_stock_options', 'index_stock_futures', 'commodity_options', 'commodity_futures'};
+    final o = <String, FoMonth>{};
+    for (final x in section('trading_months')) {
+      if (!segments.contains(x['segment'])) continue;
+      final m = o[str(x, 'month')] ??= FoMonth(str(x, 'month'));
+      m.net += (real(x, 'net') * 100).round();
+      m.charges += (real(x, 'charges') * 100).round();
+      m.trades += whole(x, 'trades');
+    }
+    return sorted(o.values, (a, b) => b.month.compareTo(a.month));
+  }();
+
+  // ---- Setup ----
+  static const stepCount = 6;
+  bool get _apps => (map(s, 'sources') ?? const {}).isNotEmpty;
+  List<bool> get ready => [yes(s, 'allowed'), _apps, yes(s, 'smsOn'), str(s, 'cloud').isNotEmpty && str(s, 'syncError').isEmpty, yes(s, 'battery'), yes(s, 'notify') || !yes(map(s, 'remind'), 'on')];
+}
+
+String ordinal(int n) => '$n${n % 100 >= 11 && n % 100 <= 13 ? 'th' : switch (n % 10) { 1 => 'st', 2 => 'nd', 3 => 'rd', _ => 'th' }}';
+
+class Safe {
+  Safe({required this.lines, required this.pool, required this.today, required this.daysLeft, required this.home, required this.savings, required this.spent});
+  final List<(String, int, String)> lines;
+  final int pool, today, daysLeft, home, savings, spent;
+  double get day => pool / daysLeft;
+  double get now => day - today;
+  bool get over => pool < 0;
+
+  /// What each later day has if nothing more is spent today.
+  double get after => daysLeft > 1 ? (pool - today) / (daysLeft - 1) : 0;
+}
+
+class LoanRun {
+  LoanRun(this.months, this.end, this.interest, this.points);
+  final int months;
+  final String end;
+  final double interest;
+  final List<double> points;
+}
+
+/// Where the loan stands today. Rupees.
+class LoanNow {
+  LoanNow(this.loan, {required this.rate, required this.emi, required this.balance, required this.extra, required this.first, required this.from, required this.past, required this.extraFrom});
+  final Json loan;
+  final double rate, emi, balance, extra;
+  final String first, extraFrom;
+  final (double, String) from;
+  final int past;
+  double get paidShare => 1 - balance / real(loan, 'original_amount');
+
+  /// Months until the loan is paid with [extra] on top of each EMI. Null when it would never end.
+  LoanRun? run(double extra) {
+    var b = balance, m = first, interest = 0.0, n = 0;
+    final points = [b];
+    while (b > .5 && n < 600) {
+      final i = b * rate / 12;
+      interest += i;
+      b += i - emi;
+      if (b > 0 && m.compareTo(extraFrom) >= 0) b -= min(b, extra);
+      if (b >= balance + i) return null;
+      b = max(0, b);
+      n++;
+      points.add(b);
+      if (b > .5) m = addMonth(m, 1);
+    }
+    return LoanRun(n, m, interest, points);
+  }
+}
+
+class Payday {
+  Payday(this.salary, this.month, this.fresh);
+  final Entry? salary;
+
+  /// The month this salary pays for.
+  final String month;
+  final bool fresh;
+}
+
+class Step {
+  Step(this.id, this.title, this.paise, this.detail);
+  final String id, title, detail;
+  final int paise;
+}
+
+class Steps {
+  Steps(this.month, this.list, this.done);
+  final String month;
+  final List<Step> list;
+  final Set<String> done;
+  int amount(String id) => list.where((x) => x.id == id).firstOrNull?.paise ?? 0;
+}
+
+class HoldingGroup {
+  HoldingGroup(this.name, this.items, this.value, this.invested, this.pledged);
+  final String name;
+  final List<Json> items;
+  final int value, invested, pledged;
+}
+
+class Worth {
+  Worth({required this.groups, required this.banks, required this.history, required this.missing, required this.own, required this.things, required this.loan, required this.cards});
+  final List<HoldingGroup> groups;
+  final List<(String, int, int)> banks;
+  final List<Json> history, own;
+  final List<String> missing;
+  final int things, loan, cards;
+  late final int invested = groups.fold(0, (t, g) => t + g.value), gain = groups.fold(0, (t, g) => t + g.value - g.invested), inBanks = banks.fold(0, (t, b) => t + b.$2);
+  int get net => invested + inBanks + things - loan - cards;
+}
+
+class Subscription {
+  Subscription(this.id, this.last, this.before);
+
+  /// The name of the choice you made about it.
+  final String id;
+  final Entry last;
+
+  /// What it used to cost, when it went up. 0 otherwise.
+  final int before;
+  int get paise => last.paise;
+  String get name => last.payee;
+}
+
+class Week {
+  Week(this.from, this.entries, this.spent, this.by);
+  final String from;
+  final List<Entry> entries;
+  final int spent;
+  final Map<String, int> by;
+}
+
+class Weekly {
+  Weekly(this.from, this.to, this.week, this.before, this.average, this.changes, this.risk, this.tip, this.late, this.percent);
+  final String from, to, tip;
+  final Week week;
+  final List<Week> before;
+  final double average;
+  final List<({String category, int spent, double more})> changes;
+  final List<(BudgetRow, double)> risk;
+  final List<String> late;
+
+  /// How far above or below the usual week, or null when that cannot be said.
+  final double? percent;
+  String get words => percent == null ? 'Not complete yet' : '${percent!.abs().toStringAsFixed(0)}% ${percent! > 0 ? 'above' : 'below'} usual';
+}
+
+class Share {
+  Share(this.who, this.want, this.entries);
+  final String who;
+  final int want;
+  final List<Entry> entries;
+  late final int got = entries.fold(0, (t, e) => t + e.paise);
+  bool get arrived => got >= want;
+}
+
+class FoMonth {
+  FoMonth(this.month);
+  final String month;
+  int net = 0, charges = 0, trades = 0;
+}

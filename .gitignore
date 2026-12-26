@@ -5,7 +5,7 @@
 *.pass
 /signing/
 # Your own build settings
-/local.properties
+/android/own.properties
 # Finance data. The tests write their own made-up file outside the repository.
 finance*.json
 *.csv
@@ -19,3 +19,8 @@ finance*.json
 /build/
 __pycache__/
 .DS_Store
+.dart_tool/
+.flutter-plugins-dependencies
+.idea/
+*.iml
+*.log

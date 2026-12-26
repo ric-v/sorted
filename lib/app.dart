@@ -1,0 +1,214 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import 'book.dart';
+import 'device/device.dart';
+import 'words.dart';
+
+enum Tab { home, find, payments, plan, review, setup }
+
+enum Plan { overview, budget, payday, loan, wealth, subs, week, shared, fo, tax }
+
+/// What the list of payments shows.
+class Filter {
+  const Filter({this.show = 'def', this.month = '', this.account = '', this.category = '', this.tag = '', this.words = ''});
+
+  /// A group's name, "def" for all but transfers, or "all". An account starting with "*" is a kind of account.
+  final String show, month, account, category, tag, words;
+  Filter copy({String? show, String? month, String? account, String? category, String? tag, String? words}) => Filter(show: show ?? this.show, month: month ?? this.month, account: account ?? this.account, category: category ?? this.category, tag: tag ?? this.tag, words: words ?? this.words);
+}
+
+/// The open page and the data behind it.
+class App extends ChangeNotifier {
+  App(this.device) {
+    device.addListener(_changed);
+  }
+  final Device device;
+  Book? _book;
+  bool opened = false;
+  Tab tab = Tab.home, _from = Tab.home;
+  Plan plan = Plan.overview;
+  Filter filter = const Filter();
+  String month = '', words = '';
+  bool dark = true;
+
+  /// 1 when the next page comes from the right, -1 from the left, 0 when it rises in place.
+  int move = 0;
+
+  /// Goes up when a page is opened anew, so that it starts at the top and moves in.
+  int visit = 0;
+
+  /// What was just tagged along, for the message at the bottom.
+  ({int count, String like, String category})? tagged;
+  Timer? _toast;
+
+  Book get book => _book ??= Book(device.state, device.history);
+
+  Future<void> open() async {
+    dark = await device.note('mode') != 'light';
+    await device.open();
+    month = book.thisMonth;
+    opened = true;
+    notifyListeners();
+    await _wanted();
+  }
+
+  Future<void> resumed() async {
+    if (!opened) return;
+    await device.resumed();
+    _changed();
+    await _wanted();
+  }
+
+  void _changed() {
+    _book = null;
+    if (opened) notifyListeners();
+  }
+
+  /// The payment a notification asked for, or "add" for a new one. The shell opens it.
+  final ask = ValueNotifier<String>('');
+  Future<void> _wanted() async {
+    final p = await device.wanted();
+    switch (p) {
+      case '':
+        return;
+      case 'review':
+        go(Tab.review);
+      case 'plan':
+        goPlan(Plan.budget);
+      case 'home':
+        go(Tab.home);
+      case 'week' || 'payday' || 'shared':
+        goPlan(Plan.values.byName(p));
+      default:
+        go(Tab.review);
+        ask.value = p.startsWith('entry:') ? p.substring(6) : p;
+    }
+  }
+
+  void _turn(int dir) {
+    move = dir;
+    visit++;
+    hideToast();
+    notifyListeners();
+  }
+
+  void go(Tab t) {
+    if (t == Tab.find && tab != Tab.find) _from = tab;
+    if (t != Tab.find) words = '';
+    final dir = t == Tab.find || tab == Tab.find ? 0 : (t.index - tab.index).sign;
+    tab = t;
+    if (t == Tab.home || t == Tab.plan) month = book.thisMonth;
+    if (t == Tab.plan) plan = Plan.overview;
+    _turn(dir);
+  }
+
+  void goPlan(Plan p) {
+    final dir = tab == Tab.plan ? (p == Plan.overview ? -1 : 1) : (Tab.plan.index - tab.index).sign;
+    tab = Tab.plan;
+    plan = p;
+    words = '';
+    month = book.thisMonth;
+    _turn(dir);
+  }
+
+  void openList(Filter f) {
+    filter = f;
+    tab = Tab.payments;
+    words = '';
+    _turn(1);
+  }
+
+  void setFilter(Filter f) {
+    filter = f;
+    notifyListeners();
+  }
+
+  void search(String s) {
+    words = s;
+    notifyListeners();
+  }
+
+  void step(int months) {
+    month = addMonth(month, months);
+    _turn(months);
+  }
+
+  void showMonth(String m) {
+    if (m == month) return;
+    final dir = m.compareTo(month).sign;
+    month = m;
+    _turn(dir);
+  }
+
+  /// One step back. False when there is nowhere to go.
+  bool back() {
+    if (tab == Tab.plan && plan != Plan.overview) {
+      goPlan(Plan.overview);
+    } else if (tab == Tab.find) {
+      go(_from);
+    } else if (tab != Tab.home) {
+      go(Tab.home);
+    } else {
+      return false;
+    }
+    return true;
+  }
+
+  void setDark(bool on) {
+    dark = on;
+    device.setNote('mode', on ? 'dark' : 'light');
+    device.ask('theme', [!on]);
+    notifyListeners();
+  }
+
+  // ---- Tagging ----
+  static bool passesOn(String c) => c.isNotEmpty && c != loose && !const ['Wedding', 'House move', 'One-off purchase', 'One-off money back', 'To confirm'].contains(c);
+
+  Future<void> tag(Entry e, String c) async {
+    if (c != e.category) await device.edit(e.id, e.onStatement ? {...e.toEdit(), 'category': c} : {'category': c}, remember: !e.onStatement && c == loose);
+    await device.markSorted(e.id);
+    await spread(e, c);
+  }
+
+  /// Gives the category to the uncategorised payments that look like this one.
+  Future<void> spread(Entry e, String c) async {
+    final n = passesOn(c) && e.out ? await device.similar(e.id) : 0;
+    _toast?.cancel();
+    tagged = n > 0 ? (count: n, like: e.payee, category: c) : null;
+    if (n > 0) _toast = Timer(const Duration(seconds: 12), hideToast);
+    notifyListeners();
+  }
+
+  void hideToast() {
+    _toast?.cancel();
+    if (tagged == null) return;
+    tagged = null;
+    notifyListeners();
+  }
+
+  Future<void> undoTagged() async {
+    hideToast();
+    await device.undoSimilar();
+  }
+
+  @override
+  void dispose() {
+    _toast?.cancel();
+    device.removeListener(_changed);
+    super.dispose();
+  }
+}
+
+class Sorted extends InheritedNotifier<App> {
+  const Sorted({super.key, required App app, required super.child}) : super(notifier: app);
+}
+
+extension AppOf on BuildContext {
+  /// The app, drawn again when it changes.
+  App get app => dependOnInheritedWidgetOfExactType<Sorted>()!.notifier!;
+
+  /// The app, for use in a tap.
+  App get act => getInheritedWidgetOfExactType<Sorted>()!.notifier!;
+}

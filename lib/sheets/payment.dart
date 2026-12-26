@@ -1,0 +1,380 @@
+import 'dart:convert';
+
+import '../ui.dart';
+
+import '../app.dart';
+import '../book.dart';
+import '../core/json.dart';
+import '../icons.dart';
+import '../look.dart';
+import '../parts.dart';
+import '../words.dart';
+import 'sheet.dart';
+
+/// A payment in a list.
+class PaymentLine extends StatelessWidget {
+  const PaymentLine(this.e, {super.key, this.detail, this.before});
+  final Entry e;
+  final String? detail;
+  final VoidCallback? before;
+  @override
+  Widget build(BuildContext context) {
+    final l = context.look, m = e.missing;
+    final (icon, color) = l.signOf(e);
+    return Line(
+      lead: Badge(icon, color),
+      title: e.payee.isNotEmpty ? categoryName(e.payee) : e.out ? 'Unknown payee' : 'Money received',
+      detail: m.isNotEmpty ? m : detail ?? [shortName(e.category), e.account, for (final t in e.tagList) '#$t', if (e.owed > 0) 'your part ${r0(e.mine)}'].where((s) => s.isNotEmpty).join(' · '),
+      detailColor: m.isNotEmpty ? l.warn : null,
+      value: rs(e.paise, e.out ? '' : '+'),
+      valueColor: !e.out ? l.good : e.counts ? null : l.quiet,
+      onTap: () {
+        before?.call();
+        openPayment(context, e);
+      },
+    );
+  }
+}
+
+/// Picture buttons for categories: the ones used most, then the rest.
+class CategoryPicker extends StatefulWidget {
+  const CategoryPicker({super.key, required this.options, required this.value, required this.pick});
+  final List<String> options;
+  final String value;
+  final ValueChanged<String> pick;
+  @override
+  State<CategoryPicker> createState() => _CategoryPickerState();
+}
+
+class _CategoryPickerState extends State<CategoryPicker> {
+  bool all = false, making = false;
+  @override
+  Widget build(BuildContext context) {
+    final l = context.look, used = context.app.book.used;
+    if (making) {
+      return OneLineForm(
+        hint: 'New category',
+        ok: 'Add',
+        back: () => setState(() => making = false),
+        done: (v) async {
+          if (!await context.act.device.category(v)) return false;
+          if (mounted) setState(() => making = false);
+          widget.pick(v);
+          return true;
+        },
+      );
+    }
+    final list = sorted({...widget.options}, (a, b) {
+      final x = (b == widget.value ? 1 : 0) - (a == widget.value ? 1 : 0);
+      return x != 0 ? x : (used[b] ?? 0) - (used[a] ?? 0);
+    });
+    late double size;
+    Widget one(Ico icon, Color color, String text, bool on, VoidCallback tap) => Press(
+      onTap: tap,
+      firm: false,
+      selected: on,
+      label: text,
+      scale: .92,
+      child: Column(children: [Badge(icon, color, size: 50, filled: on), const SizedBox(height: 7), Txt(text, size: size, height: 1.25, spacing: -.015, weight: on ? 550 : 400, color: on ? l.text : l.quiet, align: TextAlign.center, lines: 2)]),
+    );
+    List<Widget> shown() => [
+      for (final c in all ? list : list.take(7)) one(l.sign(c)?.$1 ?? Ico.tag, l.sign(c)?.$2 ?? l.violet, shortName(c), c == widget.value, () => widget.pick(c)),
+      all ? one(Ico.plus, l.primary, 'New', false, () => setState(() => making = true)) : one(Ico.dots, l.hue('grey'), 'More', false, () => setState(() => all = true)),
+    ];
+    return LayoutBuilder(
+      builder: (_, c) {
+        final w = (c.maxWidth / 4).floorToDouble();
+        // The longest single word, "Subscriptions", has to fit on one line.
+        size = (w / 6.6).clamp(9.5, 13);
+        return Wrap(runSpacing: 14, children: [for (final x in shown()) SizedBox(width: w, height: 90, child: x)]);
+      },
+    );
+  }
+}
+
+/// A one-line form that takes the place of the buttons it came from.
+class OneLineForm extends StatefulWidget {
+  const OneLineForm({super.key, required this.hint, required this.ok, required this.done, required this.back, this.least = 2});
+  final String hint, ok;
+  final int least;
+  final Future<bool> Function(String) done;
+  final VoidCallback back;
+  @override
+  State<OneLineForm> createState() => _OneLineFormState();
+}
+
+class _OneLineFormState extends State<OneLineForm> {
+  final text = TextEditingController(), node = FocusNode();
+  @override
+  void dispose() {
+    text.dispose();
+    node.dispose();
+    super.dispose();
+  }
+
+  Future<void> _go() async {
+    final v = text.text.trim();
+    if (v.length < widget.least || !await widget.done(v)) node.requestFocus();
+  }
+
+  @override
+  Widget build(BuildContext context) => Row(children: [Expanded(child: Field(text: text, node: node, hint: widget.hint, max: 40, focus: true, done: _go)), const SizedBox(width: 8), Btn(widget.ok, _go, primary: true), const SizedBox(width: 8), Key2(Ico.x, 'Cancel', widget.back, plain: false)]);
+}
+
+/// Opens one payment to look at or change, or an empty one to add when [e] is null.
+Future<void> openPayment(BuildContext context, Entry? e) {
+  context.act.hideToast();
+  return openSheet(context, (_) => [_Payment(e)]);
+}
+
+class _Payment extends StatefulWidget {
+  const _Payment(this.e);
+  final Entry? e;
+  @override
+  State<_Payment> createState() => _PaymentState();
+}
+
+class _PaymentState extends State<_Payment> {
+  Entry? get e => widget.e;
+  late final amount = TextEditingController(), payee = TextEditingController(text: e?.payee ?? ''), note = TextEditingController(text: e?.note ?? ''), name = TextEditingController(), owes = TextEditingController();
+  final amountNode = FocusNode(), nameNode = FocusNode();
+  late String category = e?.category ?? '', account = e?.account ?? 'Cash';
+  late final tags = [...?e?.tagList], split = [for (final s in e?.split ?? const []) copyOf(s as Json)];
+  late bool spending = e?.spending ?? true, more = tags.isNotEmpty || split.isNotEmpty;
+  bool remember = true, newTag = false, adding = false;
+  String wrong = '';
+  late String day = context.act.book.today;
+
+  @override
+  void dispose() {
+    for (final c in [amount, payee, note, name, owes]) {
+      c.dispose();
+    }
+    amountNode.dispose();
+    nameNode.dispose();
+    super.dispose();
+  }
+
+  int get _total => e?.paise ?? ((amountOf(amount.text) ?? 0) * 100).round();
+  int get _owed => split.fold(0, (t, s) => t + roundUp(real(s, 'amount') * 100));
+
+  void _addPerson() {
+    final v = amountOf(owes.text), left = _total - _owed;
+    if (name.text.trim().isEmpty) {
+      setState(() => wrong = 'Enter a name.');
+      nameNode.requestFocus();
+    } else if (v == null || v <= 0 || (v * 100).round() > left) {
+      setState(() => wrong = 'Enter an amount up to ${r0(left)}.');
+    } else {
+      setState(() {
+        split.add({'name': name.text.trim(), 'amount': plain((v * 100).round() / 100), 'settled': false});
+        adding = false;
+        wrong = '';
+      });
+    }
+  }
+
+  Future<void> _save() async {
+    final app = context.act, nav = Navigator.of(context), x = <String, dynamic>{'payee': payee.text.trim(), 'category': category, 'account': account, 'note': note.text.trim(), 'tags': tags.join(', '), 'split': split};
+    if (split.isNotEmpty && _owed >= _total && e == null) return amountNode.requestFocus();
+    if (e == null) {
+      final v = amountOf(amount.text);
+      if (v == null || v <= 0) return amountNode.requestFocus();
+      final now = DateTime.now(), d = DateTime.parse(day);
+      if (!await app.device.add({...x, 'amount': plain(v), if (day != app.book.today) 'at': DateTime(d.year, d.month, d.day, now.hour, now.minute).millisecondsSinceEpoch})) return;
+      nav.pop();
+      return;
+    }
+    // An uncategorised payment passes its new category on, which counts what it changes and can be undone.
+    final passes = e!.out && remember && App.passesOn(category) && category != e!.category && (e!.category.isEmpty || e!.category == loose), rule = remember && !passes;
+    final ok = await app.device.edit(e!.id, e!.onStatement ? {...e!.toEdit(), ...x, 'account': e!.account} : {...x, 'status': 'ok', 'spending': spending}, remember: rule);
+    if (!ok) return;
+    if (category.isNotEmpty) await app.device.markSorted(e!.id);
+    nav.pop();
+    if (passes) await app.spread(e!, category);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.look, b = context.app.book, e = this.e, all = {...tags, ...b.allTags}, options = e != null && e.onStatement ? b.statementCategories : b.categories;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SheetTop(
+          e == null ? 'Add an expense' : '${rs(e.paise)}${e.out ? ' paid' : ' received'}',
+          above: e == null ? 'Cash or anything missed' : '${dayName(b, e.day)}, ${e.onStatement ? e.account : clockAt(e.at)}',
+          lead: e == null ? null : Badge(l.signOf(e).$1, l.signOf(e).$2),
+        ),
+        if (e != null && e.text.isNotEmpty)
+          Container(margin: const EdgeInsets.only(top: 14), padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11), decoration: BoxDecoration(color: l.lift.withValues(alpha: .6), borderRadius: BorderRadius.circular(14)), child: Txt(e.text, size: 14, color: l.text2)),
+        if (e == null) Field(label: 'Amount', text: amount, node: amountNode, hint: '₹0', number: true, big: true, focus: true, changed: (_) => setState(() {})),
+        Field(label: e != null && !e.out ? 'From' : 'Paid to', text: payee, max: 80),
+        const SizedBox(height: 14),
+        const Txt.quiet('Category'),
+        const SizedBox(height: 10),
+        CategoryPicker(options: [if (category.isNotEmpty && !options.contains(category)) category, ...options], value: category, pick: (c) => setState(() => category = c == category ? '' : c)),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: e != null && e.onStatement
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Txt.quiet(e.out ? 'Paid with' : 'Into'), const SizedBox(height: 6), Container(height: 50, width: double.infinity, alignment: Alignment.centerLeft, padding: const EdgeInsets.symmetric(horizontal: 14), decoration: BoxDecoration(color: l.lift, borderRadius: BorderRadius.circular(14)), child: Txt(e.account, lines: 1))]),
+                    )
+                  : ChooseField(label: e != null && !e.out ? 'Into' : 'Paid with', value: account, options: [if (account.isNotEmpty && !b.accounts.contains(account)) account, ...b.accounts], set: (v) => setState(() => account = v)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: Field(label: 'Note', text: note, max: 120)),
+          ],
+        ),
+        if (e == null) DayField(label: 'Day', value: day, last: b.today, set: (d) => setState(() => day = d)),
+        const SizedBox(height: 8),
+        Press(
+          onTap: () => setState(() => more = !more),
+          scale: 1,
+          child: SizedBox(height: 48, child: Row(children: [const Expanded(child: Txt('Tags, split and receipt', weight: 500)), AnimatedRotation(turns: more ? .25 : 0, duration: const Duration(milliseconds: 200), child: Sign(Ico.right, size: 16, color: l.quiet))])),
+        ),
+        Unfold(
+          open: more,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Txt.quiet('Tags, such as a trip'),
+              const SizedBox(height: 8),
+              if (newTag)
+                OneLineForm(
+                  hint: 'Beach trip',
+                  ok: 'Add',
+                  least: 1,
+                  back: () => setState(() => newTag = false),
+                  done: (v) async {
+                    final t = v.replaceAll(RegExp('[#,]'), '').trim();
+                    if (t.isEmpty) return false;
+                    setState(() {
+                      if (!tags.contains(t)) tags.add(t);
+                      newTag = false;
+                    });
+                    return true;
+                  },
+                )
+              else
+                Pills(top: 0, [for (final t in all) Pill('#$t', () => setState(() => tags.contains(t) ? tags.remove(t) : tags.add(t)), on: tags.contains(t)), Pill('New tag', () => setState(() => newTag = true), icon: Ico.plus)]),
+              if (e == null || e.out) ..._splitPart(l),
+              if (e != null && context.act.device.hasReceipts) _Receipt(e),
+            ],
+          ),
+        ),
+        if (e != null && e.out && !e.onStatement) SwitchLine('Count as spending', spending, (v) => setState(() => spending = v)),
+        if (e != null && (e.out || e.onStatement)) SwitchLine('Use for payments like this', remember, (v) => setState(() => remember = v)),
+        Two(
+          e != null && !e.onStatement
+              ? Btn('Not a payment', () {
+                  context.act.device.edit(e.id, {'status': 'ignored'});
+                  Navigator.pop(context);
+                }, wide: true)
+              : Btn('Cancel', () => Navigator.pop(context), wide: true),
+          Btn('Save', _save, primary: true, wide: true),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _splitPart(Look l) => [
+    const SizedBox(height: 8),
+    for (final (i, s) in split.indexed)
+      Fact(str(s, 'name'), '${r0(real(s, 'amount') * 100)}${yes(s, 'settled') ? ' paid back' : ' owed'}', color: yes(s, 'settled') ? l.good : null, action: Key2(Ico.x, 'Remove ${str(s, 'name')}', () => setState(() => split.removeAt(i)), plain: false)),
+    if (adding) ...[
+      Two(top: 4, Field(text: name, node: nameNode, hint: 'Name', max: 40, focus: true), Field(text: owes, hint: '₹ they owe', number: true, done: _addPerson)),
+      if (wrong.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Txt(wrong, size: 14, color: l.warn)),
+      Pills([Btn('Cancel', () => setState(() => adding = false)), Btn('Add', _addPerson, primary: true)]),
+    ] else
+      Pills(top: 6, [
+        Btn(split.isEmpty ? 'Split with someone' : 'Add another person', () {
+          final half = (_total - _owed) ~/ 2;
+          name.clear();
+          owes.text = half > 0 ? numberText(half / 100) : '';
+          setState(() => adding = true);
+        }, icon: Ico.split),
+      ]),
+    if (split.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 7), child: Txt.quiet('Your part is ${r0(_total - _owed)}. Only that counts as spending.')),
+  ];
+}
+
+/// The photo of a receipt. It stays on the phone.
+class _Receipt extends StatefulWidget {
+  const _Receipt(this.e);
+  final Entry e;
+  @override
+  State<_Receipt> createState() => _ReceiptState();
+}
+
+class _ReceiptState extends State<_Receipt> {
+  String? id;
+  Future<String>? picture;
+  @override
+  Widget build(BuildContext context) {
+    final app = context.app, s = app.book.s, have = map(s, 'receipts') ?? {}, now = [widget.e.id, ?widget.e.alert?.id].where(have.containsKey).firstOrNull;
+    if (now != id) {
+      id = now;
+      picture = now == null ? null : app.device.ask('receipt', [now]).then((v) => v as String? ?? '');
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 12),
+        if (picture != null)
+          FutureBuilder(
+            future: picture,
+            builder: (_, f) => (f.data ?? '').isEmpty ? const SizedBox() : ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.memory(base64Decode(f.data!.split(',').last), fit: BoxFit.contain, height: 320, semanticLabel: 'Receipt')),
+          ),
+        Pills(
+          id != null
+              ? [Btn('Remove photo', () => app.device.ask('dropReceipt', [id]))]
+              : [Btn('Photograph receipt', () => app.device.ask('addReceipt', [widget.e.id, true]), icon: Ico.cam), Btn('Choose picture', () => app.device.ask('addReceipt', [widget.e.id, false]))],
+        ),
+        if (str(s, 'receiptError') == widget.e.id) Padding(padding: const EdgeInsets.only(top: 6), child: Txt('That picture could not be saved. Try again.', size: 14, color: context.look.warn)),
+      ],
+    );
+  }
+}
+
+/// A day, picked from a calendar.
+class DayField extends StatelessWidget {
+  const DayField({super.key, required this.label, required this.value, required this.set, this.last});
+  final String label, value;
+  final String? last;
+  final ValueChanged<String> set;
+  @override
+  Widget build(BuildContext context) {
+    final l = context.look;
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Txt.quiet(label),
+          const SizedBox(height: 6),
+          Press(
+            scale: 1,
+            label: '$label, ${dayMonthYear(value)}',
+            onTap: () async {
+              final d = await showDatePicker(context: context, initialDate: DateTime.parse(value), firstDate: DateTime(2020), lastDate: last == null ? DateTime(2040) : DateTime.parse(last!));
+              if (d != null) set('${d.year}-${two(d.month)}-${two(d.day)}');
+            },
+            child: Container(height: 50, padding: const EdgeInsets.symmetric(horizontal: 14), alignment: Alignment.centerLeft, decoration: BoxDecoration(color: l.lift, borderRadius: BorderRadius.circular(14)), child: Txt(dayMonYear(value), lines: 1)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Today, Yesterday, or the day itself.
+String dayName(Book b, String d) => d == b.today
+    ? 'Today'
+    : d == addDays(b.today, -1)
+    ? 'Yesterday'
+    : d.substring(0, 4) == b.today.substring(0, 4)
+    ? weekdayDay(d)
+    : '${weekdayDay(d)} ${d.substring(0, 4)}';

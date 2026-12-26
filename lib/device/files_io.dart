@@ -1,0 +1,77 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:file_selector/file_selector.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+
+/// Files on a computer or an iPhone.
+class Files {
+  static final linked = Platform.isLinux || Platform.isMacOS || Platform.isWindows;
+  static Future<File> _own(String name) async => File('${(await getApplicationSupportDirectory()).path}/$name');
+
+  /// The app's own files. Written beside the old one first, so that a crash never leaves half a file.
+  static Future<String?> read(String name) async {
+    final f = await _own(name);
+    return await f.exists() ? f.readAsString() : null;
+  }
+
+  static Future<void> write(String name, String text) async => _replace(await _own(name), text);
+  static Future<void> _replace(File f, String text) async {
+    await f.parent.create(recursive: true);
+    final part = File('${f.path}.part');
+    await part.writeAsString(text, flush: true);
+    await part.rename(f.path);
+  }
+
+  static Future<void> delete(String name) async {
+    final f = await _own(name);
+    if (await f.exists()) await f.delete();
+  }
+
+  static Future<void> setAside(String name) async => (await _own(name)).rename((await _own('${DateTime.now().millisecondsSinceEpoch}-unreadable-$name')).path);
+
+  // ---- The file you picked ----
+  static Future<String> readAt(String path) => File(path).readAsString();
+
+  /// Writes in place, because a synced or remote folder may not allow a rename, and checks what arrived.
+  static Future<void> writeAt(String path, String text) async {
+    await File(path).writeAsString(text, flush: true);
+    if (await File(path).readAsString() != text) throw const FileSystemException('differs');
+  }
+
+  static String placeOf(String path) => path.toLowerCase().contains('google') || path.toLowerCase().contains('drive') ? 'Google Drive' : path.toLowerCase().contains('onedrive') ? 'OneDrive' : File(path).parent.path;
+
+  static const _json = XTypeGroup(label: 'finance.json', extensions: ['json'], mimeTypes: ['application/json'], uniformTypeIdentifiers: ['public.json']);
+  static Future<({String text, String path})?> pick() async {
+    final f = await openFile(acceptedTypeGroups: const [_json]);
+    return f == null ? null : (text: utf8.decode(await f.readAsBytes()), path: f.path);
+  }
+
+  /// Asks where to save. Returns the place, or null when it was called off.
+  static Future<String?> save(String name, String text) async {
+    if (!linked) {
+      final f = await _own(name);
+      await _replace(f, text);
+      final r = await SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: 'application/json')]));
+      return r.status == ShareResultStatus.dismissed ? null : 'the place you chose';
+    }
+    final to = await getSaveLocation(suggestedName: name, acceptedTypeGroups: const [_json]);
+    if (to == null) return null;
+    await writeAt(to.path, text);
+    return to.path;
+  }
+
+  // ---- Earlier versions: the last 10, and one a day for 30 days ----
+  static Future<Directory> _copies() async => Directory('${(await getApplicationSupportDirectory()).path}/copies').create(recursive: true);
+  static Future<List<String>> copies() async => [await for (final f in (await _copies()).list()) if (f.path.endsWith('.gz')) f.uri.pathSegments.last]..sort((a, b) => b.compareTo(a));
+  static Future<String> copy(String name) async => utf8.decode(gzip.decode(await File('${(await _copies()).path}/$name').readAsBytes()));
+  static Future<void> keep(String text) async {
+    final dir = await _copies(), days = <int>{};
+    await File('${dir.path}/${DateTime.now().millisecondsSinceEpoch}.gz').writeAsBytes(gzip.encode(utf8.encode(text)), flush: true);
+    for (final (n, name) in (await copies()).indexed) {
+      final first = days.add((int.tryParse(name.split('.').first) ?? 0) ~/ 86400000);
+      if (n >= 10 && !(first && days.length <= 30)) await File('${dir.path}/$name').delete();
+    }
+  }
+}

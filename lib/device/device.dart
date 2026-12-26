@@ -1,0 +1,57 @@
+import 'package:flutter/foundation.dart';
+
+import '../core/json.dart';
+
+/// What the screens need from the device: the data, ways to change it, and what the device itself can do.
+///
+/// On Android the app's own capture service keeps the data. Everywhere else [LocalDevice] does.
+abstract class Device extends ChangeNotifier {
+  /// The ledger with what the device knows about itself, and the history read from finance.json.
+  Json state = {};
+  Json? history;
+
+  /// Reads payment alerts and bank SMS by itself.
+  bool get captures => false;
+
+  /// Can keep one file somewhere else up to date, such as in a Google Drive folder.
+  bool get linksFile => false;
+  bool get hasReceipts => false;
+
+  Future<void> open();
+  Future<void> resumed() async {}
+
+  // ---- Changes. They return false when nothing could be saved. ----
+  Future<bool> edit(String id, Json changes, {bool remember = false});
+  Future<bool> add(Json entry);
+  Future<bool> limit(Json line);
+  Future<bool> pref(String id, dynamic value);
+  Future<bool> bill(Json b);
+  Future<void> billDone(String key, String due);
+  Future<bool> category(String name);
+  Future<void> markSorted(String id);
+  Future<int> similar(String id);
+  Future<void> undoSimilar();
+  Future<void> keepSimilar();
+
+  // ---- The data file ----
+  /// Opens your finance.json, or makes a new one when [make] is set.
+  Future<void> chooseFile({bool make = false});
+  Future<void> loadUpdate();
+
+  /// Saves all data as a separate file, or an earlier version when a name is given.
+  Future<void> saveCopy([String name = '']);
+  Future<List<String>> copies();
+  Future<void> sync();
+
+  // ---- Small things to remember, such as the look ----
+  Future<String?> note(String k);
+  Future<void> setNote(String k, String v);
+
+  /// Something only this device can do, such as opening a settings page.
+  Future<dynamic> ask(String what, [List<Object?> args = const []]) async => null;
+
+  /// The page that a notification asked for, or empty.
+  Future<String> wanted() async => '';
+}
+
+const newCategoryLimit = 40;
