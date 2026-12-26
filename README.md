@@ -25,7 +25,7 @@ Everything else works everywhere: search, tagging, review, budgets and plans. Wh
 - **Plans**: safe to spend today, budget, payday steps, loan, investments and net worth, subscriptions, weekly summary, shared costs, F&O results and an Indian tax estimate.
 - **Reminds** you of bills, budgets that are nearly used, and loose ends at the end of the day.
 
-It is written for Indian banks and rupees. Kotak, HDFC, ICICI, IDFC First, Yes Bank and Federal (Scapia) are recognised by name. Others can be added in `Parser.java`.
+It is written for Indian banks and rupees. Kotak, HDFC, ICICI, IDFC First, Yes Bank and Federal (Scapia) are recognised by name. Others can be added in `lib/core/parser.dart`.
 
 ## Privacy
 
@@ -81,22 +81,21 @@ Names come from your file: accounts, your own categories, and who shares a cost 
 ## Test
 
 ```sh
-flutter test          # the pages, tapping through them, and saving to a shared file (use TZ=Asia/Kolkata)
-android/test/run.sh   # the Android parser, merge and saving, without a phone
+TZ=Asia/Kolkata flutter test   # the rules, the pages, saving to a shared file, and a pretend Android phone
 ```
 
-Both use a made-up file from `tools/make_sample.py`.
+They use a made-up file from `tools/make_sample.py`.
 
 ## Where things are
 
 | Path | What it holds |
 | --- | --- |
-| `lib/core/` | The rules for `finance.json`: reading, changing, merging, matching |
+| `lib/core/` | The rules: `parser.dart` reads one alert, `ledger.dart` keeps payments, `finance_file.dart` reads and merges `finance.json` |
 | `lib/book.dart`, `lib/tax.dart` | The sums behind Home and Plan |
 | `lib/pages/`, `lib/sheets/`, `lib/shell.dart` | The screens |
-| `lib/device/` | What differs by platform: the Android bridge, and the shared file elsewhere |
-| `android/app/src/main/java/` | The Android capture: `Parser.java` reads one alert, `Listener.java` and `Sms.java` receive them |
-| `test/`, `android/test/`, `tools/` | Tests, made-up data and the icon |
+| `lib/device/` | What differs by platform: saving, and on Android the alerts and notifications |
+| `android/app/src/main/java/` | What only Android's own code can do: receive alerts and SMS, show notifications, open pickers. `Engine.java` starts the Dart side when one arrives |
+| `test/`, `tools/` | Tests, made-up data and the icon |
 
 ## Fonts
 

@@ -10,12 +10,24 @@ import 'ui.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   LicenseRegistry.addLicense(() async* {
     for (final (font, file) in const [('Gantari', 'Gantari-OFL.txt'), ('Inter', 'Inter-OFL.txt')]) {
       yield LicenseEntryWithLineBreaks([font], await rootBundle.loadString('licenses/$file'));
     }
   });
-  final Device device = !kIsWeb && defaultTargetPlatform == TargetPlatform.android ? AndroidDevice() : LocalDevice();
-  runApp(SortedApp(App(device)));
+  late final Device device;
+  var running = false;
+  void show() {
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    if (!running) runApp(SortedApp(App(device)));
+    running = true;
+  }
+
+  // Android also starts the app without a window, to take in an alert. It says when there is one.
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    device = AndroidDevice(show: show);
+  } else {
+    device = LocalDevice();
+    show();
+  }
 }

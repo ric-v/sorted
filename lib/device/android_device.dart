@@ -1,15 +1,41 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../core/categories.dart';
+import '../core/intake.dart';
 import '../core/json.dart';
-import 'device.dart';
+import '../core/ledger.dart';
+import '../core/parser.dart' show bankSender;
+import 'files.dart';
+import 'local_device.dart';
+import 'notices.dart';
 
-/// The app's own Android part: it reads alerts and SMS, keeps the ledger and the shared file, and shows the reminders.
-class AndroidDevice extends Device {
-  static const _channel = MethodChannel('sorted/phone');
-  String _seen = '';
-  int _histAt = -1;
+/// Android: also reads payment alerts and bank SMS, tells about bills and budgets, and saves to a file in a cloud app.
+///
+/// The phone starts this side when an alert arrives, often without a window. See Engine.java, which sends the events, and Phone.java, which answers the calls.
+class AndroidDevice extends LocalDevice {
+  /// [show] is called every time a window opens.
+  AndroidDevice({VoidCallback? show}) {
+    _phone.setMethodCallHandler((c) async {
+      if (c.method == 'show') {
+        show?.call();
+        return null;
+      }
+      await _opened;
+      return _event(c.method, c.arguments is List ? c.arguments as List : const []);
+    });
+    _phone.invokeMethod<void>('ready');
+  }
+
+  static const _phone = MethodChannel('sorted/phone'), _cloud = MethodChannel('sorted/files');
+  static const _oldFiles = ['ledger.json', 'finance.json', 'loaded.json'], _backup = 'ledger-before-0.3.json';
+  late final Future<void> _opened = _start();
+  String _outside = '', _times = '';
+  Json _rights = {};
+  Future<void>? _reading;
 
   @override
   bool get captures => true;
@@ -18,82 +44,368 @@ class AndroidDevice extends Device {
   @override
   bool get hasReceipts => true;
 
+  /// Without a window there is nobody to work the pages out for.
   @override
-  Future<dynamic> ask(String what, [List<Object?> args = const []]) => _channel.invokeMethod(what, args);
+  bool get watched => hasListeners;
+  @override
+  Json get about => {..._rights, 'smsOn': _smsOn};
+  bool get _smsOn => yes(_rights, 'smsAllowed') && !yes(ledger.box('sms'), 'off');
 
   @override
   Future<void> open() async {
-    _channel.setMethodCallHandler((c) async {
-      if (c.method == 'changed') await _read();
-    });
-    await _read();
+    await _opened;
+    show();
+  }
+
+  Future<void> _start() async {
+    final [String home, String outside] = (await _phone.invokeListMethod<String>('places'))!;
+    Files.home = home;
+    _outside = outside;
+    // The versions before 0.3 kept the same files, and history.json beside them.
+    final older = await Files.read('history.json') != null;
+    if (older) {
+      for (final f in _oldFiles) {
+        // What Android 10 and older leave when a write was cut off: the last good version.
+        await Files.rename('$f.bak', f);
+      }
+      final s = await Files.read('ledger.json');
+      if (s != null && await Files.read(_backup) == null) await Files.write(_backup, s);
+    }
+    await _look();
+    await super.open();
+    if (older && history != null) {
+      await Files.delete('history.json');
+      await Files.delete('last.json');
+    }
+    await _watch();
   }
 
   @override
-  Future<void> resumed() => _read(always: true);
+  void started() {}
 
-  Future<void> _read({bool always = false}) async {
-    final s = await ask('state') as String;
-    final same = s.replaceFirst(RegExp(r'"now":\d+'), '');
-    if (same == _seen && !always) return;
-    _seen = same;
-    state = jsonDecode(s) as Json;
-    final at = whole(state, 'histAt');
-    if (at != _histAt) {
-      final h = await ask('history') as String;
-      history = h.isEmpty ? null : jsonDecode(h) as Json;
-      _histAt = at;
-    }
-    notifyListeners();
+  @override
+  Future<void> resumed() async {
+    await _opened;
+    await _look();
+    show();
+    await _pickUp();
+    if (link.isNotEmpty) queue();
+    await _wake();
   }
 
-  Future<bool> _change(String what, List<Object?> args) async {
-    final ok = await ask(what, args) != false;
-    await _read();
+  Future<void> _look() async => _rights = (await _phone.invokeMapMethod<String, dynamic>('rights')) ?? {};
+  Future<void> _watch() => _phone.invokeMethod('watch', ledger.box('sources').keys.toList());
+  Future<void> _wake() async {
+    await _alarms();
+    await _catchUp();
+  }
+
+  /// What the phone tells. The answer goes back to it.
+  Future<Object?> _event(String what, List<dynamic> a) async {
+    switch (what) {
+      case 'wake':
+        await _wake();
+      case 'alert':
+        await _alert(a[0] as String, a[1] as String, a[2] as String, a[3] as int);
+      case 'isBank':
+        return !yes(ledger.box('sms'), 'off') && bankSender(a[0] as String);
+      case 'evening':
+        if (wants(ledger, 'on')) await _tell(evening(ledger, now));
+        await _wake();
+      case 'morning':
+        await _morning();
+        await _wake();
+      case 'tag':
+        await _tag(a[0] as String, a[1] as String);
+      case 'sync':
+        return link.isEmpty || await syncNow();
+      case 'rights':
+        await _look();
+        show();
+      case 'smsAsked':
+        await _look();
+        await _sms(true);
+      case 'clock':
+        await _remind({'on': true, 'h': a[0], 'm': a[1]});
+      case 'picked':
+        await _picked(a[0] as String, a[1] as String, a[2] as String, a[3] as String, a[4] as String? ?? '');
+      case 'receipt':
+        final id = a[0] as String, ok = a[1] == true;
+        await put((l) {
+          if (ok) l.box('receipts')[id] = now;
+          l.d['receiptError'] = ok ? '' : id;
+        }, file: false);
+      default:
+        throw MissingPluginException(what);
+    }
+    return null;
+  }
+
+  // ---- Alerts ----
+  Future<void> _alert(String app, String title, String body, int when) async {
+    final from = map(ledger.box('sources'), app), sms = app == 'sms';
+    if (from == null && !(sms && _smsOn)) return;
+    if (!sms && body.toLowerCase().contains('sensitive notification content hidden')) {
+      await put((l) {
+        l.box('stats')['last'] = now;
+        l.box('hidden')[app] = whole(l.box('hidden'), app) + 1;
+      }, file: false);
+      return;
+    }
+    var took = Took.nothing, id = '';
+    await put((l) {
+      l.box('stats')['last'] = now;
+      took = takeIn(l, app, yes(from, 'bank'), sms ? 'SMS' : str(from, 'label'), title, body, when);
+      if (took == Took.payment) id = l.touched;
+      if (took != Took.nothing) toFile();
+    }, file: false);
+    if (took != Took.nothing) queue();
+    await _newBills();
+    // An alert still showing from hours ago is taken in, without a question about it.
+    if (id.isEmpty || now - when >= 3600000) return;
+    await _question(id);
+    await _budget();
+    if (wants(ledger, 'payday')) await _tell(salaryIn(ledger.entry(id)));
+  }
+
+  String get _today => dayAt(now);
+  Future<void> _tell(Notice? n) async => n == null ? null : await _phone.invokeMethod('notify', [n.toMap()]);
+
+  /// What is told only once waits until notifications are allowed.
+  Future<bool> _mayTell() async {
+    await _look();
+    return yes(_rights, 'notify');
+  }
+
+  Future<void> _newBills() async {
+    final l = [...ledger.fresh];
+    ledger.fresh.clear();
+    if (wants(ledger, 'newBill')) await Future.forEach(l, (b) => _tell(newBill(b)));
+  }
+
+  Future<void> _question(String id) async {
+    final e = ledger.entry(id);
+    if (!isOpen(ledger, e)) return _answered(id);
+    if (wants(ledger, 'ask')) await _tell(askAbout(e!, payments, _today));
+  }
+
+  Future<void> _answered(String id) => _phone.invokeMethod('cancel', [askTag(id)]);
+
+  Future<void> _budget() async {
+    if (!wants(ledger, 'limits') || !await _mayTell()) return;
+    Notice? n;
+    await change((l) => (n = budgetNews(history, l, payments, _today.substring(0, 7))) != null, file: false);
+    await _tell(n);
+  }
+
+  Future<void> _morning() async {
+    if (!await _mayTell()) return;
+    Notice? n;
+    await put((l) => n = morning(history, l, payments, _today), file: false);
+    await _tell(n);
+  }
+
+  /// A category button on the question was tapped.
+  Future<void> _tag(String id, String category) async {
+    await edit(id, {'category': category}, remember: category == loose);
+    await markSorted(id);
+    await similar(id);
+    await _budget();
+  }
+
+  @override
+  Future<bool> edit(String id, Json changes, {bool remember = false}) async {
+    final ok = await super.edit(id, changes, remember: remember);
+    if (ok) await _answered(id);
     return ok;
   }
 
+  // ---- The evening reminder and the morning note ----
+  Future<void> _alarms() async {
+    final r = ledger.box('remind'), at = [Ledger.next(now, 9, 0), if (yes(r, 'on')) Ledger.next(now, whole(r, 'h'), whole(r, 'm')) else 0];
+    // Opening the app asks for this several times in a row. The same times need no second setting.
+    if (_times == '$at') return;
+    await _phone.invokeMethod('alarms', at);
+    _times = '$at';
+  }
+
+  Future<void> _remind(Json changes) async {
+    await put((l) => l.box('remind').addAll(changes), file: false);
+    await _alarms();
+  }
+
+  // ---- Bank SMS ----
+  Future<void> _sms(bool on) async {
+    await put((l) => l.box('sms')['off'] = !on, file: false);
+    await _catchUp();
+  }
+
+  /// Reads bank SMS that came since the last look. The first time it goes back to the end of the statements, at most 120 days.
+  Future<void> _catchUp() => _reading ??= _scan().catchError((Object e) => debugPrint('SMS not read: ${e.runtimeType}')).whenComplete(() => _reading = null);
+
+  Future<void> _scan() async {
+    if (!_smsOn) return;
+    final at = now, upto = whole(ledger.box('sms'), 'upto'), known = map(history, 'through');
+    // Past messages wait for the statements, or they would show twice.
+    if (upto == 0 && known == null) return;
+    final through = known ?? <String, dynamic>{};
+    var from = upto - 10 * 60000;
+    if (upto == 0) {
+      from = [at - 30 * dayMs, for (final d in through.values) (dayNumber('$d') - 1) * dayMs].reduce((a, b) => a < b ? a : b);
+      if (from < at - 120 * dayMs) from = at - 120 * dayMs;
+    }
+    final all = await _phone.invokeListMethod<List<Object?>>('smsList', [from]);
+    if (all == null) return;
+    final banks = [for (final m in all) if (bankSender(m[1] as String? ?? '')) m], texts = <String?>[];
+    for (final m in banks) {
+      texts.add(await _phone.invokeMethod<String>('smsBody', [m[0]]));
+    }
+    if (banks.isEmpty && upto != 0) {
+      await put((l) => l.box('sms')['upto'] = at, file: false, shown: false);
+      return;
+    }
+    var got = 0, paid = 0;
+    await put((l) {
+      for (final (i, m) in banks.indexed) {
+        final body = texts[i];
+        if (body == null) continue;
+        final k = takeIn(l, 'sms', false, 'SMS', m[1] as String, body, m[2] as int, through);
+        if (k != Took.nothing) got++;
+        if (k == Took.payment) paid++;
+      }
+      if (upto == 0) l.box('sms').addAll({'found': paid, 'since': banks.isEmpty ? at : banks.first[2]});
+      l.box('sms')['upto'] = at;
+      if (got > 0) toFile();
+    }, file: false);
+    if (got > 0) queue();
+    await _newBills();
+  }
+
+  // ---- The shared file ----
+  /// A job of the phone saves, so that it also happens when the app is closed or offline now.
   @override
-  Future<bool> edit(String id, Json changes, {bool remember = false}) => _change('edit', [id, jsonEncode(changes), remember]);
-  @override
-  Future<bool> add(Json entry) => _change('add', [jsonEncode(entry)]);
-  @override
-  Future<bool> limit(Json line) => _change('limit', [jsonEncode(line)]);
-  @override
-  Future<bool> pref(String id, dynamic value) => _change('pref', [id, jsonEncode({'value': value})]);
-  @override
-  Future<bool> bill(Json b) => _change('bill', [jsonEncode(b)]);
-  @override
-  Future<void> billDone(String key, String due) => _change('billDone', [key, due]);
-  @override
-  Future<bool> category(String name) => _change('category', [name]);
-  @override
-  Future<void> markSorted(String id) => _change('sorted', [id]);
-  @override
-  Future<int> similar(String id) async {
-    final n = await ask('similar', [id]) as int? ?? 0;
-    await _read();
-    return n;
+  void queue() {
+    if (link.isNotEmpty) unawaited(_phone.invokeMethod<void>('schedule').catchError((Object e) => debugPrint('no save planned')));
   }
 
   @override
-  Future<void> undoSimilar() => _change('undoSimilar', []);
+  Future<Uint8List> readShared(String at) => _asCloud(() async => (await _cloud.invokeMethod<Uint8List>('readFile', [at, true]))!);
   @override
-  Future<void> keepSimilar() => _change('keepSimilar', []);
+  Future<void> writeShared(String at, String text) => _asCloud(() => _cloud.invokeMethod<void>('writeFile', [at, utf8.encode(text), true]));
+
+  static Future<T> _asCloud<T>(Future<T> Function() run) async {
+    try {
+      return await run();
+    } on PlatformException catch (e) {
+      throw switch (e.code) {
+        'offline' => const SaveProblem('No connection. Your changes are safe on the phone and will be saved when you are online.'),
+        'access' => const SaveProblem('The app lost access to the file. Choose it again.', again: false),
+        _ => SaveProblem.other,
+      };
+    }
+  }
+
+  static String _place(String app) => app.contains('google.android.apps.docs') ? 'Google Drive' : app.contains('skydrive') ? 'OneDrive' : 'this phone';
+
   @override
-  Future<void> chooseFile({bool make = false}) => ask('chooseFile', [make]);
+  Future<void> chooseFile({bool make = false}) => _phone.invokeMethod('pick', [make ? 'make' : 'open', 'finance.json', '']);
   @override
-  Future<void> loadUpdate() => ask('loadChanges');
+  Future<void> loadUpdate() => _phone.invokeMethod('pick', ['update', '', '']);
   @override
-  Future<void> saveCopy([String name = '']) => ask('saveCopy', [name]);
+  Future<void> saveCopy([String name = '']) {
+    final t = DateTime.fromMillisecondsSinceEpoch(int.tryParse(name.split('.').first) ?? now);
+    return _phone.invokeMethod('pick', ['copy', 'finance-copy-${dayAt(t.millisecondsSinceEpoch)}-${two(t.hour)}${two(t.minute)}.json', name]);
+  }
+
+  /// A file was chosen. [which] is the earlier version to save, if any.
+  Future<void> _picked(String kind, String at, String app, String refused, String which) async {
+    switch (kind) {
+      case 'make' || 'open':
+        if (refused.isNotEmpty) {
+          await put((l) => l.d['syncError'] = 'That place does not let the app save in the background. Choose another, such as Google Drive.', file: false);
+          return;
+        }
+        await linkTo(at, _place(app), made: kind == 'make');
+        await put((l) {});
+        await syncNow();
+      case 'update':
+        var text = '';
+        try {
+          text = utf8.decode((await _cloud.invokeMethod<Uint8List>('readFile', [at, false]))!);
+        } catch (_) {
+          // It is reported as a file that cannot be read.
+        }
+        if (await load(text)) queue();
+      case 'copy':
+        try {
+          await _cloud.invokeMethod<void>('writeFile', [at, utf8.encode((await copyOfAll(which))!), false]);
+          await copySaved(_place(app));
+        } catch (_) {
+          await copyNotSaved();
+        }
+    }
+  }
+
+  /// Takes in a file that was copied over USB into the app's own folder.
+  Future<void> _pickUp() async {
+    final at = '$_outside/finance.json';
+    final Uint8List s;
+    try {
+      s = await Files.readAt(at);
+    } catch (_) {
+      return;
+    }
+    if (!await load(utf8.decode(s, allowMalformed: true))) return;
+    await Files.deleteAt(at);
+    queue();
+  }
+
+  // ---- What the pages ask ----
   @override
-  Future<List<String>> copies() async => (jsonDecode(await ask('copies') as String) as List).cast<String>();
+  Future<dynamic> ask(String what, [List<Object?> args = const []]) async {
+    bool on(int i) => args[i] == true;
+    switch (what) {
+      case 'apps':
+        final l = await _phone.invokeListMethod<List<Object?>>('apps') ?? const [];
+        return jsonEncode([for (final a in l) {'pkg': a[0], 'label': a[1]}]);
+      case 'source':
+        final app = args[0] as String;
+        await put((l) {
+          if (on(3)) {
+            l.box('sources')[app] = <String, dynamic>{'label': args[1], 'bank': on(2)};
+          } else {
+            l.box('sources').remove(app);
+            l.box('hidden').remove(app);
+          }
+        }, file: false);
+        return _watch();
+      case 'sms':
+        return on(0) && !yes(_rights, 'smsAllowed') ? _phone.invokeMethod('askSms') : _sms(on(0));
+      case 'option':
+        return put((l) => l.box('remind')[args[0] as String] = on(1), file: false);
+      case 'remind':
+        return _remind({'on': on(0)});
+      case 'remindAt':
+        final r = ledger.box('remind');
+        return _phone.invokeMethod('clock', [whole(r, 'h', 22), whole(r, 'm')]);
+      case 'remindTest':
+        return _tell(evening(ledger, now));
+      case 'askPost':
+        final first = !yes(ledger.d, 'askedPost');
+        if (first) await put((l) => l.d['askedPost'] = true, file: false);
+        return _phone.invokeMethod('askPost', [first]);
+      case 'dropReceipt':
+        await put((l) => l.box('receipts').remove(args[0]), file: false);
+        return _phone.invokeMethod(what, args);
+      default:
+        return _phone.invokeMethod(what, args);
+    }
+  }
+
   @override
-  Future<void> sync() => ask('sync');
+  Future<String?> note(String k) => _phone.invokeMethod<String>('note', [k]);
   @override
-  Future<String?> note(String k) async => await ask('note', [k]) as String?;
+  Future<void> setNote(String k, String v) => _phone.invokeMethod('setNote', [k, v]);
   @override
-  Future<void> setNote(String k, String v) => ask('setNote', [k, v]);
-  @override
-  Future<String> wanted() async => await ask('opening') as String? ?? '';
+  Future<String> wanted() async => await _phone.invokeMethod<String>('opening') ?? '';
 }

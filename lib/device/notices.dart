@@ -1,0 +1,156 @@
+import '../core/bills.dart';
+import '../core/categories.dart';
+import '../core/json.dart';
+import '../core/ledger.dart';
+import '../core/rows.dart';
+
+/// What the app tells you in a notification. Nothing here touches the phone, so it can be tested anywhere.
+class Notice {
+  const Notice({required this.tag, required this.channel, required this.name, required this.title, required this.text, required this.plain, this.page = 'home', this.lines = const [], this.buttons = const [], this.once = false});
+
+  /// A later notice with the same tag replaces this one. The channel is what you can switch off in Android's settings.
+  final String tag, channel, name, title, text;
+
+  /// Shown on a locked screen, without amounts.
+  final String plain;
+  final String page;
+  final List<String> lines;
+  final List<Json> buttons;
+  final bool once;
+
+  /// Several lines under one title.
+  Notice.list(this.channel, this.name, this.title, this.lines, this.page, this.plain) : tag = channel, text = '${lines.first}${lines.length > 1 ? ' and more' : ''}', buttons = const [], once = false;
+
+  Json toMap() => {'tag': tag, 'channel': channel, 'name': name, 'title': title, 'text': text, 'plain': plain, 'page': page, 'once': once, if (lines.isNotEmpty) 'lines': lines, if (buttons.isNotEmpty) 'buttons': buttons};
+}
+
+bool wants(Ledger l, String k) => yes(l.box('remind'), k);
+
+String askTag(String id) => 'ask:$id';
+
+/// True for a payment that the app cannot tag by itself.
+bool isOpen(Ledger l, Json? e) => e != null && e['status'] == 'ok' && yes(e, 'out') && yes(e, 'spending') && (str(e, 'category').isEmpty || l.isLoose(e));
+
+/// Asks for a category right after a payment.
+Notice askAbout(Json e, List<Payment> rows, String today) {
+  final id = str(e, 'id'), who = str(e, 'payee');
+  return Notice(
+    tag: askTag(id),
+    channel: 'ask',
+    name: 'Payments to tag',
+    title: '${rupees(whole(e, 'paise'))}${who.isEmpty ? ' paid' : ' to $who'}',
+    text: 'What was it for?',
+    plain: 'A payment to tag',
+    page: 'entry:$id',
+    once: true,
+    buttons: [for (final c in usual(rows, str(e, 'category'), today)) {'label': _brief(c), 'id': id, 'category': c}],
+  );
+}
+
+const _fixed = {'Rent', 'Car loan EMI', 'Insurance', subscriptions, noDetails, 'Wedding', 'House move', 'One-off purchase', 'One-off money back', 'To confirm'};
+
+/// The three categories used most in the last 60 days, for the buttons.
+List<String> usual(List<Payment> rows, String had, String today) {
+  final n = {for (final c in ['Eating out and delivery', 'Groceries', 'Shopping']) c: 0}, from = dayOf(dayNumber(today) - 60);
+  for (final r in rows) {
+    if (r.everyday && r.out && r.category.isNotEmpty && !_fixed.contains(r.category) && r.day.compareTo(from) > 0) n.update(r.category, (x) => x + 1, ifAbsent: () => 1);
+  }
+  n
+    ..remove(had)
+    ..remove(loose);
+  return [for (final x in sorted(n.entries, (a, b) => b.value - a.value).take(3)) x.key];
+}
+
+String _brief(String c) => c.startsWith('Eating')
+    ? 'Eating out'
+    : c.startsWith('Travel')
+    ? 'Travel'
+    : c.startsWith('Fuel')
+    ? 'Fuel'
+    : c;
+
+const _months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/// Tells about a card bill as soon as its alert is read.
+Notice newBill(Json b) {
+  final due = str(b, 'due'), name = str(b, 'name');
+  return Notice(tag: 'bill:$name$due', channel: 'newbill', name: 'New card bills', title: '$name: ${rupees(whole(b, 'paise'))}', text: 'Due on ${int.parse(due.substring(8))} ${_months[int.parse(due.substring(5, 7)) - 1]}', plain: 'A new card bill');
+}
+
+/// The salary has arrived, so the payday steps are ready.
+Notice? salaryIn(Json? e) => e == null || e['category'] != 'Salary' ? null : Notice.list('payday', 'Payday', 'Your salary is in', ['${rupees(whole(e, 'paise'))}. Tap for your payday steps.'], 'payday', 'Payday');
+
+/// Says once when a budget line passes 80%, and once when it is over. Quiet before the month the plan starts. What was told is kept in the ledger.
+Notice? budgetNews(Json? hist, Ledger l, List<Payment> rows, String month) {
+  final plan = map(hist, 'plan');
+  if (plan != null && month.compareTo(str(plan, 'starts')) < 0) return null;
+  final say = warnings(budgetOf(hist, l, rows, month), l, month);
+  return say.isEmpty ? null : Notice.list('budget', 'Budget warnings', say.length == 1 ? 'Budget' : 'Budget: ${say.length} lines', say, 'plan', 'A budget update');
+}
+
+/// The daily reminder: what was spent, and how many payments need a look.
+Notice evening(Ledger l, int now) {
+  final (spent, look) = l.day(now);
+  final text = '${spent == 0 ? 'Nothing spent today.' : '${rupees(spent)} today.'} Tap to finish the day.';
+  return Notice(
+    tag: 'daily',
+    channel: 'daily',
+    name: 'Daily reminder',
+    title: look == 0
+        ? 'Anything missing from today?'
+        : look == 1
+        ? '1 payment to sort today'
+        : '$look payments to sort today',
+    text: text,
+    plain: 'Time to check today\'s payments',
+    page: 'review',
+    buttons: const [{'label': 'Add a payment', 'page': 'add'}],
+  );
+}
+
+/// One quiet note in the morning for everything there is to say: bills, last week on Mondays, and from the 7th a shared cost that has not come in.
+/// The weekly part and the shared cost are told once, which is kept in the ledger.
+Notice? morning(Json? hist, Ledger l, List<Payment> rows, String today) {
+  bool first(String k, String v) {
+    if (l.box('nudged')[k] == v) return false;
+    l.box('nudged')[k] = v;
+    return true;
+  }
+
+  final say = wants(l, 'bills') ? _due(upcomingBills(l, rows, today)) : <String>[], dayOfMonth = int.parse(today.substring(8));
+  var page = 'home', title = say.length == 1 ? 'A payment is coming up' : '${say.length} payments are coming up', kinds = say.isEmpty ? 0 : 1;
+  // Day 0, 1 January 1970, was a Thursday.
+  if (dayNumber(today) % 7 == 4 && wants(l, 'week') && first('week', today)) {
+    final from = dayNumber(today) - 7, spent = weekSpent(rows, dayOf(from));
+    var before = 0;
+    for (var i = 1; i <= 4; i++) {
+      before += weekSpent(rows, dayOf(from - 7 * i));
+    }
+    before ~/= 4;
+    final d = before > 0 ? roundUp((spent - before) * 100 / before) : 0;
+    say.add('Last week you spent ${rupees(spent)}${before <= 0 || !weekCovered(hist, l, rows, dayOf(from)) ? '' : d == 0 ? ', about as usual' : ', ${d.abs()}% ${d > 0 ? 'above' : 'below'} usual'}');
+    kinds++;
+    page = 'week';
+    title = 'Your week';
+  }
+  final late = dayOfMonth >= 7 && dayOfMonth <= 10 && wants(l, 'shared') ? waitingFor(hist, rows, today.substring(0, 7)) : null;
+  if (late != null && first('shared', today.substring(0, 7))) {
+    say.add(late);
+    kinds++;
+    page = 'shared';
+    title = 'Shared money';
+  }
+  if (say.isEmpty) return null;
+  return kinds > 1 ? Notice.list('morning', 'Morning note', 'Good morning', say, 'home', 'Your morning note') : Notice.list('morning', 'Morning note', title, say, page, 'Your morning note');
+}
+
+/// Bills due in 3 days, tomorrow and today. Payments the app has only seen repeat are named the day before.
+List<String> _due(List<Json> bills) => [
+  for (final b in bills)
+    if (b['src'] == 'seen' ? b['in'] == 1 : const [0, 1, 3].contains(b['in']))
+      '${b['name']}, ${b['src'] == 'seen' ? 'about ' : ''}${rupees(whole(b, 'paise'))}${b['in'] == 0
+          ? ' today'
+          : b['in'] == 1
+          ? ' tomorrow'
+          : ' in 3 days'}',
+];

@@ -21,8 +21,10 @@ jobs:
       - run: flutter test
         env:
           TZ: Asia/Kolkata
-      - run: sudo apt-get update -q && sudo apt-get install -qy libandroid-json-java
-      - run: android/test/run.sh
+      # The clock does not change in India.
+      - run: flutter test test/core_test.dart --plain-name 'the daily reminder'
+        env:
+          TZ: America/New_York
 
   build:
     needs: test

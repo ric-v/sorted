@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:web/web.dart' as web;
@@ -6,17 +7,20 @@ import 'package:web/web.dart' as web;
 /// Files in a browser. The data stays in this browser until you save a copy.
 class Files {
   static const linked = false;
+  static String? home;
   static String _key(String name) => 'sorted:$name';
   static Future<String?> read(String name) async => web.window.localStorage.getItem(_key(name));
   static Future<void> write(String name, String text) async => web.window.localStorage.setItem(_key(name), text);
   static Future<void> delete(String name) async => web.window.localStorage.removeItem(_key(name));
+  static Future<void> rename(String name, String to) async {}
   static Future<void> setAside(String name) async {
     final s = await read(name);
     if (s != null) await write('unreadable-$name', s);
     await delete(name);
   }
 
-  static Future<String> readAt(String path) => throw UnsupportedError('no linked file');
+  static Future<Uint8List> readAt(String path) => throw UnsupportedError('no linked file');
+  static Future<void> deleteAt(String path) => throw UnsupportedError('no linked file');
   static Future<void> writeAt(String path, String text) => throw UnsupportedError('no linked file');
   static String placeOf(String path) => 'this browser';
 

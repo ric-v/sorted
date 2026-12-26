@@ -252,7 +252,7 @@ class Ledger {
     if (rows.isEmpty) throw const FormatException('not a history file');
     d['learn'] = h['learn'];
     d['histAt'] = now;
-    d['accounts'] = [for (final a in list(map(h, 'more'), 'accounts') ?? const []) str(a as Json, 'name')];
+    names(h);
     final pay = rows.reversed.where((r) => r[5] == 'Salary' && (r[4] as int) > 1000000).firstOrNull;
     if (pay != null) d['salary'] = <String, dynamic>{'account': pay[2], 'paise': pay[4]};
     for (final e in entries) {
@@ -263,6 +263,9 @@ class Ledger {
       if (now > 0) touch(e, now);
     }
   }
+
+  /// Keeps the account names of the file, for the alerts that come in next.
+  void names(Json h) => d['accounts'] = [for (final a in list(map(h, 'more'), 'accounts') ?? const []) str(a as Json, 'name')];
 
   static bool needs(Json e) => switch (e['status']) {
     'ignored' => false,

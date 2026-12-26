@@ -12,29 +12,67 @@ import '../core/similar.dart';
 import 'device.dart';
 import 'files.dart';
 
+typedef _Work = ({String latest, String? loaded, String ledger, String history, int now});
+
+/// [out] is what to write back, or null when nothing changed.
+typedef _Merged = ({String? out, String history, String ledger});
+
+/// Runs away from the screens, because a merge takes a moment. It throws when the file is wrong.
+_Merged _mergeAll(_Work w) {
+  final l = Ledger(w.ledger), out = mergeFile(w.latest, w.loaded, l, w.now), h = jsonEncode(historyOf(jsonDecode(out ?? w.latest) as Json));
+  if (h != w.history) l.history(jsonDecode(h) as Json, w.now);
+  return (out: out, history: h, ledger: jsonEncode(l.d));
+}
+
+/// Takes the statement rows out of a finance.json, away from the screens.
+({String text, Json rows}) _readHistory(String file) {
+  final h = historyOf(jsonDecode(file) as Json);
+  return (text: jsonEncode(h), rows: h);
+}
+
+/// Why the shared file could not be saved, and whether trying again can help.
+class SaveProblem implements Exception {
+  const SaveProblem(this.text, {this.again = true});
+  final String text;
+  final bool again;
+  static const wrongFile = SaveProblem('That is not a finance.json the app can read, so nothing was changed in it. Choose the right file.', again: false);
+  static const other = SaveProblem('Could not save to the file. Your changes are safe in the app, and it will try again.');
+}
+
 /// Keeps the ledger in the app's own files, and in step with the finance.json you picked.
 class LocalDevice extends Device {
   LocalDevice({this.wait = const Duration(seconds: 2)});
 
   /// How long to wait after a change before the file is written, so that several changes go out together.
   final Duration wait;
-  var _ledger = Ledger();
+  @protected
+  Ledger ledger = Ledger();
+  String _historyText = '';
   StatementIndex? _index;
   Json _dup = {};
   Timer? _timer;
   Future<void> _busy = Future.value(), _saving = Future.value();
   bool _closed = false;
 
+  /// Goes up with every change, so that a merge that ran meanwhile is done again.
+  int _changes = 0, _dupAt = -1;
+  String _nextAt = '';
+  List<Json> _next = const [];
+
+  /// Something here has not been merged with the shared file yet.
+  bool _waiting = false;
+
   @override
   bool get linksFile => Files.linked;
 
-  int get _now => DateTime.now().millisecondsSinceEpoch;
+  @protected
+  int get now => DateTime.now().millisecondsSinceEpoch;
 
   @override
   Future<void> open() async {
     final s = await Files.read('ledger.json');
     try {
-      _ledger = Ledger(s);
+      ledger = Ledger(s);
     } catch (_) {
       // Never overwrite a file that cannot be read: set it aside.
       await Files.setAside('ledger.json');
@@ -42,200 +80,298 @@ class LocalDevice extends Device {
     final f = await Files.read('finance.json');
     if (f != null) {
       try {
-        _setHistory(historyOf(jsonDecode(f) as Json));
+        final h = await compute(_readHistory, f);
+        _setHistory(h.text, h.rows);
+        // Older ledgers have no account names.
+        if (!ledger.d.containsKey('accounts')) ledger.names(history!);
       } on FormatException {
         await Files.setAside('finance.json');
       }
     }
-    _show();
-    if (_link.isNotEmpty) unawaited(sync());
+    _waiting = yes(ledger.d, 'pending');
+    show();
+    started();
+  }
+
+  /// The data is read.
+  @protected
+  void started() {
+    if (link.isNotEmpty) unawaited(sync());
   }
 
   @override
   Future<void> resumed() async {
-    if (_link.isNotEmpty) await sync();
+    if (link.isNotEmpty) await sync();
   }
 
-  String get _link => str(_ledger.d, 'cloud');
-  void _setHistory(Json h) {
-    history = h;
-    _index = StatementIndex(h);
+  @protected
+  String get link => str(ledger.d, 'cloud');
+  void _setHistory(String text, Json rows) {
+    _historyText = text;
+    history = rows;
+    _index = StatementIndex(history!);
   }
 
   /// One write at a time, each with the latest state, so that an older one never lands last.
-  Future<void> _save() => _saving = _saving.catchError((_) {}).then((_) => Files.write('ledger.json', jsonEncode(_ledger.d)));
+  Future<void> _save() => _saving = _saving.catchError((_) {}).then((_) => Files.write('ledger.json', jsonEncode(ledger.d)));
 
-  void _show() {
-    if (_closed) return;
-    _dup = _index?.match(_ledger.entries) ?? {};
-    final now = _now;
-    state = {..._ledger.d, 'dup': _dup, 'now': now, 'full': history != null, 'upcoming': upcomingBills(_ledger, allPayments(history, _ledger, _dup), dayAt(now))};
+  /// Captured payments that are on a statement already.
+  Json get _matches {
+    if (_dupAt != _changes) {
+      _dup = _index?.match(ledger.entries) ?? {};
+      _dupAt = _changes;
+    }
+    return _dup;
+  }
+
+  @protected
+  List<Payment> get payments => allPayments(history, ledger, _matches);
+
+  /// What this device knows about itself, for the screens.
+  @protected
+  Json get about => const {};
+
+  /// False when nobody looks, so that nothing needs to be worked out.
+  @protected
+  bool get watched => true;
+
+  @protected
+  void show() {
+    if (_closed || !watched) return;
+    final at = now, day = '$_changes ${dayAt(at)}';
+    if (_nextAt != day) {
+      _next = upcomingBills(ledger, payments, dayAt(at));
+      _nextAt = day;
+    }
+    state = {...ledger.d, 'dup': _matches, 'now': at, 'full': history != null, 'upcoming': _next, ...about};
     notifyListeners();
   }
 
-  /// Runs a change, saves it, then queues the file.
-  Future<bool> _change(FutureOr<bool> Function(Ledger l) run, {bool file = true}) async {
+  /// Saves to the shared file soon.
+  @protected
+  void queue() {
+    if (history == null) return;
+    _timer?.cancel();
+    _timer = Timer(wait, sync);
+  }
+
+  /// Marks that the shared file does not have everything yet.
+  @protected
+  void toFile() => ledger.d['pending'] = _waiting = true;
+
+  /// Runs a change and saves it here. With [file] it goes to the shared file too. False when there was nothing to save.
+  @protected
+  Future<bool> change(bool Function(Ledger l) run, {bool file = true, bool shown = true}) async {
     try {
-      if (!await run(_ledger)) return false;
-      if (file) _ledger.d['pending'] = true;
+      _changes++;
+      if (!run(ledger)) return false;
+      if (file) toFile();
       await _save();
     } catch (e) {
       debugPrint('not saved: ${e.runtimeType}');
       return false;
     }
-    _show();
-    if (file && history != null) {
-      _timer?.cancel();
-      _timer = Timer(wait, sync);
-    }
+    if (shown) show();
+    if (file) queue();
     return true;
   }
 
-  Future<bool> _do(void Function(Ledger l) run, {bool file = true}) => _change((l) {
+  @protected
+  Future<bool> put(void Function(Ledger l) run, {bool file = true, bool shown = true}) => change((l) {
     run(l);
     return true;
-  }, file: file);
+  }, file: file, shown: shown);
 
   @override
-  Future<bool> edit(String id, Json changes, {bool remember = false}) => _do((l) => l.edit(id, changes, remember, _now));
+  Future<bool> edit(String id, Json changes, {bool remember = false}) => put((l) => l.edit(id, changes, remember, now));
   @override
-  Future<bool> add(Json entry) => _do((l) => l.addManual(entry, _now));
+  Future<bool> add(Json entry) => put((l) => l.addManual(entry, now));
   @override
-  Future<bool> limit(Json line) => _do((l) => l.limit(line, _now));
+  Future<bool> limit(Json line) => put((l) => l.limit(line, now));
   @override
-  Future<bool> pref(String id, dynamic value) => _do((l) => l.pref(id, value, _now));
+  Future<bool> pref(String id, dynamic value) => put((l) => l.pref(id, value, now));
   @override
-  Future<bool> bill(Json b) => _do((l) => myBill(l, b, _now));
+  Future<bool> bill(Json b) => put((l) => myBill(l, b, now));
   @override
-  Future<void> billDone(String key, String due) => _do((l) => due.isEmpty ? l.box('billsOff')[key] = true : l.box('billsPaid')['$key|$due'] = true, file: false);
+  Future<void> billDone(String key, String due) => put((l) => due.isEmpty ? l.box('billsOff')[key] = true : l.box('billsPaid')['$key|$due'] = true, file: false);
   @override
-  Future<bool> category(String name) => _change((l) {
+  Future<bool> category(String name) => change((l) {
     final n = name.trim().replaceAll(RegExp(r'\s+'), ' '), have = l.d['cats'] as List;
     if (n.length < 2 || n.length > newCategoryLimit) return false;
-    if (!have.contains(n)) have.add(n);
+    if (!have.any((x) => '$x'.toLowerCase() == n.toLowerCase())) have.add(n);
     return true;
   });
   @override
-  Future<void> markSorted(String id) => _do((l) => l.markSorted(id, _now), file: false);
+  Future<void> markSorted(String id) => put((l) => l.markSorted(id, now), file: false);
   @override
   Future<int> similar(String id) async {
     var n = 0;
-    await _do((l) => n = applySimilar(history, l, _dup, id, _now));
+    await put((l) => n = applySimilar(history, l, _matches, id, now));
     return n;
   }
 
   @override
-  Future<void> undoSimilar() => _do((l) => undoSimilarIn(history, l, _dup, _now));
+  Future<void> undoSimilar() => put((l) => undoSimilarIn(history, l, _matches, now));
   @override
-  Future<void> keepSimilar() => _do((l) => l.d.remove('auto'), file: false);
+  Future<void> keepSimilar() => put((l) => l.d.remove('auto'), file: false);
 
   // ---- The data file ----
   /// One save at a time.
-  Future<void> _next(Future<void> Function() run) => _busy = _busy.then((_) => run());
+  Future<T> _inTurn<T>(Future<T> Function() run) {
+    final r = _busy.then((_) => run());
+    _busy = r.then((_) {}, onError: (_) {});
+    return r;
+  }
 
   /// Merges a file with the ledger. Returns what to write back, or null when nothing changed. Nothing is touched when the file is wrong.
   Future<String?> _merge(String latest, String? loaded) async {
-    final l = Ledger(jsonEncode(_ledger.d)), out = mergeFile(latest, loaded, l, _now), h = historyOf(jsonDecode(out ?? latest) as Json);
-    if (jsonEncode(h) != jsonEncode(history)) {
-      l.history(h, _now);
-      _setHistory(h);
+    _Work work() => (latest: latest, loaded: loaded, ledger: jsonEncode(ledger.d), history: _historyText, now: now);
+    late _Merged r;
+    // When something was changed meanwhile it is done again. The last time nothing can come between.
+    for (var i = 0; ; i++) {
+      final at = _changes;
+      r = i < 2 ? await compute(_mergeAll, work()) : _mergeAll(work());
+      if (at == _changes) break;
     }
-    _ledger = l;
-    await Files.write('finance.json', out ?? latest);
+    ledger = Ledger(r.ledger);
+    if (r.history != _historyText) _setHistory(r.history, jsonDecode(r.history) as Json);
+    _changes++;
+    _waiting = false;
+    await Files.write('finance.json', r.out ?? latest);
     await _save();
-    return out;
+    return r.out;
   }
 
+  @protected
+  Future<Uint8List> readShared(String at) => Files.readAt(at);
+  @protected
+  Future<void> writeShared(String at, String text) => Files.writeAt(at, text);
+
+  /// True when [part] is an unfinished copy of [all]. Compared as bytes, because a cut can fall inside a character.
+  static bool _begins(List<int> all, List<int> part) => part.length < all.length && listEquals(all.sublist(0, part.length), part);
+
+  /// Reads the shared file, merges, writes it back and checks it. A file that cannot be understood is never written to.
   @override
-  Future<void> sync() => _next(() async {
-    var error = '';
+  Future<void> sync() => syncNow();
+
+  /// False when it is worth trying again.
+  @protected
+  Future<bool> syncNow() => _inTurn(() async {
+    SaveProblem? problem;
     try {
-      final link = _link, loaded = await Files.read('loaded.json');
-      if (link.isEmpty) {
+      final at = link, loaded = await Files.read('loaded.json');
+      if (at.isEmpty) {
         final s = await Files.read('finance.json');
-        if (s == null) return;
+        if (s == null) return true;
         await _merge(s, loaded);
       } else {
-        var latest = await Files.readAt(link);
-        for (var again = 0; ; again++) {
-          final out = await _merge(latest, loaded);
-          if (out == null) break;
-          // Someone else may have saved the file while it was merged.
-          final now = await Files.readAt(link);
-          if (now != latest && again < 3) {
-            latest = now;
-            continue;
-          }
-          await Files.keep(latest);
-          await Files.writeAt(link, out);
-          break;
-        }
+        await _exchange(at, loaded);
       }
-      if (loaded != null) await Files.delete('loaded.json');
+      // Something else may have been loaded meanwhile. That goes out with the next save.
+      if (loaded != null && loaded == await Files.read('loaded.json')) await Files.delete('loaded.json');
+    } on SaveProblem catch (e) {
+      problem = e;
     } on FormatException {
-      error = 'That is not a finance.json the app can read, so nothing was changed in it. Choose the right file.';
+      problem = SaveProblem.wrongFile;
     } catch (_) {
-      error = 'Could not save to the file. Your changes are safe in the app, and it will try again.';
+      problem = SaveProblem.other;
     }
-    await _do((l) {
-      l.d['syncError'] = error;
-      if (error.isEmpty) {
-        l.d['synced'] = _now;
-        l.d['pending'] = false;
-      }
+    await put((l) {
+      l.d['syncError'] = problem?.text ?? '';
+      if (problem == null) l.d['synced'] = now;
+      l.d['pending'] = _waiting || problem != null;
     }, file: false);
+    // A payment captured during the save goes out with the next one.
+    if (problem == null && _waiting) queue();
+    return problem == null || !problem.again;
   });
 
-  Future<void> _tell(String k, String text) => _do((l) => l.d[k] = text, file: false);
+  Future<void> _exchange(String at, String? loaded) async {
+    // A file this app has just made is still empty, and an unfinished save left only the start of what was sent.
+    final made = yes(ledger.d, 'made'), sent = made || yes(ledger.d, 'sending') ? await Files.read('finance.json') : null;
+    for (var again = 0; ; again++) {
+      final raw = made ? Uint8List(0) : await readShared(at), cut = sent != null && _begins(utf8.encode(sent), raw), latest = cut ? sent : utf8.decode(raw);
+      final out = await _merge(latest, loaded) ?? (cut ? sent : null);
+      if (out == null) break;
+      // Someone else may have saved the file while it was merged.
+      if (!made && again < 3 && !listEquals(await readShared(at), raw)) continue;
+      if (!cut) await Files.keep(latest);
+      await put((l) => l.d['sending'] = true, file: false, shown: false);
+      await writeShared(at, out);
+      break;
+    }
+    if (made || yes(ledger.d, 'sending')) await put((l) => l.d..remove('made')..remove('sending'), file: false, shown: false);
+  }
+
+  Future<void> _tell(String k, String text) => put((l) => l.d[k] = text, file: false);
 
   @override
   Future<void> chooseFile({bool make = false}) async {
     if (make) {
       final s = await Files.read('finance.json'), at = s == null ? null : await Files.save('finance.json', s);
       if (at != null && linksFile) {
-        await _linkTo(at);
+        await linkTo(at, Files.placeOf(at));
         await sync();
       }
       return;
     }
     final f = await Files.pick();
-    if (f != null && await _load(f.text) && linksFile) {
-      await _linkTo(f.path);
+    if (f != null && await load(f.text) && linksFile) {
+      await linkTo(f.path, Files.placeOf(f.path));
       await sync();
     }
   }
 
-  Future<void> _linkTo(String path) => _do((l) => l.d.addAll({'cloud': path, 'cloudWhere': Files.placeOf(path)}), file: false);
+  @protected
+  Future<void> linkTo(String at, String place, {bool made = false}) => put(
+    (l) => l.d
+      ..addAll({'cloud': at, 'cloudWhere': place, 'syncError': '', 'made': made})
+      ..remove('synced')
+      ..remove('sending'),
+    file: false,
+  );
 
   @override
   Future<void> loadUpdate() async {
     final f = await Files.pick();
-    if (f != null && await _load(f.text)) await sync();
+    if (f != null && await load(f.text)) await sync();
   }
 
   /// Takes in a finance.json made elsewhere. It is kept until its changes have reached the file you picked.
-  Future<bool> _load(String text) async {
+  @protected
+  Future<bool> load(String text) => _inTurn(() async {
     try {
       final have = await Files.read('finance.json'), earlier = await Files.read('loaded.json');
       await _merge(have ?? text, have == null ? null : text);
-      await Files.write('loaded.json', earlier == null ? text : mergeFile(earlier, text, Ledger(), _now) ?? text);
-      await _tell('histError', '');
+      await Files.write('loaded.json', earlier == null ? text : mergeFile(earlier, text, Ledger(), now) ?? text);
+      await put((l) => l.d['histError'] = '');
       return true;
     } catch (_) {
       await _tell('histError', 'That file is not a finance.json the app can read. Nothing was changed.');
       return false;
     }
+  });
+
+  /// All data as it is now, or an earlier version when a name is given. Null when there is none.
+  @protected
+  Future<String?> copyOfAll(String name) async {
+    if (name.isNotEmpty) return Files.copy(name);
+    final s = await Files.read('finance.json');
+    return s == null ? null : mergeFile(s, null, Ledger(jsonEncode(ledger.d)), now) ?? s;
   }
+
+  @protected
+  Future<void> copySaved(String place) => put((l) => l.d.addAll({'dataError': '', 'dataSaved': now, 'dataWhere': place}), file: false);
+  @protected
+  Future<void> copyNotSaved() => _tell('dataError', 'Could not save the copy. Try again, or choose another place.');
 
   @override
   Future<void> saveCopy([String name = '']) async {
     try {
-      final s = name.isEmpty ? await Files.read('finance.json') : await Files.copy(name);
-      if (s == null) return;
-      final out = name.isEmpty ? mergeFile(s, null, Ledger(jsonEncode(_ledger.d)), _now) ?? s : s, at = await Files.save('finance.json', out);
-      if (at != null) await _do((l) => l.d.addAll({'dataError': '', 'dataSaved': _now, 'dataWhere': linksFile ? Files.placeOf(at) : at}), file: false);
+      final s = await copyOfAll(name), at = s == null ? null : await Files.save('finance.json', s);
+      if (at != null) await copySaved(linksFile ? Files.placeOf(at) : at);
     } catch (_) {
-      await _tell('dataError', 'Could not save the copy. Try again, or choose another place.');
+      await copyNotSaved();
     }
   }
 

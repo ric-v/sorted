@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:path_provider/path_provider.dart';
@@ -8,7 +9,11 @@ import 'package:share_plus/share_plus.dart';
 /// Files on a computer or an iPhone.
 class Files {
   static final linked = Platform.isLinux || Platform.isMacOS || Platform.isWindows;
-  static Future<File> _own(String name) async => File('${(await getApplicationSupportDirectory()).path}/$name');
+
+  /// Where the app keeps its own files. Android says so itself, because it also works without a window.
+  static String? home;
+  static Future<String> _home() async => home ?? (await getApplicationSupportDirectory()).path;
+  static Future<File> _own(String name) async => File('${await _home()}/$name');
 
   /// The app's own files. Written beside the old one first, so that a crash never leaves half a file.
   static Future<String?> read(String name) async {
@@ -29,10 +34,16 @@ class Files {
     if (await f.exists()) await f.delete();
   }
 
+  static Future<void> rename(String name, String to) async {
+    final f = await _own(name);
+    if (await f.exists()) await f.rename((await _own(to)).path);
+  }
+
   static Future<void> setAside(String name) async => (await _own(name)).rename((await _own('${DateTime.now().millisecondsSinceEpoch}-unreadable-$name')).path);
 
   // ---- The file you picked ----
-  static Future<String> readAt(String path) => File(path).readAsString();
+  static Future<Uint8List> readAt(String path) => File(path).readAsBytes();
+  static Future<void> deleteAt(String path) => File(path).delete();
 
   /// Writes in place, because a synced or remote folder may not allow a rename, and checks what arrived.
   static Future<void> writeAt(String path, String text) async {
@@ -63,7 +74,7 @@ class Files {
   }
 
   // ---- Earlier versions: the last 10, and one a day for 30 days ----
-  static Future<Directory> _copies() async => Directory('${(await getApplicationSupportDirectory()).path}/copies').create(recursive: true);
+  static Future<Directory> _copies() async => Directory('${await _home()}/copies').create(recursive: true);
   static Future<List<String>> copies() async => [await for (final f in (await _copies()).list()) if (f.path.endsWith('.gz')) f.uri.pathSegments.last]..sort((a, b) => b.compareTo(a));
   static Future<String> copy(String name) async => utf8.decode(gzip.decode(await File('${(await _copies()).path}/$name').readAsBytes()));
   static Future<void> keep(String text) async {
