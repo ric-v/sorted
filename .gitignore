@@ -1,0 +1,21 @@
+# Signing keys and passwords
+*.p12
+*.jks
+*.keystore
+*.pass
+/signing/
+# Your own build settings
+/local.properties
+# Finance data. The tests write their own made-up file outside the repository.
+finance*.json
+*.csv
+*.xlsx
+*.pdf
+# Build output
+*.apk
+*.idsig
+*.dex
+*.class
+/build/
+__pycache__/
+.DS_Store

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <style name="App" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:windowBackground">@color/bg</item>
+    <item name="android:statusBarColor">@color/bg</item>
+    <item name="android:navigationBarColor">#1C1F27</item>
+  </style>
+  <!-- For the opening screen, when the light look is on. -->
+  <style name="Light" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:windowBackground">@color/bgLight</item>
+    <item name="android:statusBarColor">@color/bgLight</item>
+    <item name="android:navigationBarColor">#FFFFFF</item>
+  </style>
+  <color name="bg">#12151C</color>
+  <color name="bgLight">#F4F5F8</color>
+</resources>
