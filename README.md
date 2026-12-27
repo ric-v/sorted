@@ -1,6 +1,6 @@
 # Sorted
 
-An app that keeps track of your money in one file you own, `finance.json`. It runs on Android, iPhone, Windows, Mac, Linux and in a browser. On Android it also fills itself: it reads payment notifications and bank SMS on the phone and sorts them into categories.
+An app that keeps track of your money in one file you own, `finance.json`. It runs on Android, iPhone, Windows, Mac, Linux and in a browser. On Android it also fills itself: it reads payment notifications and bank SMS on the phone and sorts them into categories. Everywhere it reads your bank and credit card statements.
 
 <p><img src="docs/images/home.png" width="24%" alt="Home, with the money left this month"> <img src="docs/images/review.png" width="24%" alt="Review, one payment at a time"> <img src="docs/images/plan.png" width="24%" alt="Plan overview"> <img src="docs/images/budget.png" width="24%" alt="Budget by category"></p>
 <p><img src="docs/images/wide.png" width="98%" alt="Home on a computer"></p>
@@ -21,6 +21,7 @@ Everything else works everywhere: search, tagging, review, budgets and plans. Wh
 ## What it does
 
 - **Captures payments** from the apps you switch on, and from bank SMS if you allow it. The same payment told by two apps is counted once.
+- **Reads statements** of bank accounts and credit cards, as PDF (with a password too), Excel or CSV. It checks the payments against the balances or totals on the statement, shows you what it read before it adds anything, and does not add a payment twice. The browser version reads Excel and CSV only.
 - **Asks for a tag** when it does not know a payment, and passes the tag on to payments that look alike.
 - **Plans**: safe to spend today, budget, payday steps, loans, investments and net worth, subscriptions, weekly summary, shared costs, F&O results and an Indian tax estimate. You can type in your take-home pay, limits, loans, what you own and your yearly salary.
 - **Reminds** you of bills, budgets that are nearly used, and loose ends at the end of the day.
@@ -32,7 +33,8 @@ It is written for people in India: amounts in rupees, and Indian tax rules. It k
 - The app never goes online. On Android it does not even have the internet permission. It writes to the file you picked, and Drive or another app does the syncing.
 - Login codes are dropped before anything is stored. Only their count is kept.
 - On Android, SMS reading is off until you switch it on. Only messages from bank senders are opened.
-- Long numbers in alert texts are masked.
+- Statements are read on the device. The file and its password are not kept.
+- Long numbers in alert and statement texts are masked.
 - `finance.json` holds your finances in plain text, so keep it in a private folder.
 
 ## Build
@@ -66,10 +68,11 @@ keyAlias=app
 
 ## Set up
 
-1. Open the app and tap **Start new**. If you already use Sorted on another device, open that `finance.json` instead.
+1. Open the app and tap **Start new**, or **Start with a statement** to bring in past payments at once. If you already use Sorted on another device, open that `finance.json` instead.
 2. Follow the steps in Setup, under the icon next to the search. On Android they are notification access, the apps to read, bank SMS and where to save. When bank SMS is on, the app also reads the bank messages of the last 90 days.
 3. Pick your banks and cards in Setup, and add your take-home pay under Plan, Payday. Limits, loans, tax and what you own are optional.
-4. On Android, if Setup says that Android hides some alerts, Android has taken them for login codes. This lets the app see them, login codes included, which it still drops:
+4. Add your bank and card statements in Setup, now or later. Tested are made-up statements in the PDF layouts of SBI, HDFC, ICICI, Axis, Kotak and Yes Bank, and of HDFC, IDFC, ICICI and SBI cards. Others often work too: the check screen shows if something does not fit.
+5. On Android, if Setup says that Android hides some alerts, Android has taken them for login codes. This lets the app see them, login codes included, which it still drops:
 
    ```sh
    adb shell appops set app.sorted RECEIVE_SENSITIVE_NOTIFICATIONS allow
@@ -77,7 +80,7 @@ keyAlias=app
 
    This has not been confirmed on every phone.
 
-To bring in years of statements or investments, build a `finance.json` yourself and open it. [docs/format.json](docs/format.json) holds its schema and the rules for reading and changing it. That file can also name accounts, your own categories, and who shares a cost (`expected_money`). A family category can name someone, such as "Sent to Sam and family".
+To bring in investments, or data from another app, build a `finance.json` yourself and open it. [docs/format.json](docs/format.json) holds its schema and the rules for reading and changing it. That file can also name accounts, your own categories, and who shares a cost (`expected_money`). A family category can name someone, such as "Sent to Sam and family".
 
 ## Test
 
@@ -85,18 +88,22 @@ To bring in years of statements or investments, build a `finance.json` yourself 
 TZ=Asia/Kolkata flutter test   # the rules, the pages, saving to a shared file, and a pretend Android phone
 ```
 
-They use a made-up file from `tools/make_sample.py`.
+They use a made-up file from `tools/make_sample.py`, and made-up statements in `test/statements/`.
 
 ## Where things are
 
 | Path | What it holds |
 | --- | --- |
-| `lib/core/` | The rules: `parser.dart` reads one alert, `banks.dart` knows the banks, `tax_rules.dart` holds the tax rates, `ledger.dart` keeps payments, `finance_file.dart` reads and merges `finance.json` |
+| `lib/core/` | The rules: `parser.dart` reads one alert, `banks.dart` knows the banks, `tax_rules.dart` holds the tax rates, `ledger.dart` keeps payments, `finance_file.dart` reads and merges `finance.json`, `tables.dart` opens Excel and CSV files, `statement.dart` finds the payments in a statement, `wording.dart` names their payees and `imports.dart` adds them |
 | `lib/book.dart`, `lib/tax.dart` | The sums behind Home and Plan |
 | `lib/pages/`, `lib/sheets/`, `lib/shell.dart` | The screens |
 | `lib/device/` | What differs by platform: saving, and on Android the alerts and notifications |
 | `android/app/src/main/java/` | What only Android's own code can do: receive alerts and SMS, show notifications, open pickers. `Engine.java` starts the Dart side when one arrives |
 | `test/`, `tools/` | Tests, made-up data and the icon |
+
+## Used in the app
+
+PDFs are read with [PDFium](https://pdfium.googlesource.com/pdfium/), which is under BSD and Apache licences. The build downloads it from GitHub and puts it in the app.
 
 ## Fonts
 

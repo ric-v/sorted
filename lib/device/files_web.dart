@@ -29,6 +29,11 @@ class Files {
     return f == null ? null : (text: utf8.decode(await f.readAsBytes()), path: '');
   }
 
+  /// Any files, because phones and browsers name the kinds of a statement in many ways.
+  static Future<List<({String name, Uint8List bytes})>> pickAny() async {
+    return [for (final f in await openFiles(acceptedTypeGroups: const [XTypeGroup(label: 'Statements', extensions: ['pdf', 'xlsx', 'xls', 'csv', 'txt'])])) (name: f.name, bytes: await f.readAsBytes())];
+  }
+
   static Future<String?> save(String name, String text) async {
     await XFile.fromData(utf8.encode(text), mimeType: 'application/json', name: name).saveTo(name);
     return 'your downloads';

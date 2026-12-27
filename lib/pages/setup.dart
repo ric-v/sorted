@@ -11,6 +11,7 @@ import '../sheets/others.dart';
 import '../sheets/own.dart';
 import '../sheets/payment.dart';
 import '../sheets/sheet.dart';
+import '../sheets/statements.dart';
 import '../ui.dart';
 import '../words.dart';
 
@@ -21,7 +22,14 @@ List<Widget> setupPage(BuildContext context) {
   return [
     const Heading('Setup'),
     if (b.isNew) const Welcome(),
+    if (!b.isNew && b.through.isEmpty) const StatementsPanel(),
     ...app.device.captures ? _phone(context) : [if (!b.isNew) _File()],
+    if (b.through.isNotEmpty)
+      Fold('Bank and card statements', right: many(b.through.length, 'account'), [
+        Facts([for (final x in sorted(b.through.entries, (x, y) => '${y.value}'.compareTo('${x.value}'))) Fact(x.key, 'to ${dayMonYear('${x.value}')}')]),
+        const Note('Add the next statement of each account now and then. Payments that are here already are not added again.', line: 'When to add more'),
+        Pills([Btn('Add statements', () => openStatements(context), primary: true)]),
+      ]),
     Fold('Your banks and cards', right: many({for (final x in b.section('accounts')) if (x['name'] != 'Cash') str(x, 'name'), ...b.myAccounts}.length, 'account'), [
       Txt.quiet(b.myAccounts.isEmpty && !b.section('accounts').any((a) => a['name'] != 'Cash') ? 'Pick the ones you use, or wait: they add themselves with their first alert.' : [for (final a in b.section('accounts')) if (a['name'] != 'Cash') str(a, 'name'), for (final a in b.myAccounts) if (!b.section('accounts').any((x) => x['name'] == a)) a].join(', ')),
       Pills([Btn('Choose', () => openAccounts(context))]),
@@ -82,7 +90,6 @@ Widget _yourData(BuildContext context) {
     if (b.hist == null)
       const Txt.quiet('Your past payments and categories are not loaded yet.')
     else ...[
-      if (b.through.isNotEmpty) Facts([for (final x in sorted(b.through.entries, (x, y) => '${y.value}'.compareTo('${x.value}'))) Fact(x.key, 'to ${dayMonYear('${x.value}')}')]),
       Note('It all lives in finance.json: statements, captured payments, your edits, loans, budget and investments. ${d.linksFile ? 'The app keeps earlier versions in case something goes wrong.' : ''}', line: 'What is in the file'),
     ],
     for (final x in bad) Padding(padding: const EdgeInsets.only(top: 8), child: Txt(x, size: 14, color: l.warn)),

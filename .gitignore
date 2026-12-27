@@ -11,6 +11,8 @@ finance*.json
 *.csv
 *.xlsx
 *.pdf
+# Made-up statements
+!/test/statements/*
 # Build output
 *.apk
 *.idsig

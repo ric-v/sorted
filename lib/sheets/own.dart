@@ -9,6 +9,7 @@ import '../parts.dart';
 import '../ui.dart';
 import 'payment.dart' show CategoryPicker;
 import 'sheet.dart';
+import 'statements.dart';
 
 // Everything you can type in about yourself, so that nobody needs a prepared finance.json: accounts, limits, loans, things you own and categories.
 
@@ -31,9 +32,10 @@ class Welcome extends StatelessWidget {
               await d.startFresh();
               app.go(d.captures ? Tab.setup : Tab.home);
             }, primary: true),
+            Btn('Start with a statement', () => openStatements(context)),
             Btn('I have a finance.json', d.chooseFile),
           ]),
-          const Note('Choose the second one if you already use Sorted on another device.', line: 'Which one to choose'),
+          const Note('A bank or credit card statement brings your past payments in at once. You can also add statements later. Choose the last one if you already use Sorted on another device.', line: 'Which one to choose'),
         ],
       ),
     );

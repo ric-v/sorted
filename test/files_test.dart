@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:sorted/book.dart';
 import 'package:sorted/device/local_device.dart';
+import 'package:sorted/device/statements.dart';
 
 class _Paths extends PathProviderPlatform {
   _Paths(this.dir);
@@ -18,6 +19,8 @@ class _Picker extends FileSelectorPlatform {
   String? next;
   @override
   Future<XFile?> openFile({List<XTypeGroup>? acceptedTypeGroups, String? initialDirectory, String? confirmButtonText}) async => next == null ? null : XFile(next!);
+  @override
+  Future<List<XFile>> openFiles({List<XTypeGroup>? acceptedTypeGroups, String? initialDirectory, String? confirmButtonText}) async => [XFile(next!)];
   @override
   Future<FileSaveLocation?> getSaveLocation({List<XTypeGroup>? acceptedTypeGroups, SaveDialogOptions options = const SaveDialogOptions()}) async => next == null ? null : FileSaveLocation(next!);
 }
@@ -127,6 +130,33 @@ void main() {
     await a.sync();
     expect(Book(a.state, a.history).all.firstWhere((x) => x.day == e.day && x.payee == e.payee && x.paise == e.paise).category, 'Groceries');
     expect(a.state['cloud'], file.path);
+    a.dispose();
+  });
+
+  test('statements added here reach a file that is chosen later, once', () async {
+    final a = await open();
+    picker.next = 'test/statements/sbi.xlsx';
+    final s = await readStatement((await a.pickStatements()).single.bytes, '', '2026-12-27'), r = await a.addStatement(s, 'SBI', false);
+    expect((r?.added, r?.pay, a.state['histError'] ?? ''), (4, 60000, ''));
+    expect(File('test/statements/sbi.xlsx').existsSync(), true);
+    expect((await a.addStatement(s, 'SBI', false))?.known, 4);
+    expect(Book(a.state, a.history).all.length, 4);
+
+    final before = rows().length, loans = (inFile()['loans'] as List).length;
+    picker.next = file.path;
+    await a.chooseFile();
+    expect((a.state['syncError'], rows().length, (inFile()['loans'] as List).length), ('', before + 4, loans));
+    expect(inFile().containsKey('part'), false);
+    expect((inFile()['accounts'] as List).where((x) => (x as Map)['name'] == 'SBI').length, 1);
+    await a.sync();
+    expect(rows().length, before + 4);
+
+    final e = Book(a.state, a.history).all.firstWhere((e) => e.payee == 'Meera Stores' && e.account == 'SBI');
+    await a.edit(e.id, {...e.toEdit(), 'category': 'Shopping'});
+    await a.sync();
+    expect(await a.undoStatement(r!), true);
+    await a.sync();
+    expect(Book(a.state, a.history).all.any((e) => e.account == 'SBI'), false);
     a.dispose();
   });
 }

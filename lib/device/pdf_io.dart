@@ -1,0 +1,54 @@
+import 'dart:ffi';
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:ffi/ffi.dart';
+import 'package:pdfium_flutter/pdfium_flutter.dart';
+
+import '../core/statement.dart';
+import '../core/tables.dart';
+
+/// The text of a PDF with the place of every letter. It runs away from the screens, and on this device only.
+Future<List<TextLine>> readPdf(Uint8List b, String password) async {
+  final r = await Isolate.run(() {
+    try {
+      return (_read(b, password), null);
+    } on StatementProblem catch (e) {
+      return (const <TextLine>[], e);
+    }
+  });
+  return r.$2 == null ? r.$1 : throw r.$2!;
+}
+
+const _wrongPassword = 4;
+
+List<TextLine> _read(Uint8List b, String password) {
+  final pdf = pdfiumBindings..FPDF_InitLibrary();
+  return using((a) {
+    final data = a<Uint8>(b.length)..asTypedList(b.length).setAll(0, b);
+    final doc = pdf.FPDF_LoadMemDocument(data.cast(), b.length, password.isEmpty ? nullptr : password.toNativeUtf8(allocator: a).cast());
+    if (doc == nullptr) {
+      if (pdf.FPDF_GetLastError() == _wrongPassword) throw StatementProblem(password.isEmpty ? '' : 'That password does not open the file. Check capitals and spaces.', locked: true);
+      throw const StatementProblem('This PDF is damaged or not complete. Download it again.');
+    }
+    try {
+      final out = <TextLine>[], box = a<FS_RECTF>();
+      for (var p = 0, n = pdf.FPDF_GetPageCount(doc); p < n; p++) {
+        final page = pdf.FPDF_LoadPage(doc, p);
+        if (page == nullptr) continue;
+        final text = pdf.FPDFText_LoadPage(page), glyphs = <Glyph>[];
+        for (var i = 0, n = text == nullptr ? 0 : pdf.FPDFText_CountChars(text); i < n; i++) {
+          final c = pdf.FPDFText_GetUnicode(text, i);
+          if (c <= 32 || c == 0xa0 || c >= 0xfffe || pdf.FPDFText_GetLooseCharBox(text, i, box) == 0) continue;
+          glyphs.add((c: c, x0: box.ref.left, x1: box.ref.right, y0: box.ref.bottom, y1: box.ref.top));
+        }
+        if (text != nullptr) pdf.FPDFText_ClosePage(text);
+        pdf.FPDF_ClosePage(page);
+        out.addAll(linesOf(glyphs, p));
+      }
+      return out;
+    } finally {
+      pdf.FPDF_CloseDocument(doc);
+    }
+  });
+}

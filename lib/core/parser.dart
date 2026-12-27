@@ -61,13 +61,13 @@ final _payeeIn = [
   _p(r'\bby\s+(?!your\b)([^\n]{2,60}?)' + _end),
 ];
 final _categories = [
-  ('Groceries', _p(r'instamart|blinkit|grofers|zepto|bigbasket|grocer|supermar|lulu|hypermar|fresh|\bmart\b|dmart|milk')),
+  ('Groceries', _p(r'instamart|blinkit|grofers|zepto|bigbasket|grocer|supermar|lulu|hypermar|fresh|\bmart\b|dmart|milk|kirana|provision store|home needs|basket|stop n shop')),
   ('Fuel and car', _p(r'shell|fuel|petrol|indian ?oil|bpcl|hpcl|hindustan petro|car wash|parkplus|fastag|parking|honda')),
-  ('Travel and entertainment', _p(r'agoda|flight|redbus|irctc|railway|airbnb|makemytrip|mmt|easemytrip|indigo|rapido|roppen|namma|uber|\bola\b|pvr|bookmyshow|cinepolis|playstation|playo|district|resort|metro')),
+  ('Travel and entertainment', _p(r'agoda|flight|redbus|irctc|railway|airbnb|makemytrip|mmt|easemytrip|indigo|rapido|roppen|namma|uber|\bola\b|pvr|bookmyshow|cinepolis|playstation|playo|district|resort|metro|\bbmrc|\bdmrc|movie|cinema|playstation')),
   ('Eating out and delivery', _p(r'swiggy|zomato|eternal|cafe|coffee|restau|pizza|kfc|bake|dining|dineout|food|brew|domino|\btea\b|chaayos|biriy|hotel|burger|mcdonald|starbucks|liquor|wine|\bbar\b|kabab|kebab')),
   ('Internet, rentals, subscriptions', _p(r'rentomojo|furlenco|\bjio|airtel|google|youtube|netflix|prime video|spotify|cursor|claude|anthropic|openai|godaddy|vercel|hotstar')),
-  ('Health', _p(r'hospit|pharma|medical|apollo|clinic|optical|1mg|netmeds|diagnost')),
-  ('Insurance', _p(r'insur|hdfc ?ergo|acko|iciciprulife|policybazaar')),
+  ('Health', _p(r'hospit|superhealth|pharma|medical|apollo|clinic|optical|1mg|netmeds|diagnost')),
+  ('Insurance', _p(r'insur|hdfc ?ergo|acko|icici ?pru|\bipru|policybazaar')),
   ('Rent', _p(r'cred\.?rent|house rent')),
   ('Shopping', _p(r'amazon|myntra|nykaa|flipkart|ajio|meesho|cred ?store|asics|h ?& ?m\b|xiaomi|fashion|croma|ikea|decathlon')),
 ];

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'categories.dart';
+import 'imports.dart' show takePart;
 import 'json.dart';
 import 'ledger.dart';
 
@@ -26,6 +27,9 @@ String newFile(String format) {
   f['checks'] = _checks(f);
   return _write(f);
 }
+
+/// Holds only what a statement adds.
+bool isPart(String file) => yes(jsonDecode(file) as Json, 'part');
 
 bool hasNoPayments(String file) => ((jsonDecode(file) as Json)['transactions'] as List?)?.isEmpty ?? true;
 
@@ -149,7 +153,7 @@ void _pull(Json f, Ledger l) {
     } else if (at ~/ 60000 == whole(e, 'at') ~/ 60000) {
       at = whole(e, 'at');
     }
-    if (t['payee'] != _shown(str(e, 'payee'))) e['payee'] = t['payee'];
+    if (t['payee'] != shown(str(e, 'payee'))) e['payee'] = t['payee'];
     e.addAll({
       'at': at, 'paise': p.abs(), 'out': p < 0, 'account': t['account'], 'ref': str(t, 'ref'), 'category': c, 'note': str(t, 'note'), 'spending': p < 0 && (g == 'everyday' || g == 'one_off'), 'ut': ut, 'dup': str(t, 'duplicate_of'),
       'status': t['status'] == 'ignored' ? 'ignored' : str(t, 'missing').contains('is this a payment') ? 'unsure' : 'ok',
@@ -164,10 +168,10 @@ void _pull(Json f, Ledger l) {
 final _digits = RegExp(r'\d{7,}'), _links = RegExp(r'https?:\S*', caseSensitive: false), _masks = RegExp(r'[X*]{3,}\d*'), _numbers = RegExp(r'\d{4,}'), _apart = RegExp(r'\d[\d ]{2,}\d'), _gaps = RegExp(r'\s+');
 
 /// A payee as saved: a UPI address can be a phone number.
-String _shown(String payee) => payee.replaceAll(_digits, '#');
+String shown(String payee) => payee.replaceAll(_digits, '#');
 
 /// Alert wording without links, account numbers or phone numbers, as in the rest of the file.
-String _mask(String t) => t.replaceAll(_links, '').replaceAll(_masks, '#').replaceAll(_numbers, '#').replaceAll(_apart, '#').replaceAll(_gaps, ' ').trim();
+String mask(String t) => t.replaceAll(_links, '').replaceAll(_masks, '#').replaceAll(_numbers, '#').replaceAll(_apart, '#').replaceAll(_gaps, ' ').trim();
 
 void _category(Json t, String c) {
   final first = str(t, 'original_category').isEmpty ? str(t, 'category') : str(t, 'original_category');
@@ -236,13 +240,13 @@ String? mergeFile(String latest, String? loaded, Ledger l, int now) {
     }
     final t = rows[id] = old ?? <String, dynamic>{'id': id};
     t.addAll({
-      'date': dayAt(whole(e, 'at')), 'time': timeAt(whole(e, 'at')), 'account': acct, 'payee': _shown(str(e, 'payee')), 'amount': rupeesOf((yes(e, 'out') ? -1 : 1) * whole(e, 'paise')), 'category': c,
+      'date': dayAt(whole(e, 'at')), 'time': timeAt(whole(e, 'at')), 'account': acct, 'payee': shown(str(e, 'payee')), 'amount': rupeesOf((yes(e, 'out') ? -1 : 1) * whole(e, 'paise')), 'category': c,
       'source': yes(e, 'manual') ? 'logged' : 'phone', 'updated_at': iso(whole(e, 'ut')),
     });
     final first = str(e, 'first').isEmpty ? '' : _fileCategory(e, str(e, 'first'));
     setOrDrop(t, 'original_category', first == c ? '' : first);
     setOrDrop(t, 'ref', str(e, 'ref'));
-    setOrDrop(t, 'text', _mask(str(e, 'text')));
+    setOrDrop(t, 'text', mask(str(e, 'text')));
     setOrDrop(t, 'note', str(e, 'note'));
     setOrDrop(t, 'status', gone ? 'ignored' : miss.isEmpty ? '' : 'needs detail');
     setOrDrop(t, 'missing', gone ? '' : miss);
@@ -371,8 +375,10 @@ void _take(Json f, Json g, Ledger l) {
       continue;
     }
     final x = stamp(str(a[k] as Json, 'updated_at')), y = stamp(str(t, 'updated_at'));
-    if (y > x || y == x && newer) a[k] = t;
+    if (y > x || y == x && newer && !yes(g, 'part')) a[k] = t;
   }
+  // A statement only adds. The sections stay as they are here.
+  if (yes(g, 'part')) return takePart(f, g);
   if (!newer) return;
   for (final x in g.entries) {
     if (x.key != 'transactions' && x.key != 'checks' && x.key != 'updated_at') f[x.key] = x.value;

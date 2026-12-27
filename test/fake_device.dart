@@ -3,10 +3,12 @@ import 'dart:io';
 
 import 'package:sorted/core/bills.dart';
 import 'package:sorted/core/finance_file.dart';
+import 'package:sorted/core/imports.dart';
 import 'package:sorted/core/json.dart';
 import 'package:sorted/core/ledger.dart';
 import 'package:sorted/core/rows.dart';
 import 'package:sorted/core/similar.dart';
+import 'package:sorted/core/statement.dart';
 import 'package:sorted/device/device.dart';
 
 /// Half past eight in the evening of 26 December 2026.
@@ -16,10 +18,7 @@ Json sample() => jsonDecode(File('test/sample.json').readAsStringSync()) as Json
 /// Keeps everything in memory. Plays an Android phone when [phone] is set.
 class FakeDevice extends Device {
   FakeDevice({bool file = true, this.phone = false, this.extra = const {}}) {
-    if (file) {
-      history = historyOf(sample());
-      index = StatementIndex(history!);
-    }
+    if (file) _file(jsonEncode(sample()));
     show();
   }
   final bool phone;
@@ -35,6 +34,27 @@ class FakeDevice extends Device {
   bool get linksFile => true;
   @override
   bool get hasReceipts => phone;
+  String? text;
+  void _file(String s) {
+    text = s;
+    history = historyOf(jsonDecode(s) as Json);
+    index = StatementIndex(history!);
+  }
+
+  /// What the file picker gives back.
+  List<Picked> picked = [];
+  @override
+  Future<List<Picked>> pickStatements() async => picked;
+  @override
+  Future<Import?> addStatement(Statement s, String account, bool card) async {
+    final r = importOf(text!, s, account, card, ledger, now);
+    _file(mergeFile(text!, r.part, ledger, now) ?? text!);
+    show();
+    return r;
+  }
+
+  @override
+  Future<bool> undoStatement(Import r) async => _do(() => _file(mergeFile(text!, undoAt(r, now), ledger, now) ?? text!));
   void show() {
     dup = index?.match(ledger.entries) ?? {};
     state = {...ledger.d, 'dup': dup, 'now': now, 'full': history != null, 'upcoming': upcomingBills(ledger, allPayments(history, ledger, dup), dayAt(now)), ...extra};
@@ -81,8 +101,10 @@ class FakeDevice extends Device {
   @override
   Future<void> startFresh() async {
     asked.add('startFresh');
-    history = historyOf(jsonDecode(newFile(File('docs/format.json').readAsStringSync())) as Json);
+    _file(newFile(File('docs/format.json').readAsStringSync()));
     show();
+    // As on a phone, the screens are drawn again before this returns.
+    await Future<void>.delayed(const Duration(milliseconds: 100));
   }
 
   @override

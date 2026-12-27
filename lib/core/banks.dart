@@ -71,6 +71,18 @@ final banks = [
   Bank('Fino Bank', 'Fino card', _w('fino'), 'FINO(?:BK|PB)'),
 ];
 
+/// How the branch codes (IFSC) of each bank start, as statements print them.
+const ifsc = {
+  'FDRL': 'Federal Bank', 'KKBK': 'Kotak', 'HDFC': 'HDFC Bank', 'ICIC': 'ICICI Bank', 'IDFB': 'IDFC Bank', 'YESB': 'Yes Bank',
+  'SBIN': 'SBI', 'UTIB': 'Axis Bank', 'PUNB': 'PNB', 'BARB': 'Bank of Baroda', 'CNRB': 'Canara Bank', 'UBIN': 'Union Bank',
+  'INDB': 'IndusInd Bank', 'RATN': 'RBL Bank', 'AUBL': 'AU Bank', 'IDIB': 'Indian Bank', 'BKID': 'Bank of India', 'CBIN': 'Central Bank',
+  'IOBA': 'Indian Overseas Bank', 'UCBA': 'UCO Bank', 'MAHB': 'Bank of Maharashtra', 'IBKL': 'IDBI Bank', 'BDBL': 'Bandhan Bank', 'SIBL': 'South Indian Bank',
+  'KARB': 'Karnataka Bank', 'KVBL': 'Karur Vysya Bank', 'CIUB': 'City Union Bank', 'TMBL': 'Tamilnad Mercantile Bank', 'CSBK': 'CSB Bank', 'DCBL': 'DCB Bank',
+  'JAKA': 'J&K Bank', 'DLXB': 'Dhanlaxmi Bank', 'ESFB': 'Equitas Bank', 'UJVN': 'Ujjivan Bank', 'JSFB': 'Jana Bank', 'ESMF': 'ESAF Bank',
+  'SURY': 'Suryoday Bank', 'UTKS': 'Utkarsh Bank', 'HSBC': 'HSBC', 'SCBL': 'Standard Chartered', 'DBSS': 'DBS Bank', 'PSIB': 'Punjab & Sind Bank',
+  'PYTM': 'Paytm Payments Bank', 'AIRP': 'Airtel Payments Bank', 'IPOS': 'India Post Payments Bank', 'FINO': 'Fino Bank',
+};
+
 /// Any of the names above, for use inside a larger pattern.
 final bankWords = banks.map((b) => b.said.pattern).join('|');
 final anyBank = _p(bankWords);

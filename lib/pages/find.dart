@@ -10,6 +10,7 @@ import '../parts.dart';
 import '../search.dart';
 import '../sheets/others.dart';
 import '../sheets/payment.dart';
+import '../sheets/statements.dart';
 import '../ui.dart';
 import '../words.dart';
 import 'home.dart' show openHomeEditor;
@@ -45,6 +46,7 @@ List<_Page> _pages(BuildContext c) {
     ('Setup', phone ? 'permission apps to read sms battery' : 'settings', Ico.gear, () => app.go(Tab.setup)),
     ('Your data file', 'google drive sync save data load monthly update earlier versions copy finance.json', Ico.wallet, () => setup('Your data')),
     if (phone) ('Notifications and reminders', 'alerts daily time', Ico.bell, () => setup('Notifications')),
+    ('Add a bank or card statement', 'import upload pdf excel csv statements', Ico.plus, () => openStatements(c)),
     ('Your banks and cards', 'accounts add bank', Ico.wallet, () => setup('Your banks and cards')),
     ('Your categories', 'new own hide switch off', Ico.tag, () => setup('Your categories')),
     (app.dark ? 'Light look' : 'Dark look', 'theme colours mode', Ico.sun, () => app.setDark(!app.dark)),

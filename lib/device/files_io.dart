@@ -59,6 +59,23 @@ class Files {
     return f == null ? null : (text: utf8.decode(await f.readAsBytes()), path: f.path);
   }
 
+  /// Any files, because phones and browsers name the kinds of a statement in many ways.
+  static Future<List<({String name, Uint8List bytes})>> pickAny() async {
+    const kinds = XTypeGroup(label: 'Statements', extensions: ['pdf', 'xlsx', 'xls', 'csv', 'txt'], uniformTypeIdentifiers: ['com.adobe.pdf', 'org.openxmlformats.spreadsheetml.sheet', 'com.microsoft.excel.xls', 'public.comma-separated-values-text', 'public.plain-text']);
+    final files = await openFiles(acceptedTypeGroups: Platform.isAndroid ? const [] : const [kinds]), out = [for (final f in files) (name: f.name, bytes: await f.readAsBytes())];
+    // Phones hand over a copy. It is not needed any more.
+    if (!linked) {
+      for (final f in files) {
+        try {
+          await File(f.path).delete();
+        } on FileSystemException {
+          // It was not a copy, or it is gone already.
+        }
+      }
+    }
+    return out;
+  }
+
   /// Asks where to save. Returns the place, or null when it was called off.
   static Future<String?> save(String name, String text) async {
     if (!linked) {

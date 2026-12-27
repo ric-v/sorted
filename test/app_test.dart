@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sorted/app.dart';
 import 'package:sorted/icons.dart';
@@ -5,6 +8,7 @@ import 'package:sorted/pages/home.dart';
 import 'package:sorted/parts.dart';
 import 'package:sorted/sheets/others.dart';
 import 'package:sorted/sheets/payment.dart';
+import 'package:sorted/sheets/statements.dart';
 import 'package:sorted/shell.dart';
 import 'package:sorted/ui.dart';
 
@@ -294,5 +298,66 @@ void main() {
     expect(find.text('Safe to spend today'), findsOneWidget);
     await tap(t, find.text('Safe to spend today'));
     expect(find.text('How it is worked out'), findsOneWidget);
+  });
+
+  /// Reading runs away from the screens, so it needs real time.
+  Future<void> settle(WidgetTester t, Finder f) async {
+    for (var i = 0; i < 100 && f.evaluate().isEmpty; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    await t.pumpAndSettle();
+  }
+
+  testWidgets('someone new starts with a locked statement, checks it and adds it', (t) async {
+    final d = FakeDevice(file: false, phone: true), app = await start(t, d);
+    Uint8List file(String n) => File('test/statements/$n').readAsBytesSync();
+    d.picked = [(name: 'sbi.pdf', bytes: file('sbi.pdf')), (name: 'card.pdf', bytes: file('hdfccard.pdf'))];
+    await shot(t, 'welcome');
+    await t.tap(find.text('Start with a statement'));
+    await settle(t, find.text('This statement has a password'));
+    await t.enterText(find.byType(TextField).last, 'nope');
+    await t.tap(find.text('Open'));
+    await settle(t, find.textContaining('does not open the file'));
+    await shot(t, 'statement-locked');
+    await t.enterText(find.byType(TextField).last, 'ASHA1234');
+    await t.tap(find.text('Open'));
+    await settle(t, find.text('Check the statement'));
+    expect(find.text('The payments add up to the balances on the statement.'), findsOneWidget);
+    await shot(t, 'statement-check');
+    await tap(t, find.text('Payments read'));
+    await shot(t, 'statement-check-list');
+    await tap(t, find.text('Add payments'));
+    expect(find.text('60 payments added'), findsOneWidget);
+    expect(app.book.all.where((e) => e.account == 'SBI').length, 60);
+    await shot(t, 'statement-added');
+    await tap(t, find.text('Next statement'));
+    await settle(t, find.text('Check the statement'));
+    expect(find.text('Which card is it?'), findsOneWidget);
+    await shot(t, 'statement-card');
+    await tap(t, find.text('Another'));
+    await tap(t, find.text('Axis card'));
+    await tap(t, find.text('Add payments'));
+    expect(app.book.through.keys, containsAll(['SBI', 'Axis card']));
+    await tap(t, find.text('Undo'));
+    expect(app.book.all.any((e) => e.account == 'Axis card'), false);
+    app.go(Tab.setup);
+    await t.pumpAndSettle();
+    await tap(t, find.text('Bank and card statements'));
+    await shot(t, 'setup-statements');
+    app.go(Tab.home);
+    await t.pumpAndSettle();
+    await shot(t, 'home-after-statement');
+  });
+
+  testWidgets('a file that is no statement says so', (t) async {
+    final d = FakeDevice()..picked = [(name: 'list.csv', bytes: Uint8List.fromList('a,b\n1,2'.codeUnits))];
+    await start(t, d);
+    openStatements(at(t));
+    await settle(t, find.text('This one did not work'));
+    expect(find.textContaining('No payments were found'), findsOneWidget);
+    await shot(t, 'statement-wrong');
+    await tap(t, find.text('Close'));
+    expect(find.text('This one did not work'), findsNothing);
   });
 }

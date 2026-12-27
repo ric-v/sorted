@@ -6,10 +6,12 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import '../core/bills.dart';
 import '../core/finance_file.dart';
+import '../core/imports.dart';
 import '../core/json.dart';
 import '../core/ledger.dart';
 import '../core/rows.dart';
 import '../core/similar.dart';
+import '../core/statement.dart';
 import 'device.dart';
 import 'files.dart';
 
@@ -335,13 +337,18 @@ class LocalDevice extends Device {
   }
 
   @protected
-  Future<void> linkTo(String at, String place, {bool made = false}) => put(
+  Future<void> linkTo(String at, String place, {bool made = false}) async {
+    // The file you choose does not have the statements you added here yet.
+    final here = made ? null : await Files.read('finance.json'), mine = here == null ? null : importedIn(here);
+    if (mine != null) await Files.write('loaded.json', _both(await Files.read('loaded.json'), mine));
+    await put(
     (l) => l.d
       ..addAll({'cloud': at, 'cloudWhere': place, 'syncError': '', 'made': made})
       ..remove('synced')
       ..remove('sending'),
     file: false,
   );
+  }
 
   @override
   Future<void> loadUpdate() async {
@@ -355,7 +362,7 @@ class LocalDevice extends Device {
     try {
       final have = await Files.read('finance.json'), earlier = await Files.read('loaded.json');
       await _merge(have ?? text, have == null ? null : text);
-      await Files.write('loaded.json', earlier == null ? text : mergeFile(earlier, text, Ledger(), now) ?? text);
+      await Files.write('loaded.json', _both(earlier, text));
       await put((l) => l.d['histError'] = '');
       return true;
     } catch (_) {
@@ -363,6 +370,33 @@ class LocalDevice extends Device {
       return false;
     }
   });
+
+  /// Two loaded files as one. What a statement adds goes on top of a whole file, whichever came first.
+  String _both(String? a, String b) {
+    if (a == null) return b;
+    return isPart(a) && !isPart(b) ? mergeFile(b, a, Ledger(), now) ?? b : mergeFile(a, b, Ledger(), now) ?? a;
+  }
+
+  @override
+  Future<Import?> addStatement(Statement s, String account, bool card) async {
+    if (history == null) await startFresh();
+    final file = await Files.read('finance.json');
+    if (file == null) return null;
+    final r = await compute(_importOf, (file, s, account, card, jsonEncode(ledger.d), now));
+    if (!await load(r.part)) return null;
+    queue();
+    return r;
+  }
+
+  @override
+  Future<bool> undoStatement(Import r) async {
+    final done = await load(undoAt(r, now));
+    if (done) queue();
+    return done;
+  }
+
+  @override
+  Future<List<Picked>> pickStatements() => Files.pickAny();
 
   /// All data as it is now, or an earlier version when a name is given. Null when there is none.
   @protected
@@ -400,3 +434,5 @@ class LocalDevice extends Device {
     super.dispose();
   }
 }
+
+Import _importOf((String, Statement, String, bool, String, int) x) => importOf(x.$1, x.$2, x.$3, x.$4, Ledger(x.$5), x.$6);

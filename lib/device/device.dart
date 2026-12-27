@@ -1,6 +1,10 @@
 import 'package:flutter/foundation.dart';
 
+import '../core/imports.dart' show Import;
 import '../core/json.dart';
+import '../core/statement.dart' show Statement;
+
+typedef Picked = ({String name, Uint8List bytes});
 
 /// What the screens need from the device: the data, ways to change it, and what the device itself can do.
 ///
@@ -40,6 +44,14 @@ abstract class Device extends ChangeNotifier {
 
   /// Makes an empty finance.json, for someone who has none.
   Future<void> startFresh();
+
+  // ---- Statements ----
+  /// Lets you choose bank or card statements. They are read here and not kept.
+  Future<List<Picked>> pickStatements();
+
+  /// Adds the payments of a statement to an account. Null when it could not be saved.
+  Future<Import?> addStatement(Statement s, String account, bool card);
+  Future<bool> undoStatement(Import r);
 
   /// Saves all data as a separate file, or an earlier version when a name is given.
   Future<void> saveCopy([String name = '']);

@@ -1,7 +1,7 @@
 name: sorted
 description: Finds your payments, sorts them, and keeps them in one file you own.
 publish_to: none
-version: 0.4.0+17
+version: 0.5.0+18
 environment:
   sdk: ^3.14.4
 dependencies:
@@ -13,6 +13,10 @@ dependencies:
   share_plus: ^13.3.1
   path_parsing: ^1.1.0
   web: ^1.1.2
+  pdfium_flutter: ^0.4.4
+  ffi: ^2.2.0
+  archive: ^4.8.3
+  xml: ^7.4.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
