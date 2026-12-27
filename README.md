@@ -22,10 +22,10 @@ Everything else works everywhere: search, tagging, review, budgets and plans. Wh
 
 - **Captures payments** from the apps you switch on, and from bank SMS if you allow it. The same payment told by two apps is counted once.
 - **Asks for a tag** when it does not know a payment, and passes the tag on to payments that look alike.
-- **Plans**: safe to spend today, budget, payday steps, loan, investments and net worth, subscriptions, weekly summary, shared costs, F&O results and an Indian tax estimate.
+- **Plans**: safe to spend today, budget, payday steps, loans, investments and net worth, subscriptions, weekly summary, shared costs, F&O results and an Indian tax estimate. You can type in your take-home pay, limits, loans, what you own and your yearly salary.
 - **Reminds** you of bills, budgets that are nearly used, and loose ends at the end of the day.
 
-It is written for Indian banks and rupees. Kotak, HDFC, ICICI, IDFC First, Yes Bank and Federal (Scapia) are recognised by name. Others can be added in `lib/core/parser.dart`.
+It is written for people in India: amounts in rupees, and Indian tax rules. It knows about 45 banks and cards by name, such as SBI, HDFC, ICICI, Axis, Kotak, PNB, Bank of Baroda, Canara and Union Bank. The list is in `lib/core/banks.dart`, one line for each. Banks word their alerts in many ways and change them. If yours is read wrongly, open an issue with the wording, and change the names, numbers and amounts first.
 
 ## Privacy
 
@@ -66,9 +66,10 @@ keyAlias=app
 
 ## Set up
 
-1. Open Setup, under the icon next to the search. On Android it leads through notification access, the apps to read, bank SMS and where to save. Elsewhere it asks for your `finance.json`.
-2. To start with your own history, load a `finance.json` there. [docs/format.json](docs/format.json) holds its schema and the rules for reading and changing it.
-3. On Android, if Setup says that Android hides some alerts, Android has taken them for login codes. This lets the app see them, login codes included, which it still drops:
+1. Open the app and tap **Start new**. If you already use Sorted on another device, open that `finance.json` instead.
+2. Follow the steps in Setup, under the icon next to the search. On Android they are notification access, the apps to read, bank SMS and where to save. When bank SMS is on, the app also reads the bank messages of the last 90 days.
+3. Pick your banks and cards in Setup, and add your take-home pay under Plan, Payday. Limits, loans, tax and what you own are optional.
+4. On Android, if Setup says that Android hides some alerts, Android has taken them for login codes. This lets the app see them, login codes included, which it still drops:
 
    ```sh
    adb shell appops set app.sorted RECEIVE_SENSITIVE_NOTIFICATIONS allow
@@ -76,7 +77,7 @@ keyAlias=app
 
    This has not been confirmed on every phone.
 
-Names come from your file: accounts, your own categories, and who shares a cost (`expected_money`). A family category can name someone, such as "Sent to Sam and family".
+To bring in years of statements or investments, build a `finance.json` yourself and open it. [docs/format.json](docs/format.json) holds its schema and the rules for reading and changing it. That file can also name accounts, your own categories, and who shares a cost (`expected_money`). A family category can name someone, such as "Sent to Sam and family".
 
 ## Test
 
@@ -90,7 +91,7 @@ They use a made-up file from `tools/make_sample.py`.
 
 | Path | What it holds |
 | --- | --- |
-| `lib/core/` | The rules: `parser.dart` reads one alert, `ledger.dart` keeps payments, `finance_file.dart` reads and merges `finance.json` |
+| `lib/core/` | The rules: `parser.dart` reads one alert, `banks.dart` knows the banks, `tax_rules.dart` holds the tax rates, `ledger.dart` keeps payments, `finance_file.dart` reads and merges `finance.json` |
 | `lib/book.dart`, `lib/tax.dart` | The sums behind Home and Plan |
 | `lib/pages/`, `lib/sheets/`, `lib/shell.dart` | The screens |
 | `lib/device/` | What differs by platform: saving, and on Android the alerts and notifications |

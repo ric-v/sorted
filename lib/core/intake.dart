@@ -17,7 +17,7 @@ Took takeIn(Ledger l, String pkg, bool bank, String label, String title, String 
     if (through == null) count(r.why == 'code' ? 'codes' : 'skipped');
     return Took.nothing;
   }
-  final t = clean(title), acct = r.kind == Kind.drop ? account(t.isEmpty ? clean(body) : '$t\n${clean(body)}', bank ? label : '', l.accounts) : r.account;
+  final t = clean(title), acct = r.kind == Kind.drop ? account(t.isEmpty ? clean(body) : '$t\n${clean(body)}', bank ? label : '', l.accounts, t) : r.account;
   var got = Took.nothing;
   if (r.kind == Kind.drop) {
     final b = readBill(title, body, acct, when);
@@ -29,7 +29,10 @@ Took takeIn(Ledger l, String pkg, bool bank, String label, String title, String 
     // The salary is money into the usual account that is at least 70% of the last one.
     final pay = l.box('salary');
     if (r.kind == Kind.payment && !r.out && r.category == 'Money in' && pay.containsKey('paise') && r.account == pay['account'] && r.paise * 10 >= whole(pay, 'paise') * 7) r.category = 'Salary';
+    final first = r.kind == Kind.payment && l.likeSalary(r.out, r.category, r.account, r.paise);
+    if (first) r.category = 'Salary';
     if (l.add(pkg, r, when)) got = Took.payment;
+    if (first && got == Took.payment) l.d['salary'] = <String, dynamic>{'account': r.account, 'paise': r.paise};
   }
   final left = acct.isEmpty ? -1 : balance(body, acct.contains('card')), have = map(l.box('balances'), acct);
   if (left >= 0 && (have == null || whole(have, 'at') < when)) {

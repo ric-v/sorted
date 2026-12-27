@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 
 import '../core/bills.dart';
 import '../core/finance_file.dart';
@@ -225,6 +226,8 @@ class LocalDevice extends Device {
 
   /// Merges a file with the ledger. Returns what to write back, or null when nothing changed. Nothing is touched when the file is wrong.
   Future<String?> _merge(String latest, String? loaded) async {
+    // A file that lost all its payments is a damaged one, not a new one.
+    if ((list(history, 'rows') ?? const []).isNotEmpty && hasNoPayments(latest)) throw const FormatException('empty');
     _Work work() => (latest: latest, loaded: loaded, ledger: jsonEncode(ledger.d), history: _historyText, now: now);
     late _Merged r;
     // When something was changed meanwhile it is done again. The last time nothing can come between.
@@ -320,6 +323,15 @@ class LocalDevice extends Device {
       await linkTo(f.path, Files.placeOf(f.path));
       await sync();
     }
+  }
+
+  @override
+  Future<void> startFresh() async {
+    final s = newFile(await rootBundle.loadString('docs/format.json'));
+    await _inTurn(() async {
+      if (history == null && await Files.read('finance.json') == null) await _merge(s, null);
+    });
+    show();
   }
 
   @protected

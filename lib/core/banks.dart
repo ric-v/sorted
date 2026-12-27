@@ -1,0 +1,85 @@
+/// The banks and cards the app knows. To add one, add a line to [banks].
+library;
+
+RegExp _p(String s) => RegExp(s, caseSensitive: false);
+
+class Bank {
+  Bank(this.name, this.card, String words, String headers) : said = _p(words), _headers = headers;
+
+  /// What its account and its credit card are called until you, or finance.json, name them otherwise. A card's name has to contain "card".
+  final String name, card;
+
+  /// How messages, app names and account names spell it.
+  final RegExp said;
+
+  /// How the names it sends SMS from start, such as SBIUPI in AX-SBIUPI-S.
+  final String _headers;
+  late final RegExp _from = _p('^(?:$_headers)');
+}
+
+/// A word that is not part of another one, or of a UPI address such as name@axisbank.
+String _w(String s) => '(?<![@\\w])(?:$s)(?!\\w)';
+
+final banks = [
+  Bank('Federal Bank', 'Scapia card', r'scapia|federal|fedbnk', 'SCAPIA|FEDBNK|FEDFIB|FEDER'),
+  Bank('Kotak', 'Kotak card', r'kotak', 'KOTAK'),
+  Bank('HDFC Bank', 'HDFC card', r'hdfc', 'HDFCB'),
+  Bank('ICICI Bank', 'ICICI card', r'icici', 'ICICI[TB]'),
+  Bank('IDFC Bank', 'IDFC card', r'idfc', 'IDFC'),
+  Bank('Yes Bank', 'Yes Bank card', r'yes ?bank|yesbnk', 'YESB'),
+  Bank('SBI', 'SBI card', _w('sbi|state bank of india|yono|sbi card'), '(?:ATM|CBS)?SBI(?!LIF|MF|GEN)|SBYONO|SBGMBS|ATMSMS'),
+  Bank('Axis Bank', 'Axis card', _w('axis(?: bank)?|axisbk'), 'AXIS[BI]'),
+  Bank('Canara Bank', 'Canara card', _w('canara(?: bank)?|canbnk'), 'CANBNK|CANARA|CANCRD'),
+  Bank('PNB', 'PNB card', _w('pnb|punjab national(?: bank)?'), 'PNB(?!HFL|MET)|PUNBNK'),
+  Bank('Bank of Baroda', 'BOB card', _w('bank of baroda|bob'), 'BOB(?!CAP)'),
+  Bank('Union Bank', 'Union Bank card', _w('(?<!city )union bank'), 'UNIONB|UBOI'),
+  Bank('IndusInd Bank', 'IndusInd card', _w('indus ?ind'), 'INDUS[ABIO]'),
+  Bank('RBL Bank', 'RBL card', _w('rbl'), 'RBL'),
+  Bank('AU Bank', 'AU card', _w('au (?:small finance )?bank|au ?0101'), 'AUBANK|AUBMSG|AUBSMS|AUSFB'),
+  Bank('South Indian Bank', 'South Indian Bank card', _w('south indian bank'), 'SIBSMS|SIBCNP|SIBLTD'),
+  Bank('Indian Overseas Bank', 'IOB card', _w('indian overseas bank|iob'), 'IOB'),
+  Bank('Indian Bank', 'Indian Bank card', r'(?<!south )\bindian bank\b', 'INDBNK|INBUPI|INDIAN'),
+  Bank('Bank of India', 'BOI card', r'(?<!state )\bbank of india\b|(?<![@\w])boi(?!\w)', 'BOI|STARBI'),
+  Bank('Central Bank', 'Central Bank card', _w('central bank(?: of india)?'), 'CENTBK|CBIOTP|CBOI'),
+  Bank('UCO Bank', 'UCO card', _w('uco(?: bank)?'), 'UCOBNK|UCOBK'),
+  Bank('Bank of Maharashtra', 'Bank of Maharashtra card', _w('bank of maharashtra|mahabank'), 'MAHABK'),
+  Bank('Punjab & Sind Bank', 'Punjab & Sind card', _w('punjab (?:&|and) sind(?: bank)?'), 'PSBANK|PSBNK'),
+  Bank('IDBI Bank', 'IDBI card', _w('idbi'), 'IDBI'),
+  Bank('Bandhan Bank', 'Bandhan card', _w('bandhan'), 'BNDNBK|BDNSMS|BANDHN'),
+  Bank('Karnataka Bank', 'Karnataka Bank card', _w('karnataka bank|ktkbank'), 'KBLBNK|KARBNK|KTKBNK|KRNBNK'),
+  Bank('Karur Vysya Bank', 'KVB card', _w('karur vysya|kvb'), 'KVB'),
+  Bank('City Union Bank', 'CUB card', _w('city union|cub'), 'CUB(?:ANK|SMS|UPI|LTD|OTP)'),
+  Bank('Tamilnad Mercantile Bank', 'TMB card', _w('tamilnad mercantile|tmb'), 'TMB'),
+  Bank('CSB Bank', 'CSB card', _w('csb'), 'CSBBNK'),
+  Bank('DCB Bank', 'DCB card', _w('dcb'), 'DCBANK|DCBBNK'),
+  Bank('J&K Bank', 'J&K Bank card', _w('j ?& ?k bank|jammu (?:&|and) kashmir bank|jkbank'), 'JKBANK|JKCARD'),
+  Bank('Dhanlaxmi Bank', 'Dhanlaxmi card', _w('dhanlaxmi'), 'DHANBK'),
+  Bank('Equitas Bank', 'Equitas card', _w('equitas'), 'EQUTAS|EQBANK'),
+  Bank('Ujjivan Bank', 'Ujjivan card', _w('ujjivan'), 'UJJIVN'),
+  Bank('Jana Bank', 'Jana card', _w('jana (?:small finance )?bank'), 'JANABK|JANATX'),
+  Bank('ESAF Bank', 'ESAF card', _w('esaf'), 'ESAF'),
+  Bank('Suryoday Bank', 'Suryoday card', _w('suryoday'), 'SRYLTD|SURYOD'),
+  Bank('Utkarsh Bank', 'Utkarsh card', _w('utkarsh'), 'UTKBNK|UTKSFB'),
+  Bank('HSBC', 'HSBC card', _w('hsbc'), 'HSBC'),
+  Bank('Standard Chartered', 'Standard Chartered card', _w('standard chartered|stanchart'), 'SCBANK'),
+  Bank('DBS Bank', 'DBS card', _w('dbs|digibank'), 'DBSBNK'),
+  Bank('Amex card', 'Amex card', _w('amex|american express'), 'AMEX|MYAMEX|MIAMEX'),
+  Bank('OneCard credit card', 'OneCard credit card', _w('onecard'), 'ONECRD|ONECARD'),
+  Bank('Paytm Payments Bank', 'Paytm card', _w('paytm payments bank'), 'PAYTMB'),
+  Bank('Airtel Payments Bank', 'Airtel card', _w('airtel payments bank'), 'AIRBNK|AIRBS[EI]'),
+  Bank('India Post Payments Bank', 'India Post card', _w('india post payments bank|ippb'), 'IPB|MYIPPB'),
+  Bank('Fino Bank', 'Fino card', _w('fino'), 'FINO(?:BK|PB)'),
+];
+
+/// Any of the names above, for use inside a larger pattern.
+final bankWords = banks.map((b) => b.said.pattern).join('|');
+final anyBank = _p(bankWords);
+
+final _operator = RegExp(r'^[A-Z0-9]{2}-', caseSensitive: false), _oldNames = _p(r'kotak|hdfc|icici|idfc|yesbnk|scapia|fedbnk');
+
+/// The bank behind an SMS sender such as VM-HDFCBK-S, or null.
+Bank? bankOfSender(String from) {
+  final core = from.trim().replaceFirst(_operator, '');
+  if (core.contains(' ')) return null;
+  return banks.where((b) => b._from.hasMatch(core)).firstOrNull ?? (_oldNames.hasMatch(core) ? banks.where((b) => b.said.hasMatch(core)).firstOrNull : null);
+}

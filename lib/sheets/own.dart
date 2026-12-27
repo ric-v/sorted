@@ -1,0 +1,255 @@
+import '../app.dart';
+import '../book.dart';
+import '../core/banks.dart' show banks;
+import '../core/json.dart';
+import '../core/ledger.dart' show newId;
+import '../icons.dart';
+import '../look.dart';
+import '../parts.dart';
+import '../ui.dart';
+import 'payment.dart' show CategoryPicker;
+import 'sheet.dart';
+
+// Everything you can type in about yourself, so that nobody needs a prepared finance.json: accounts, limits, loans, things you own and categories.
+
+/// The first thing someone new sees.
+class Welcome extends StatelessWidget {
+  const Welcome({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final app = context.app, d = app.device;
+    return Panel(
+      pad: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Txt('Welcome to Sorted', size: 21, weight: 600),
+          const SizedBox(height: 6),
+          Txt.quiet('${d.captures ? 'It finds your payments in bank alerts and sorts them. ' : 'It sorts your payments and plans your month. '}Everything stays in one file that you own.', size: 15),
+          Pills([
+            Btn('Start new', () async {
+              await d.startFresh();
+              app.go(d.captures ? Tab.setup : Tab.home);
+            }, primary: true),
+            Btn('I have a finance.json', d.chooseFile),
+          ]),
+          const Note('Choose the second one if you already use Sorted on another device.', line: 'Which one to choose'),
+        ],
+      ),
+    );
+  }
+}
+
+/// A sheet with fields and a Save button. [save] says what is wrong, or null when it is done.
+class _Form extends StatefulWidget {
+  const _Form({required this.title, required this.fields, required this.save, this.above = '', this.note = '', this.remove, this.more});
+  final String title, above, note;
+  final List<({String label, String value, String hint, bool number})> fields;
+  final Future<String?> Function(List<String>) save;
+  final VoidCallback? remove;
+  final Widget? more;
+  @override
+  State<_Form> createState() => _FormState();
+}
+
+class _FormState extends State<_Form> {
+  late final text = [for (final f in widget.fields) TextEditingController(text: f.value)];
+  String wrong = '';
+  @override
+  void dispose() {
+    for (final t in text) {
+      t.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final nav = Navigator.of(context), w = await widget.save([for (final t in text) t.text.trim()]);
+    if (w == null) {
+      nav.pop();
+    } else if (mounted) {
+      setState(() => wrong = w);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SheetTop(widget.title, above: widget.above),
+      ?widget.more,
+      for (final (i, f) in widget.fields.indexed) Field(label: f.label, text: text[i], hint: f.hint, number: f.number, max: 60),
+      if (widget.note.isNotEmpty) Note(widget.note, inset: 4),
+      if (wrong.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Txt(wrong, size: 14, color: context.look.warn)),
+      Two(
+        widget.remove == null
+            ? Btn('Cancel', () => Navigator.pop(context), wide: true)
+            : Btn('Remove', () {
+                widget.remove!();
+                Navigator.pop(context);
+              }, wide: true),
+        Btn('Save', _save, primary: true, wide: true),
+      ),
+    ],
+  );
+}
+
+({String label, String value, String hint, bool number}) _f(String label, String value, {String hint = '', bool number = false}) => (label: label, value: value, hint: hint, number: number);
+
+/// The list a choice holds, with one item changed, added or removed.
+List<Json> _with(dynamic list, Json x, {bool gone = false}) {
+  final l = [for (final y in list is List ? list : const []) if (y is Map) y.cast<String, dynamic>()], at = l.indexWhere((y) => y['id'] == x['id']);
+  if (at >= 0) {
+    gone ? l.removeAt(at) : l[at] = x;
+  } else if (!gone) {
+    l.add(x);
+  }
+  return l;
+}
+
+const _full = 'That could not be saved. Try again, with shorter names.';
+
+// ---- Loans ----
+
+/// Adds a loan, or changes one that was typed in here.
+void openLoan(BuildContext context, [Json? loan]) => openSheet(context, (c) {
+  final d = c.act.device, b = c.act.book, list = b.pref('loans');
+  String had(String k) => loan == null || loan[k] == null ? '' : numberText(real(loan, k));
+  return [
+    _Form(
+      title: loan == null ? 'Add a loan' : str(loan, 'name'),
+      above: loan == null ? 'Car, home, education or personal' : 'Your loan',
+      fields: [
+        _f('Name', str(loan, 'name'), hint: 'Home loan'),
+        _f('Left to pay today', loan == null ? '' : numberText(b.loans.where((x) => Book.loanId(x.loan) == Book.loanId(loan)).firstOrNull?.balance.roundToDouble() ?? 0), hint: '₹0', number: true),
+        _f('Amount you borrowed', had('original_amount'), hint: '₹0', number: true),
+        _f('EMI', had('emi'), hint: '₹0', number: true),
+        _f('Day of the month the EMI goes out', loan == null ? '' : '${whole(loan, 'emi_day', 1)}', hint: '5', number: true),
+        _f('Interest rate, in % a year', loan == null ? '' : numberText(double.parse((real(loan, 'yearly_rate') * 100).toStringAsFixed(2))), hint: '8.5', number: true),
+      ],
+      note: 'Your bank’s app or loan statement shows these.',
+      remove: loan == null ? null : () => d.pref('loans', _with(list, loan, gone: true)),
+      save: (v) async {
+        final [left, took, emi, day, rate] = [for (final x in v.skip(1)) amountOf(x)];
+        if (v[0].isEmpty || left == null || left <= 0 || emi == null || emi <= 0) return 'Fill in a name, what is left and the EMI.';
+        if (day == null || day < 1 || day > 31 || day != day.roundToDouble()) return 'The EMI day is a number from 1 to 31.';
+        if (rate == null || rate > 60) return 'Enter the rate, such as 8.5.';
+        final was = took ?? left;
+        final x = <String, dynamic>{'id': loan?['id'] ?? newId(), 'name': v[0], 'original_amount': plain(was < left ? left : was), 'balance': plain(left), 'balance_as_of': b.today, 'yearly_rate': rate / 100, 'emi': plain(emi), 'emi_day': day.round()};
+        return await d.pref('loans', _with(list, x)) ? null : _full;
+      },
+    ),
+  ];
+});
+
+// ---- Things you own ----
+
+void openAsset(BuildContext context, [Json? own]) => openSheet(context, (c) {
+  final d = c.act.device, b = c.act.book, list = b.pref('assets');
+  return [
+    _Form(
+      title: own == null ? 'Add something you own' : str(own, 'name'),
+      above: 'For your net worth',
+      fields: [_f('Name', str(own, 'name'), hint: 'Mutual funds, PPF, gold, car'), _f('Worth today', own == null ? '' : numberText(real(own, 'value')), hint: '₹0', number: true)],
+      note: 'It keeps this value until you change it.',
+      remove: own == null ? null : () => d.pref('assets', _with(list, own, gone: true)),
+      save: (v) async {
+        final w = amountOf(v[1]);
+        if (v[0].isEmpty || w == null || w <= 0) return 'Fill in a name and what it is worth.';
+        return await d.pref('assets', _with(list, {'id': own?['id'] ?? newId(), 'name': v[0], 'value': plain(w), 'as_of': b.today})) ? null : _full;
+      },
+    ),
+  ];
+});
+
+// ---- Budget limits ----
+
+/// Sets a monthly limit for a category that has none yet.
+void openLimit(BuildContext context) => openSheet(context, (_) => const [_Limit()]);
+
+class _Limit extends StatefulWidget {
+  const _Limit();
+  @override
+  State<_Limit> createState() => _LimitState();
+}
+
+class _LimitState extends State<_Limit> {
+  String category = '';
+  @override
+  Widget build(BuildContext context) {
+    final app = context.app, b = app.book, have = {for (final r in b.budget(b.thisMonth)) if (r.limit != null) ...r.categories};
+    return _Form(
+      title: 'Add a limit',
+      above: 'For each month',
+      more: Padding(padding: const EdgeInsets.only(top: 14), child: CategoryPicker(options: [for (final c in b.categories) if (!have.contains(c)) c], value: category, pick: (c) => setState(() => category = c))),
+      fields: [_f('Monthly limit', '', hint: '₹0', number: true)],
+      save: (v) async {
+        final w = amountOf(v[0]);
+        if (category.isEmpty || w == null || w <= 0) return 'Pick a category and enter an amount.';
+        return await app.device.limit({'category': category, 'limit': plain(w), 'now': 0}) ? null : _full;
+      },
+    );
+  }
+}
+
+// ---- Accounts and cards ----
+
+/// Your banks and cards, so that they can be picked before the first alert arrives.
+void openAccounts(BuildContext context) => openSheet(context, (_) => const [_Accounts()]);
+
+class _Accounts extends StatefulWidget {
+  const _Accounts();
+  @override
+  State<_Accounts> createState() => _AccountsState();
+}
+
+class _AccountsState extends State<_Accounts> {
+  final text = TextEditingController();
+  @override
+  void dispose() {
+    text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.app, b = app.book, t = text.text.trim().toLowerCase(), mine = b.myAccounts, file = {for (final a in b.section('accounts')) str(a, 'name')};
+    final all = {...mine, for (final x in banks) ...[x.name, x.card]}, shown = [for (final a in all) if (!file.contains(a) || mine.contains(a)) if (t.isEmpty ? mine.contains(a) || _common.contains(a) : a.toLowerCase().contains(t)) a];
+    void set(String a) => app.device.pref('accounts', mine.contains(a) ? ([...mine]..remove(a)) : [...mine, a]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SheetTop('Your banks and cards', above: 'Tap the ones you use'),
+        const SizedBox(height: 14),
+        Field(text: text, hint: 'Find a bank, or type a name of your own', changed: (_) => setState(() {}), max: 40),
+        Pills([
+          for (final a in shown) Pill(a, () => set(a), on: mine.contains(a)),
+          if (t.length > 1 && !all.any((a) => a.toLowerCase() == t)) Pill('Add “${text.text.trim()}”', () {
+            set(text.text.trim());
+            text.clear();
+          }, icon: Ico.plus),
+        ]),
+        const Note('A name with “card” in it counts as a credit card. Banks also add themselves when their first alert arrives.', line: 'Good to know', inset: 4),
+        const SizedBox(height: 14),
+        Btn('Done', () => Navigator.pop(context), primary: true, wide: true),
+      ],
+    );
+  }
+}
+
+const _common = {'SBI', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'Kotak', 'PNB', 'Bank of Baroda', 'Canara Bank', 'Union Bank', 'IDFC Bank', 'IndusInd Bank', 'Yes Bank', 'HDFC card', 'ICICI card', 'SBI card', 'Axis card'};
+
+// ---- Categories ----
+
+/// Switches categories you never use off. Payments that have one keep it.
+class CategorySwitches extends StatelessWidget {
+  const CategorySwitches({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final app = context.app, b = app.book;
+    return Pills([
+      for (final c in b.allCategories)
+        if (c != loose) Pill(categoryName(c), () => app.device.pref('hiddenCats', b.hidden.contains(c) ? ([...b.hidden]..remove(c)) : [...b.hidden, c]), on: !b.hidden.contains(c)),
+    ]);
+  }
+}

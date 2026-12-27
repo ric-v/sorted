@@ -7,6 +7,7 @@ import '../icons.dart';
 import '../look.dart';
 import '../parts.dart';
 import '../sheets/others.dart';
+import '../sheets/own.dart';
 import '../sheets/payment.dart';
 import '../sheets/sheet.dart';
 import '../tax.dart';
@@ -62,6 +63,8 @@ String _date(String s) => s.replaceAllMapped(RegExp(r'\d{4}-\d\d-\d\d'), (m) => 
 String _signed(num v) => '${v > 0 ? '+' : ''}${r0(v)}';
 Color _tone(Look l, num v) => v < 0 ? l.bad : l.good;
 
+String _loanName(Book b) => b.loans.length > 1 ? 'Loans' : str(b.loan?.loan, 'name', 'Loan').split(RegExp(r'[,(]')).first.trim();
+
 /// When the loan ends with the extra payment you chose.
 String _loanEnd(Book b) {
   final r = b.loan?.run(b.extraLoan);
@@ -74,7 +77,7 @@ class PlanTiles extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = context.app, b = app.book, w = b.weekly;
     return Tiles([
-      if (b.loan case final x?) Tile('Car loan', r0(x.balance * 100), _loanEnd(b), () => app.goPlan(Plan.loan)),
+      if (b.loan != null) Tile(_loanName(b), r0(b.worth.loan), b.loans.length > 1 ? 'left to pay' : _loanEnd(b), () => app.goPlan(Plan.loan)),
       if (b.worth.groups.isNotEmpty) Tile('Investments', r0(b.worth.invested), '${_signed(b.worth.gain)} gain', () => app.goPlan(Plan.wealth)),
       Tile('Last week', r0(w.week.spent), w.words, () => app.goPlan(Plan.week), color: (w.percent ?? 0) > 15 ? context.look.warn : null),
       Tile('Subscriptions', r0(b.subs.fold(0, (t, s) => t + s.paise) * 12), 'a year, ${many(b.subs.length, 'charge')}', () => app.goPlan(Plan.subs)),
@@ -95,6 +98,8 @@ List<Widget> _overview(BuildContext context) {
       child: Column(
         children: [
           if (limit > 0) Line(lead: Mini(spent / limit, color: spent > limit ? l.bad : l.primary), title: 'Budget', detail: over > 0 ? '${many(over, 'line')} over' : 'All lines within limit', value: '${r0((limit - spent).abs())} ${limit < spent ? 'over' : 'left'}', onTap: to(Plan.budget)),
+          if (b.inHand <= 0) Line(lead: Badge(Ico.wallet, l.good), title: 'Payday', detail: 'Add your take-home pay to start', onTap: to(Plan.payday)),
+          if (limit <= 0) Line(lead: Badge(Ico.target, l.primary), title: 'Budget', detail: 'Set your first limit', onTap: to(Plan.budget)),
           if (b.inHand > 0) Line(lead: Mini(steps.done.length / steps.list.length, color: l.good), title: 'Payday', detail: 'For ${monthName(steps.month)}', value: '${steps.done.length} of ${steps.list.length}', onTap: to(Plan.payday)),
           Line(lead: Badge(Ico.bell, l.hue('amber')), title: 'Bills', detail: bills.isEmpty ? 'Nothing coming up' : '${str(bills.first, 'name')}, ${whenDue(whole(bills.first, 'in')).toLowerCase()}', value: bills.isEmpty ? '' : r0(bills.fold(0, (t, x) => t + whole(x, 'paise'))), onTap: () => openBills(context)),
           Line(lead: Badge(Ico.list, l.violet), title: 'Last week', detail: w.words, value: r0(w.week.spent), onTap: to(Plan.week)),
@@ -106,8 +111,10 @@ List<Widget> _overview(BuildContext context) {
       title: 'Longer term',
       child: Column(
         children: [
-          if (b.loan case final x?) Line(lead: Mini(x.paidShare), title: 'Car loan', detail: _loanEnd(b), value: r0(x.balance * 100), onTap: to(Plan.loan)),
-          if (worth.groups.isNotEmpty) Line(lead: Badge(Ico.up, l.hue('teal')), title: 'Net worth', detail: worth.missing.isNotEmpty ? 'Some balances missing' : 'Investments ${r0(worth.invested)}', value: r0(worth.net), onTap: to(Plan.wealth)),
+          if (b.loan case final x?) Line(lead: Mini(x.paidShare), title: _loanName(b), detail: b.loans.length > 1 ? '${b.loans.length} loans' : _loanEnd(b), value: r0(b.worth.loan), onTap: to(Plan.loan))
+          else
+            Line(lead: Badge(Ico.key, l.hue('blue')), title: 'Loans', detail: 'Add one to see when it ends', onTap: to(Plan.loan)),
+          Line(lead: Badge(Ico.up, l.hue('teal')), title: 'Net worth', detail: worth.missing.isNotEmpty ? 'Some balances missing' : worth.groups.isEmpty ? 'What you own and owe' : 'Investments ${r0(worth.invested)}', value: r0(worth.net), onTap: to(Plan.wealth)),
           Line(lead: Badge(Ico.split, l.hue('pink')), title: 'Shared money', detail: waiting != null ? 'Waiting for ${waiting.who}' : debts.isNotEmpty ? '${debts.length} ${debts.length == 1 ? 'owes' : 'owe'} you' : 'Nothing owed', value: debts.isEmpty ? '' : r0(debts.values.fold(0, (t, x) => t + Book.owes(x))), onTap: to(Plan.shared)),
           if (b.foYears.isNotEmpty) Line(lead: Badge(Ico.swap, l.hue('grey')), title: 'F&O', detail: 'After charges, ${b.foYears.last.replaceFirst(RegExp(r' \(.*'), '')}', value: r0(b.foNet(b.foYears.last)), onTap: to(Plan.fo)),
           Line(lead: Badge(Ico.shield, l.hue('grey')), title: 'Tax', detail: 'An estimate for the year', onTap: to(Plan.tax)),
@@ -123,7 +130,14 @@ List<Widget> _budget(BuildContext context) {
   final app = context.app, b = app.book, l = context.look, m = app.month, now = m == b.thisMonth, rows = sorted(b.budget(m), (x, y) => (y.limit ?? 0) - (x.limit ?? 0));
   final limit = rows.fold(0, (t, r) => t + (r.limit ?? 0)), spent = rows.fold(0, (t, r) => t + r.spent), left = limit - spent, dim = daysIn(m), days = dim - dayIn(b.today) + 1, over = rows.where((r) => (r.left ?? 0) < 0).length, late = b.late(m, 'spending that has no statement or alert yet is missing.');
   final top = [const Heading('Budget'), const SizedBox(height: 6), MonthSteps(app)];
-  if (!rows.any((r) => r.limit != null)) return [...top, const Panel(child: Nothing(Ico.target, 'No budget yet', 'Open your finance.json in Setup, and your limits show here.'))];
+  final add = Padding(padding: const EdgeInsets.only(top: 14), child: Btn('Add a limit', () => openLimit(context), icon: Ico.plus, wide: true));
+  if (!rows.any((r) => r.limit != null)) {
+    return [
+      ...top,
+      Panel(child: Column(children: [const Nothing(Ico.target, 'No limits yet', 'Set one for a category you want to keep an eye on.'), if (rows.isNotEmpty) for (final r in sorted(rows, (x, y) => y.spent - x.spent).take(6)) BarLine(r.title, r0(r.spent), [(r.spent / max(1, spent), l.primary)], onTap: () => openBudgetLine(context, r.name))])),
+      add,
+    ];
+  }
   return [
     ...top,
     _Hero(left < 0 ? 'Over your limits by' : now ? 'Left this month' : 'Left at the end', left.abs(), color: left < 0 ? l.bad : null, [
@@ -152,6 +166,7 @@ List<Widget> _budget(BuildContext context) {
         ],
       ),
     ),
+    add,
   ];
 }
 
@@ -159,8 +174,24 @@ List<Widget> _budget(BuildContext context) {
 
 List<Widget> _payday(BuildContext context) {
   final app = context.app, b = app.book, l = context.look, d = app.device;
-  if (b.inHand <= 0) return _nothing('Payday plan', 'What your salary does first', 'No plan yet', 'Open your finance.json in Setup.');
-  final p = b.payday, s = b.steps(b.paydayMonth), n = s.done.length, target = real(b.planned, 'emergency_fund_target');
+  if (b.inHand <= 0) {
+    return [
+      ..._head('Payday plan', 'What your salary does first'),
+      Panel(
+        pad: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Txt('How much reaches your bank each month?', size: 19, weight: 600),
+            const SizedBox(height: 6),
+            const Txt.quiet('After tax and PF. With this the app can say what is safe to spend each day.'),
+            SaveField('Take-home pay', null, (v) => d.pref('inHand', plain(v))),
+          ],
+        ),
+      ),
+    ];
+  }
+  final p = b.payday, s = b.steps(b.paydayMonth), n = s.done.length, target = b.fundTarget / 100;
   Future<void> tick(Step x) async {
     final id = 'pay:${s.month}:${x.id}', was = b.pref(id);
     if (x.id == 'fund') await d.pref('fund', plain(max(0, b.fund + (was is Map ? -(was['amount'] as num) : x.paise / 100))));
@@ -191,12 +222,14 @@ List<Widget> _payday(BuildContext context) {
       SaveField('Take-home pay', b.inHand / 100, (v) => d.pref('inHand', plain(v))),
       SaveField('Savings and investing each month', b.goal / 100, (v) => d.pref('saving', plain(v))),
       SaveField('In the emergency fund now', b.fund, (v) => d.pref('fund', plain(v))),
+      SaveField('Emergency fund you want', target == 0 ? null : target, (v) => d.pref('fundTarget', plain(v))),
+      SaveField('A salary from this day on is for the next month', b.payFrom, (v) => d.pref('payFrom', plain(v)), hint: '20', max: 31, error: 'Enter a day from 1 to 31.'),
       Note('The emergency fund is filled first${target > 0 ? ', up to ${r0(target * 100)}' : ''}, then the rest is invested.'),
     ]),
   ];
 }
 
-// ---- Car loan ----
+// ---- Loans ----
 
 class LoanPage extends StatefulWidget {
   const LoanPage({super.key});
@@ -206,17 +239,20 @@ class LoanPage extends StatefulWidget {
 
 class _LoanPageState extends State<LoanPage> {
   double? moving;
+  String shown = '';
   @override
   Widget build(BuildContext context) {
-    final app = context.app, b = app.book, l = context.look, d = app.device, x = b.loan;
+    final app = context.app, b = app.book, l = context.look, d = app.device, x = b.loans.where((x) => Book.loanId(x.loan) == shown).firstOrNull ?? b.loan;
     Widget page(List<Widget> c) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: c);
-    if (x == null) return page(_nothing('Car loan', 'Your loan', 'No loan in your data', 'It shows here once finance.json has one.'));
-    final rate = x.rate * 100, extra = moving ?? b.extraLoan, alone = x.run(0), r = x.run(extra);
+    final add = Padding(padding: const EdgeInsets.only(top: 14), child: Btn('Add a loan', () => openLoan(context), icon: Ico.plus, wide: true));
+    if (x == null) return page([..._nothing('Loans', 'What you owe, and when it ends', 'No loans', 'Add one to see when it ends, and what paying extra saves.'), add]);
+    final id = Book.loanId(x.loan), rate = x.rate * 100, extra = moving ?? (x.isTarget ? b.extraLoan : 0.0), alone = x.run(0), r = x.run(extra);
     final (amount, date) = x.from;
     // The rate in the file, and any other that its note mentions.
     final rates = {double.parse((real(x.loan, 'yearly_rate') * 100).toStringAsFixed(2)), for (final m in RegExp(r'\d+(\.\d+)?(?=%)').allMatches(str(x.loan, 'note'))) double.parse(m[0]!)};
     return page([
-      ..._head('Car loan', str(x.loan, 'name')),
+      if (b.loans.length > 1) Pills([for (final o in b.loans) Pill(str(o.loan, 'name'), () => setState(() => shown = Book.loanId(o.loan)), on: identical(o, x))]),
+      ..._head('Loan', str(x.loan, 'name')),
       _Hero('Left to pay', x.balance * 100, [
         Meter(x.paidShare),
         Wells([('Paid so far', '${(x.paidShare * 100).round()}%', null), ('EMI', r0(real(x.loan, 'emi') * 100), null), ('Next', '${whole(x.loan, 'emi_day', 1)} ${mon3(x.first)}', null)]),
@@ -238,6 +274,7 @@ class _LoanPageState extends State<LoanPage> {
                 semanticFormatterCallback: (v) => r0(v * 100),
                 onChanged: (v) => setState(() => moving = v),
                 onChangeEnd: (v) async {
+                  if (!x.isTarget) await d.pref('extraFor', id);
                   await d.pref('extraLoan', plain(v));
                   if (mounted) setState(() => moving = null);
                 },
@@ -257,13 +294,16 @@ class _LoanPageState extends State<LoanPage> {
           ],
         ),
       ),
-      Fold('Rate and balance', [
+      if (b.loans.length > 1) const Note('The extra payment goes to one loan at a time. Moving the slider here moves it to this one.', line: 'Which loan gets the extra', inset: 4),
+      if (!x.fromFile && b.mine.any((l) => Book.loanId(l) == id)) Padding(padding: const EdgeInsets.only(top: 14), child: Btn('Change this loan', () => openLoan(context, x.loan), wide: true)),
+      if (x.fromFile) Fold('Rate and balance', [
         Txt.quiet('Interest rate. ${str(x.loan, 'note')}'),
         Pills([for (final v in rates) Pill('${numberText(v)}%', () => d.pref('loanRate', plain(v)), on: (rate - v).abs() < .001)]),
         SaveField('Another rate, in %', null, (v) => d.pref('loanRate', plain(v)), hint: numberText(double.parse(rate.toStringAsFixed(2))), max: 30, error: 'Enter a rate such as 8.5.'),
         SaveField('Balance today, if you have checked it', null, (v) => d.pref('loanBalance', {'amount': plain(v), 'date': b.today}), hint: r0(x.balance * 100)),
         const Note('Ask your bank to confirm that extra payments carry no charge, and that they cut the loan’s length and not the EMI.'),
       ]),
+      add,
     ]);
   }
 }
@@ -291,12 +331,14 @@ List<Widget> _wealth(BuildContext context) {
     if (w.banks.isNotEmpty) Fold('Bank balances', right: r0(w.inBanks), [Facts([for (final (n, v, at) in w.banks) Fact(n, r0(v), detail: 'on ${dayMon(dayAt(at))}')])]),
     if (owed > 0)
       Fold('What you owe', right: r0(owed), [
-        Facts([if (w.loan > 0) Fact('Car loan', r0(w.loan)), for (final x in b.cardDues.entries) if (x.value != 0) Fact(x.key, r0(x.value), detail: 'Last bill, not paid yet')]),
+        Facts([if (w.loan > 0) Fact(b.loans.length > 1 ? 'Loans' : _loanName(b), r0(w.loan)), for (final x in b.cardDues.entries) if (x.value != 0) Fact(x.key, r0(x.value), detail: 'Last bill, not paid yet')]),
       ]),
-    if (w.own.isNotEmpty)
-      Fold('Things you own', right: '$about${r0(w.things)}', [
-        Facts([for (final x in w.own) Fact(str(x, 'name'), '${yes(x, 'estimate') ? 'about ' : ''}${r0(real(x, 'value') * 100)}', detail: yes(x, 'estimate') ? 'An estimate, not a quote' : str(x, 'as_of').isEmpty ? '' : 'on ${dayMon(str(x, 'as_of'))}')]),
+    if (w.own.length > b.myAssets.length)
+      Fold('Things you own', right: '$about${r0(w.things - b.myAssets.fold(0, (t, x) => t + (real(x, 'value') * 100).round()))}', [
+        Facts([for (final x in w.own) if (!b.myAssets.contains(x)) Fact(str(x, 'name'), '${yes(x, 'estimate') ? 'about ' : ''}${r0(real(x, 'value') * 100)}', detail: yes(x, 'estimate') ? 'An estimate, not a quote' : str(x, 'as_of').isEmpty ? '' : 'on ${dayMon(str(x, 'as_of'))}')]),
       ]),
+    if (b.myAssets.isNotEmpty) Panel(title: 'Added by you', child: Column(children: [for (final x in b.myAssets) Line(lead: Badge(Ico.star, l.hue('sand')), title: str(x, 'name'), detail: 'on ${dayMon(str(x, 'as_of'))}', value: r0(real(x, 'value') * 100), onTap: () => openAsset(context, x))])),
+    Padding(padding: const EdgeInsets.only(top: 14), child: Btn('Add something you own', () => openAsset(context), icon: Ico.plus, wide: true)),
     if (w.history.length > 1) Fold('Net worth over time', [Facts([for (final x in w.history.reversed.take(12)) Fact(dayMonYear(str(x, 'date')), r0(real(x, 'total') * 100), detail: (list(x, 'missing') ?? const []).isNotEmpty ? 'incomplete' : '')])]),
     for (final g in w.groups)
       Fold(g.name, right: r0(g.value), [
@@ -308,14 +350,15 @@ List<Widget> _wealth(BuildContext context) {
     if (str(b.more, 'holdings_as_of').isNotEmpty) Note('Holdings as of ${_date(str(b.more, 'holdings_as_of'))}', line: 'How recent this is', inset: 4),
     Panel(
       title: 'Invested each month',
-      right: Txt.quiet('goal ${r0(target)}'),
+      right: target > 0 ? Txt.quiet('goal ${r0(target)}') : null,
       pad: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Bars(size: 13, [for (final (i, m) in ms.indexed) (top: put[i] == 0 ? '' : '${put[i] < 0 ? '−' : ''}${k(put[i].abs())}', bottom: mon3(m), label: '${monthYear(m)} ${r0(put[i])}', share: max(0, put[i] / most), on: put[i] >= target, onTap: () => app.openList(Filter(show: Group.investing.name, month: m)))]),
           const Note('Money sent to investments and trading, less what came back. Trading money is included, because the bank statement does not split it.', line: 'What this counts'),
-          Pills([for (final v in const [30, 50]) Pill('Goal $v%', () => app.device.pref('investShare', v), on: want == v)]),
+          Pills([for (final v in const [10, 20, 30, 50]) Pill('Goal $v%', () => app.device.pref('investShare', v), on: want == v)]),
+          SaveField('Another goal, in % of take-home pay', const [10, 20, 30, 50].contains(want) ? null : want, (v) => app.device.pref('investShare', plain(v)), hint: '25', max: 100, error: 'Enter a number up to 100.'),
         ],
       ),
     ),
@@ -503,9 +546,25 @@ const _kinds = {
 
 List<Widget> _tax(BuildContext context) {
   final b = context.app.book, l = context.look, d = context.app.device, t = Tax.of(b);
-  if (t == null) return _nothing('Tax', 'Planning only', 'No tax details in your data', 'Load the latest update in Setup.');
   final name = str(t.rules, 'year'), y = int.parse(name.substring(0, 4)), next = '${y + 1}', best = min(t.newRegime, t.oldRegime), most = max(1.0, max(t.newRegime, t.oldRegime)), end = '$next-03-31';
   String v(double x) => r0(x * 100);
+  if (t.salary <= 0) {
+    return [
+      ..._head('Tax', 'April $y to March $next'),
+      Panel(
+        pad: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Txt('What is your yearly salary before tax?', size: 19, weight: 600),
+            const SizedBox(height: 6),
+            const Txt.quiet('Your offer letter or Form 16 has it. The app compares the new and the old regime for you, for people under 60.'),
+            SaveField('Yearly salary before tax', null, (x) => d.pref('taxSalary:$name', plain(x)), hint: '₹12,00,000'),
+          ],
+        ),
+      ),
+    ];
+  }
   final last = b.section('tax_years').where((z) => int.tryParse(str(z, 'year').split('-').first) == y - 1).firstOrNull, loss = (list(last, 'items') ?? const []).cast<Json>().where((i) => i['kind'] == 'fno').fold(0.0, (s, i) => s + real(i, 'amount')), missing = list(t.year, 'missing') ?? const [];
   return [
     ..._head('Tax', 'April $y to March $next'),
@@ -532,7 +591,7 @@ List<Widget> _tax(BuildContext context) {
           ('$next-01-31', 'Rent and investment proofs', 'Many companies ask around January. Check yours.'),
           ('$next-03-15', 'Last advance tax payment', 'If you owe over ₹10,000 beyond what your salary covers'),
           (end, 'Year ends', 'Last day for old-regime investments and for booking gains'),
-          ('$next-08-31', 'File your return, ITR-3', 'For F&O without an audit. Check nearer the time.'),
+          if (t.sumOf('fno') != 0 || b.foYears.isNotEmpty) ('$next-08-31', 'File your return, ITR-3', 'For F&O without an audit. Check nearer the time.') else ('$next-07-31', 'File your return', 'ITR-1 or ITR-2 for most salaried people. Check nearer the time.'),
         ])
           if (day.compareTo(b.today) >= 0) Fact(what, dayMon(day), detail: more),
       ]),

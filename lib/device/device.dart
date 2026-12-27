@@ -38,6 +38,9 @@ abstract class Device extends ChangeNotifier {
   Future<void> chooseFile({bool make = false});
   Future<void> loadUpdate();
 
+  /// Makes an empty finance.json, for someone who has none.
+  Future<void> startFresh();
+
   /// Saves all data as a separate file, or an earlier version when a name is given.
   Future<void> saveCopy([String name = '']);
   Future<List<String>> copies();

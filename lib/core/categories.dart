@@ -6,6 +6,12 @@ const _oneOff = {'Wedding', 'House move', 'One-off purchase', 'One-off money bac
 final _family = RegExp(r'^(Sent to|From) (.+ )?family$');
 bool isFamily(String category) => _family.hasMatch(category);
 
+/// The categories of a new file.
+const startCategories = [
+  'Eating out and delivery', 'Shopping', 'Groceries', loose, 'Rent', 'Car loan EMI', 'Insurance', subscriptions, 'Fuel and car', 'Travel and entertainment', 'Health', noDetails,
+  'Wedding', 'House move', 'One-off purchase', 'One-off money back', 'To confirm', 'Sent to family', 'From family', 'Investment', 'Investment money back', 'Salary', 'Interest', 'Other money in', 'Own transfer', 'Card bill (itemised)',
+];
+
 /// How a category counts, by the group names in finance.json.
 String groupOf(String c) => _transfer.contains(c)
     ? 'transfer'

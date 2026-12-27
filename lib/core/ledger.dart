@@ -41,7 +41,7 @@ class Ledger {
 
   Json box(String k) => d[k] as Json;
   Iterable<Json> get entries => (d['entries'] as List).cast<Json>();
-  List<String> get accounts => [for (final a in list(d, 'accounts') ?? const []) '$a'];
+  List<String> get accounts => {..._names(d['accounts']), ..._names(prefOf('accounts'))}.toList();
   Json? entry(String id) => entries.where((e) => e['id'] == id).firstOrNull;
 
   /// Card bills announced since this was last emptied, to tell about.
@@ -176,6 +176,7 @@ class Ledger {
     }
     e['edited'] = true;
     touch(e, now);
+    if (!yes(e, 'out') && e['category'] == 'Salary') _salary(e);
     final pk = keyOf(str(e, 'payee')), c = str(e, 'category');
     if (!remember || pk.isEmpty || c.isEmpty || !yes(e, 'spending')) return;
     box('payees')[pk] = c;
@@ -218,6 +219,32 @@ class Ledger {
     x['value'] = value;
     touch(x, now);
     box('prefs')[id] = x;
+    if (id == 'inHand') _findSalary(now);
+  }
+
+  dynamic prefOf(String id) => map(box('prefs'), id)?['value'];
+
+  /// Your accounts by name: those in the file and those you picked.
+  static List<String> _names(dynamic v) => [for (final a in v is List ? v : const []) '$a'];
+
+  void _salary(Json e) => d['salary'] = <String, dynamic>{'account': e['account'], 'paise': e['paise']};
+
+  /// True for money that can be the salary, going by the take-home pay you entered. Only used until a salary is known.
+  bool likeSalary(bool out, String category, String account, int paise) {
+    final v = prefOf('inHand'), pay = v is num ? v * 100 : 0;
+    return !box('salary').containsKey('paise') && pay > 0 && !out && category == 'Money in' && !account.contains('card') && paise >= pay * .7 && paise <= pay * 1.5;
+  }
+
+  /// Marks salaries that came in before you entered your take-home pay.
+  void _findSalary(int now) {
+    final l = [for (final e in entries) if (e['status'] == 'ok' && !yes(e, 'edited') && likeSalary(yes(e, 'out'), str(e, 'category'), str(e, 'account'), whole(e, 'paise'))) e];
+    if (l.isEmpty) return;
+    final last = l.reduce((a, b) => whole(b, 'at') > whole(a, 'at') ? b : a);
+    for (final e in l.where((e) => e['account'] == last['account'])) {
+      e['category'] = 'Salary';
+      touch(e, now);
+    }
+    _salary(last);
   }
 
   /// Marks a payment as looked at, so that one kept as day-to-day does not come up for review again.
@@ -249,7 +276,6 @@ class Ledger {
   /// Takes over what the file teaches about payees, accounts and the salary.
   void history(Json h, int now) {
     final rows = h['rows'] as List;
-    if (rows.isEmpty) throw const FormatException('not a history file');
     d['learn'] = h['learn'];
     d['histAt'] = now;
     names(h);

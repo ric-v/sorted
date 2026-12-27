@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'book.dart';
 import 'core/json.dart';
+import 'core/tax_rules.dart';
 
 /// An income tax estimate. Rates come from the file, so a new year needs no new app. Rupees. The surcharge above ₹50 lakh is left out.
 class Tax {
@@ -9,10 +10,10 @@ class Tax {
   final Json rules, year;
   final double salary, deductions;
 
-  /// The latest year in the file, with the salary and deductions you entered. Null when the file has no rules for it.
-  static Tax? of(Book b) {
+  /// The latest year in the file, with the salary and deductions you entered. Without rules in the file it uses the ones in the app.
+  static Tax of(Book b) {
     final r = sorted(b.section('tax_rules'), (a, b) => str(b, 'year').compareTo(str(a, 'year'))).firstOrNull, y = b.section('tax_years').where((y) => y['year'] == r?['year']).firstOrNull;
-    if (r == null || y == null) return null;
+    if (r == null || y == null) return Tax(taxRules, const {}, b.prefOr('taxSalary:${taxRules['year']}', 0), b.prefOr('taxDeductions:${taxRules['year']}', 0));
     final own = _items(y).where((i) => i['kind'] == 'deduction').fold(0.0, (t, i) => t + real(i, 'amount'));
     return Tax(r, y, b.prefOr('taxSalary:${r['year']}', real(y, 'salary')), b.prefOr('taxDeductions:${r['year']}', own));
   }

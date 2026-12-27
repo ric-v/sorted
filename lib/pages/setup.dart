@@ -2,11 +2,13 @@ import 'dart:convert';
 
 import '../app.dart';
 import '../book.dart';
+import '../core/banks.dart' show bankWords;
 import '../core/json.dart';
 import '../icons.dart';
 import '../look.dart';
 import '../parts.dart';
 import '../sheets/others.dart';
+import '../sheets/own.dart';
 import '../sheets/payment.dart';
 import '../sheets/sheet.dart';
 import '../ui.dart';
@@ -15,12 +17,18 @@ import '../words.dart';
 String _when(Book b, int at) => '${dayName(b, dayAt(at)).toLowerCase()} at ${clockAt(at)}';
 
 List<Widget> setupPage(BuildContext context) {
-  final app = context.app, b = app.book, added = [for (final c in b.categories) if (!builtIn.contains(c)) c];
+  final app = context.app, b = app.book, added = [for (final c in b.allCategories) if (!builtIn.contains(c)) c];
   return [
     const Heading('Setup'),
-    ...app.device.captures ? _phone(context) : [_File()],
+    if (b.isNew) const Welcome(),
+    ...app.device.captures ? _phone(context) : [if (!b.isNew) _File()],
+    Fold('Your banks and cards', right: many({for (final x in b.section('accounts')) if (x['name'] != 'Cash') str(x, 'name'), ...b.myAccounts}.length, 'account'), [
+      Txt.quiet(b.myAccounts.isEmpty && !b.section('accounts').any((a) => a['name'] != 'Cash') ? 'Pick the ones you use, or wait: they add themselves with their first alert.' : [for (final a in b.section('accounts')) if (a['name'] != 'Cash') str(a, 'name'), for (final a in b.myAccounts) if (!b.section('accounts').any((x) => x['name'] == a)) a].join(', ')),
+      Pills([Btn('Choose', () => openAccounts(context))]),
+    ]),
     Fold('Your categories', right: '${added.length} added', [
-      Txt.quiet(added.isEmpty ? 'Add one when you tag a payment, or here.' : added.join(', ')),
+      const Txt.quiet('Tap one you never use to switch it off. Payments that have it keep it.'),
+      const CategorySwitches(),
       Pills([Btn('New category', () => openNewCategory(context))]),
     ]),
     _yourData(context),
@@ -57,6 +65,7 @@ class _File extends StatelessWidget {
           Pills([
             Btn(have ? linked ? 'Change file' : 'Open a file' : 'Open finance.json', d.chooseFile, primary: !have),
             if (linked) Btn('Update now', d.sync),
+            if (have && !linked && d.linksFile) Btn('Save to a folder', () => d.chooseFile(make: true)),
             if (have && !linked) Btn('Save a copy', d.saveCopy),
           ]),
           const Note('Payment alerts are read on your Android phone. This device shows the same data and can change it.', line: 'Where new payments come from'),
@@ -73,12 +82,12 @@ Widget _yourData(BuildContext context) {
     if (b.hist == null)
       const Txt.quiet('Your past payments and categories are not loaded yet.')
     else ...[
-      Facts([for (final x in sorted(b.through.entries, (x, y) => '${y.value}'.compareTo('${x.value}'))) Fact(x.key, 'to ${dayMonYear('${x.value}')}')]),
+      if (b.through.isNotEmpty) Facts([for (final x in sorted(b.through.entries, (x, y) => '${y.value}'.compareTo('${x.value}'))) Fact(x.key, 'to ${dayMonYear('${x.value}')}')]),
       Note('It all lives in finance.json: statements, captured payments, your edits, loans, budget and investments. ${d.linksFile ? 'The app keeps earlier versions in case something goes wrong.' : ''}', line: 'What is in the file'),
     ],
     for (final x in bad) Padding(padding: const EdgeInsets.only(top: 8), child: Txt(x, size: 14, color: l.warn)),
     if (str(s, 'dataError').isEmpty && whole(s, 'dataSaved') > 0) Padding(padding: const EdgeInsets.only(top: 8), child: Txt('Copy saved to ${str(s, 'dataWhere')}, ${_when(b, whole(s, 'dataSaved'))}', size: 14, color: l.good)),
-    if (b.hist != null) Pills([Btn('Load monthly update', d.loadUpdate), Btn('Save a copy', d.saveCopy), if (d.linksFile && str(s, 'cloud').isNotEmpty) Btn('Earlier versions', () => _openCopies(context))]),
+    if (b.hist != null) Pills([Btn('Load an update', d.loadUpdate), Btn('Save a copy', d.saveCopy), if (d.linksFile && str(s, 'cloud').isNotEmpty) Btn('Earlier versions', () => _openCopies(context))]),
   ]);
 }
 
@@ -132,10 +141,11 @@ List<Widget> _phone(BuildContext context) {
           ? '${waiting ? 'Updating the file in' : 'Up to date in'} ${str(s, 'cloudWhere')}${waiting ? '' : ', ${_when(b, synced)}'}'
           : full
           ? 'Open the menu in the file picker, choose Google Drive, then tap Save. The app makes finance.json there and keeps it up to date.'
-          : 'Open your finance.json, for example from Google Drive. The app keeps that one file up to date.',
+          : 'Start new, or open the finance.json you already have, for example from Google Drive.',
       [
+        if (!cloud && !full) Btn('Start new', d.startFresh, primary: true),
         if (!cloud && full) Btn('Save to Drive', () => d.chooseFile(make: true), primary: true),
-        Btn(cloud ? 'Change file' : full ? 'Use an existing file' : 'Open finance.json', d.chooseFile, primary: !cloud && !full),
+        Btn(cloud ? 'Change file' : full ? 'Use an existing file' : 'Open finance.json', d.chooseFile),
         if (cloud) Btn('Update now', d.sync),
       ],
     ),
@@ -202,7 +212,7 @@ class _Apps extends StatefulWidget {
 }
 
 class _AppsState extends State<_Apps> {
-  static final _banks = RegExp(r'kotak|hdfc|icici|imobile|idfc|yes ?bank|\biris\b|scapia|federal|gpay|google pay|phonepe|paytm|\bcred\b|bhim|amazon pay|supermoney|navi', caseSensitive: false), _shared = RegExp(r'^(messages|messaging|sms|gmail|outlook|email|mail|truecaller)$', caseSensitive: false);
+  static final _banks = RegExp('$bankWords' r'|imobile|\biris\b|canara|pnb|\bbob\b|axis|indus|vyom|\bau \b|fi money|\bjupiter\b|slice|\bkiwi\b|gpay|google pay|phonepe|paytm|\bcred\b|bhim|amazon pay|supermoney|navi', caseSensitive: false), _shared = RegExp(r'^(messages|messaging|sms|gmail|outlook|email|mail|truecaller)$', caseSensitive: false);
   final text = TextEditingController();
   List<Json> apps = const [];
   @override

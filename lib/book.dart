@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'core/banks.dart' show banks;
 import 'core/categories.dart';
 import 'core/json.dart';
 import 'core/ledger.dart' show keyOf;
@@ -19,6 +20,7 @@ const noCategory = 'No category yet';
 String categoryName(String c) => switch (c) {
   'Card bill (itemised)' => 'Card bill payment',
   'To confirm' => 'Unidentified',
+  'Car loan EMI' => 'Loan EMI',
   _ => c,
 };
 String shortName(String c) => switch (c) {
@@ -190,9 +192,15 @@ class Book {
     return all.where((e) => ids.contains(e.id)).toList();
   }
 
+  // ---- Starting out ----
+  /// There is no data file yet: the app asks to start new or to open one.
+  bool get isNew => hist == null;
+
   // ---- Names ----
-  /// Built-in categories, then your own, made here or in the file.
-  late final List<String> categories = [
+  /// Built-in categories, then your own, made here or in the file. Those you switched off are left out.
+  late final List<String> categories = allCategories.where((c) => c == loose || !hidden.contains(c)).toList();
+  late final Set<String> hidden = {for (final c in pref('hiddenCats') is List ? pref('hiddenCats') as List : const []) '$c'};
+  late final List<String> allCategories = [
     ...builtIn,
     ...{for (final c in [...?list(hist, 'cats'), ...?list(s, 'cats')]) '$c'}.where((c) => !builtIn.contains(c) && c != noDetails && !_oneOffs.contains(c) && !_in.contains(c) && !_investing.contains(c) && !_moves.contains(c) && !isFamily(c)),
   ];
@@ -200,13 +208,18 @@ class Book {
 
   /// A statement row can also be money in, an investment or a transfer.
   List<String> get statementCategories => [...categories, 'Other money in', 'Investment', 'Own transfer', sentToFamily];
+  /// What money that came in can be.
+  List<String> get incomeCategories => ['Salary', 'Interest', 'Other money in', 'From family', 'Investment money back', 'One-off money back', 'Own transfer'];
   late final List<String> allTags = {for (final e in all) ...e.tagList}.toList();
 
-  /// The accounts in the file, then any other that a payment names.
+  /// The accounts you picked in the app.
+  late final List<String> myAccounts = [for (final a in pref('accounts') is List ? pref('accounts') as List : const []) '$a'];
+
+  /// The accounts in the file and those you picked, then any other that a payment names.
   late final List<String> accounts = () {
-    final l = [for (final a in section('accounts')) str(a, 'name')];
+    final l = [for (final a in section('accounts')) str(a, 'name'), ...myAccounts], none = !l.any((a) => a != 'Cash');
     return [
-      ...{...l, for (final e in all) e.account, if (l.isEmpty) ...const ['Kotak', 'HDFC Bank', 'HDFC card', 'ICICI Bank', 'ICICI card', 'IDFC Bank', 'IDFC card', 'Yes Bank', 'Scapia card']}.where((a) => a.isNotEmpty && a != 'Cash'),
+      ...{...l, for (final e in all) e.account, if (none) ...[for (final b in banks) ...[b.name, b.card]]}.where((a) => a.isNotEmpty && a != 'Cash'),
       'Cash',
     ];
   }();
@@ -242,7 +255,12 @@ class Book {
   /// The last 12 months whose statements are complete.
   late final List<String> usualMonths = () {
     final t = str(hist, 'full'), rows = list(hist, 'rows') ?? const [];
-    if (t.isEmpty || rows.isEmpty) return const <String>[];
+    if (t.isEmpty || rows.isEmpty) {
+      // Without statements: the full months since the first payment here.
+      if (rows.isNotEmpty || all.isEmpty) return const <String>[];
+      final from = addMonth(all.last.day.substring(0, 7), 1);
+      return [for (var i = 12; i >= 1; i--) if (addMonth(thisMonth, -i).compareTo(from) >= 0) addMonth(thisMonth, -i)];
+    }
     final first = (rows[0][1] as String).substring(0, 7);
     return [for (var i = 11; i >= 0; i--) if (addMonth(t, -i).compareTo(first) >= 0) addMonth(t, -i)];
   }();
@@ -324,6 +342,12 @@ class Book {
       home.addAll(r.entries);
       lines.add((r.title, -v, share > 0 ? afterShare() : ''));
     }
+    // An EMI you entered is kept aside until it has gone out, where no budget line does that.
+    final emi = mine.isEmpty ? 0 : loans.map((x) => x.loan).fold(0, (t, l) => t + (real(l, 'emi') * 100).round()), kept0 = rows.where((r) => r.categories.contains('Car loan EMI')).fold(0, (t, r) => t + max(r.limit ?? 0, r.spent));
+    if (emi > kept0) {
+      costs += emi - kept0;
+      lines.add(('Loan EMIs', kept0 - emi, ''));
+    }
     final ex = extraPay(m);
     if (ex != 0) lines.add(('Extra loan payment', -ex, ''));
     lines.add(('Savings and investing', -goal, ''));
@@ -338,17 +362,29 @@ class Book {
     return Safe(lines: lines, pool: inHand - costs - ex - goal - before - kept, today: now, daysLeft: left, home: costs, savings: goal + ex, spent: before + kept);
   }();
 
-  // ---- Car loan ----
-  late final LoanNow? loan = () {
-    final l = section('loans').where((l) => real(l, 'balance') > 0).firstOrNull;
-    if (l == null) return null;
-    final mine = pref('loanBalance'), own = mine is Map && '${mine['date']}'.compareTo(str(l, 'balance_as_of')) > 0;
+  // ---- Loans ----
+  /// The loans you entered in the app. Their rate is a share, such as 0.09.
+  late final List<Json> mine = [for (final x in pref('loans') is List ? pref('loans') as List : const []) if (x is Map) x.cast<String, dynamic>()];
+
+  /// The loan in the file first, then yours. The extra payment goes to one of them.
+  late final List<LoanNow> loans = () {
+    final all = [...section('loans').where((l) => real(l, 'balance') > 0), ...mine], to = str({'v': pref('extraFor')}, 'v'), at = max(0, all.indexWhere((l) => loanId(l) == to));
+    return [for (final (i, l) in all.indexed) _loan(l, i == at, i == 0 && !mine.contains(l))];
+  }();
+
+  /// The one with the extra payment.
+  late final LoanNow? loan = loans.where((l) => l.isTarget).firstOrNull;
+  static String loanId(Json l) => str(l, 'id', str(l, 'name'));
+
+  /// [first] is the loan in the file whose rate and balance can be set on the page.
+  LoanNow _loan(Json l, bool target, bool first) {
+    final mine = first ? pref('loanBalance') : null, own = mine is Map && '${mine['date']}'.compareTo(str(l, 'balance_as_of')) > 0;
     final amount = own ? (mine['amount'] as num).toDouble() : real(l, 'balance'), date = own ? '${mine['date']}' : str(l, 'balance_as_of');
-    final rate = prefOr('loanRate', real(l, 'yearly_rate') * 100) / 100, emi = l['emi_credited'] == null ? real(l, 'emi') : real(l, 'emi_credited'), day = whole(l, 'emi_day', 1);
+    final rate = (first ? prefOr('loanRate', real(l, 'yearly_rate') * 100) : real(l, 'yearly_rate') * 100) / 100, emi = l['emi_credited'] == null ? real(l, 'emi') : real(l, 'emi_credited'), day = whole(l, 'emi_day', 1);
     var b = amount, m = date.substring(0, 7), past = 0;
     if (dayIn(date) >= day) m = addMonth(m, 1);
     final paid = [
-      for (final x in (map(s, 'prefs') ?? const {}).entries)
+      if (target) for (final x in (map(s, 'prefs') ?? const {}).entries)
         if (_extraKey.hasMatch(x.key) && x.value['value'] is Map && '${x.value['value']['date']}'.compareTo(date) > 0) ('${x.value['value']['date']}'.substring(0, 7), (x.value['value']['amount'] as num).toDouble()),
     ];
     double off(bool Function(String) at) => paid.where((x) => at(x.$1)).fold(0.0, (t, x) => t + x.$2);
@@ -358,36 +394,39 @@ class Book {
       past++;
     }
     b = max(0, b - off((x) => x.compareTo(m) >= 0));
-    return LoanNow(l, rate: rate, emi: emi, balance: b, extra: off((_) => true), first: m, from: (amount, date), past: past, extraFrom: starts != null && starts!.compareTo(m) > 0 ? starts! : m);
-  }();
+    return LoanNow(l, rate: rate, emi: emi, balance: b, extra: off((_) => true), first: m, from: (amount, date), past: past, extraFrom: starts != null && starts!.compareTo(m) > 0 ? starts! : m, isTarget: target, fromFile: first);
+  }
   static final _extraKey = RegExp(r'^pay:.*:extra$');
 
   // ---- Payday ----
-  /// The salary comes at the end of a month, so it pays for the month after.
+  /// From this day on, a salary pays for the month after.
+  late final int payFrom = prefOr('payFrom', 20).round();
   late final Payday payday = () {
     final e = all.where((e) => !e.out && e.category == 'Salary' && e.mine > inHand * .5).firstOrNull;
-    return Payday(e, e == null ? thisMonth : dayIn(e.day) >= 20 ? addMonth(e.day.substring(0, 7), 1) : e.day.substring(0, 7), e != null && daysBetween(today, e.day) <= 10);
+    return Payday(e, e == null ? thisMonth : dayIn(e.day) >= payFrom ? addMonth(e.day.substring(0, 7), 1) : e.day.substring(0, 7), e != null && daysBetween(today, e.day) <= 10);
   }();
 
   /// The month that the payday page plans.
-  String get paydayMonth => payday.fresh ? payday.month : dayIn(today) >= 20 ? addMonth(thisMonth, 1) : payday.month.compareTo(thisMonth) > 0 ? payday.month : thisMonth;
+  String get paydayMonth => payday.fresh ? payday.month : dayIn(today) >= payFrom ? addMonth(thisMonth, 1) : payday.month.compareTo(thisMonth) > 0 ? payday.month : thisMonth;
 
   /// The account that its note in the file calls the main one.
   String get mainAccount => str(section('accounts').where((a) => str(a, 'note').toLowerCase().contains('main spending')).firstOrNull, 'name');
 
   double get fund => prefOr('fund', 0);
+  late final int fundTarget = (prefOr('fundTarget', real(planned, 'emergency_fund_target')) * 100).round();
   Steps steps(String m) {
     final rows = budget(m);
     int limits(Set<String> c) => rows.where((r) => r.categories.any(c.contains)).fold(0, (t, r) => t + (r.limit ?? 0));
-    final share = _before(m) ? 0 : rows.fold(0, (t, r) => t + (r.share * 100).round()), ex = extraPay(m), l = loan?.loan;
-    final target = (real(planned, 'emergency_fund_target') * 100).round(), have = (fund * 100).round(), gave = pref('pay:$m:fund');
-    final safety = gave is Map ? ((gave['amount'] as num) * 100).round() : max(0, min(goal, target - have)), emi = (real(l, 'emi') * 100).round(), home = limits({'Rent'}) - share + limits({'Insurance'});
+    final share = _before(m) ? 0 : rows.fold(0, (t, r) => t + (r.share * 100).round()), ex = extraPay(m);
+    final target = fundTarget, have = (fund * 100).round(), gave = pref('pay:$m:fund');
+    final safety = gave is Map ? ((gave['amount'] as num) * 100).round() : max(0, min(goal, target - have)), home = limits({'Rent'}) - share + limits({'Insurance'});
     final out = <Step>[
-      if (emi > 0) Step('emi', 'Keep in ${str(l, 'paid_from').isEmpty ? 'your salary account' : str(l, 'paid_from')} for the EMI', emi, 'It goes out on the ${ordinal(whole(l, 'emi_day'))}'),
-      if (ex > 0) Step('extra', 'Pay extra on the car loan', ex, 'Once your bank confirms there is no charge'),
+      for (final (i, x) in loans.indexed)
+        if (real(x.loan, 'emi') > 0) Step(i == 0 ? 'emi' : 'emi:${loanId(x.loan)}', 'Keep in ${str(x.loan, 'paid_from').isEmpty ? 'your salary account' : str(x.loan, 'paid_from')} for the ${loans.length > 1 ? '${str(x.loan, 'name')} ' : ''}EMI', (real(x.loan, 'emi') * 100).round(), 'It goes out on the ${ordinal(whole(x.loan, 'emi_day', 1))}'),
+      if (ex > 0 && loan != null) Step('extra', 'Pay extra on the ${loans.length > 1 ? str(loan!.loan, 'name') : 'loan'}', ex, 'Once your bank confirms there is no charge'),
       if (safety > 0) Step('fund', 'Move to the emergency fund', safety, '${r0(have)} of ${r0(target)} so far'),
       if (goal - safety > 0) Step('invest', 'Invest', goal - safety, 'Mutual funds and stocks'),
-      Step('rent', 'Rent, home costs and insurance', home, share > 0 ? afterShare(r0(share)) : ''),
+      if (home > 0) Step('rent', 'Rent, home costs and insurance', home, share > 0 ? afterShare(r0(share)) : ''),
     ];
     final int rest = inHand - out.fold<int>(0, (t, x) => t + x.paise);
     out.add(Step('spend', 'Everyday spending${mainAccount.isEmpty ? '' : ' in $mainAccount'}', rest, rest > 0 ? 'About ${r0(rest / daysIn(m))} a day' : 'Your plan is more than your pay'));
@@ -428,9 +467,11 @@ class Book {
     int sumOf(List<Json> l, String k) => l.fold(0.0, (t, x) => t + real(x, k) * 100).round();
     final groups = sorted([for (final g in by.entries) HoldingGroup(g.key, g.value, sumOf(g.value, 'value'), sumOf(g.value, 'invested'), sumOf(g.value, 'pledged_value'))], (a, b) => b.value.compareTo(a.value));
     final banks = [for (final b in balances.entries) if (!isCard(b.key)) (b.key, b.value.paise, b.value.at)], hist = sorted(section('net_worth_history'), (a, b) => str(a, 'date').compareTo(str(b, 'date')));
-    final missing = [for (final n in list(hist.lastOrNull, 'missing') ?? const []) if (!balances.containsKey(n) && !cardDues.containsKey(n)) '$n'], own = section('other_assets');
-    return Worth(groups: groups, banks: banks, history: hist, missing: missing, own: own, things: own.fold(0, (t, x) => t + (real(x, 'value') * 100).round()), loan: ((loan?.balance ?? 0) * 100).round(), cards: cardDues.values.fold(0, (a, b) => a + b));
+    final missing = [for (final n in list(hist.lastOrNull, 'missing') ?? const []) if (!balances.containsKey(n) && !cardDues.containsKey(n)) '$n'], own = [...section('other_assets'), ...myAssets];
+    return Worth(groups: groups, banks: banks, history: hist, missing: missing, own: own, things: own.fold(0, (t, x) => t + (real(x, 'value') * 100).round()), loan: loans.fold(0.0, (t, x) => t + x.balance * 100).round(), cards: cardDues.values.fold(0, (a, b) => a + b));
   }();
+  /// What you own and entered in the app.
+  late final List<Json> myAssets = [for (final x in pref('assets') is List ? pref('assets') as List : const []) if (x is Map) x.cast<String, dynamic>()];
   static String holdingGroup(Json x) => str(x, 'group').replaceFirst(RegExp(r'\s*\(.*\)'), '');
 
   /// Money moved into investments, less what came back.
@@ -570,13 +611,16 @@ class LoanRun {
 
 /// Where the loan stands today. Rupees.
 class LoanNow {
-  LoanNow(this.loan, {required this.rate, required this.emi, required this.balance, required this.extra, required this.first, required this.from, required this.past, required this.extraFrom});
+  LoanNow(this.loan, {required this.rate, required this.emi, required this.balance, required this.extra, required this.first, required this.from, required this.past, required this.extraFrom, this.isTarget = true, this.fromFile = true});
+
+  /// It gets the extra payment, and it is the loan of the file whose figures the page can change.
+  final bool isTarget, fromFile;
   final Json loan;
   final double rate, emi, balance, extra;
   final String first, extraFrom;
   final (double, String) from;
   final int past;
-  double get paidShare => 1 - balance / real(loan, 'original_amount');
+  double get paidShare => real(loan, 'original_amount') <= 0 ? 0 : (1 - balance / real(loan, 'original_amount')).clamp(0, 1).toDouble();
 
   /// Months until the loan is paid with [extra] on top of each EMI. Null when it would never end.
   LoanRun? run(double extra) {
@@ -617,7 +661,7 @@ class Steps {
   final String month;
   final List<Step> list;
   final Set<String> done;
-  int amount(String id) => list.where((x) => x.id == id).firstOrNull?.paise ?? 0;
+  int amount(String id) => list.where((x) => x.id == id || x.id.startsWith('$id:')).fold(0, (t, x) => t + x.paise);
 }
 
 class HoldingGroup {

@@ -196,7 +196,7 @@ class _PaymentState extends State<_Payment> {
 
   @override
   Widget build(BuildContext context) {
-    final l = context.look, b = context.app.book, e = this.e, all = {...tags, ...b.allTags}, options = e != null && e.onStatement ? b.statementCategories : b.categories;
+    final l = context.look, b = context.app.book, e = this.e, all = {...tags, ...b.allTags}, options = e != null && e.onStatement ? b.statementCategories : e != null && !e.out ? b.incomeCategories : b.categories;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

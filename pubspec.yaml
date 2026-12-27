@@ -1,7 +1,7 @@
 name: sorted
 description: Finds your payments, sorts them, and keeps them in one file you own.
 publish_to: none
-version: 0.3.0+16
+version: 0.4.0+17
 environment:
   sdk: ^3.14.4
 dependencies:
@@ -23,6 +23,7 @@ flutter:
   uses-material-design: false
   assets:
     - licenses/Gantari-OFL.txt
+    - docs/format.json
     - licenses/Inter-OFL.txt
   fonts:
     - family: Gantari

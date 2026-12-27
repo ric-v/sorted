@@ -5,7 +5,7 @@ import 'rows.dart';
 
 // Names that many different payments share, so they say nothing about what a payment was for.
 final _shared = RegExp(
-  r'^(upi|upi payment|payment|transfer|imps|neft|cash|atm|paytm|phonepe|gpay|google pay|bharatpe|razorpay|payu|cashfree|ezetap|pinelabs|(hdfc|icici|axis|kotak|idfc|yes|sbi|federal)( first)?( bank)?|kerala|karnataka|maharashtra|telangana|bangalore|bengaluru|mumbai|chennai|hyderabad|money sent|unknown)$',
+  r'^(upi|upi payment|payment|transfer|imps|neft|cash|atm|paytm|phonepe|gpay|google pay|bharatpe|razorpay|payu|cashfree|ezetap|pinelabs|(hdfc|icici|axis|kotak|idfc|yes|sbi|federal|canara|pnb|bob|union|indusind|rbl|au|idbi|indian|uco|iob|boi|bandhan)( first)?( bank)?|kerala|karnataka|maharashtra|telangana|bangalore|bengaluru|mumbai|chennai|hyderabad|money sent|unknown)$',
 );
 final _noise = RegExp(r'\b(mr|mrs|ms|dr|pvt|private|ltd|limited|llp|india)\b'), _spaces = RegExp(' +');
 

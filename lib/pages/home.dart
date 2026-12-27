@@ -9,6 +9,7 @@ import '../icons.dart';
 import '../look.dart';
 import '../parts.dart';
 import '../sheets/others.dart';
+import '../sheets/own.dart';
 import '../sheets/payment.dart';
 import '../sheets/sheet.dart';
 import '../words.dart';
@@ -48,6 +49,7 @@ List<Widget> homePage(BuildContext context) {
     _ => _Tiles(m),
   };
   return [
+    if (b.isNew) const Welcome(),
     MonthSteps(app),
     Center(
       child: Padding(
@@ -125,17 +127,16 @@ class _NeedsYou extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = context.app, b = app.book, l = context.look, ready = b.ready, lines = <Widget>[], error = str(b.s, 'syncError').isNotEmpty;
-    if (app.device.captures) {
+    if (app.device.captures && !b.isNew) {
       if (ready.contains(false)) {
         final what = ['Allow notification access', 'Choose apps to read', 'Let the app read bank SMS', error ? 'Check your data file' : 'Choose your data file', 'Turn off the battery limit', 'Allow the daily reminder'];
         lines.add(Line(lead: Mini(ready.where((x) => x).length / Book.stepCount, color: l.warn), title: 'Finish setting up', detail: what[ready.indexOf(false)], onTap: () => app.go(Tab.setup)));
       }
       if ((map(b.s, 'hidden') ?? const {}).isNotEmpty) lines.add(Line(lead: Badge(Ico.alert, l.warn), title: 'Android is hiding some alerts', detail: 'See which apps', onTap: () => app.go(Tab.setup)));
-    } else if (b.hist == null) {
-      lines.add(Line(lead: Badge(Ico.wallet, l.primary), title: 'Open your finance.json', detail: 'Your payments and plan show here', onTap: app.device.chooseFile));
     } else if (error) {
       lines.add(Line(lead: Badge(Ico.alert, l.warn), title: 'Check your data file', detail: str(b.s, 'syncError'), onTap: () => app.go(Tab.setup)));
     }
+    if (!b.isNew && b.inHand <= 0) lines.add(Line(lead: Badge(Ico.wallet, l.good), title: 'Add your take-home pay', detail: 'To see what is safe to spend', onTap: () => app.goPlan(Plan.payday)));
     final bills = [for (final x in b.upcoming) if (whole(x, 'in') <= 10 && x['src'] != 'seen') x];
     if (bills.isNotEmpty) {
       final x = bills.first;

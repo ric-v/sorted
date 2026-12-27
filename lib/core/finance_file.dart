@@ -9,8 +9,25 @@ import 'ledger.dart';
 bool isFinanceFile(Json f) => f['format'] == 'personal-finance';
 
 void _need(Json f) {
-  if (!isFinanceFile(f) || f['version'] != 1 || (f['transactions'] as List).isEmpty || f['categories'] is! List || f['accounts'] is! List) throw const FormatException('not a version 1 finance file');
+  if (!isFinanceFile(f) || f['version'] != 1 || f['transactions'] is! List || f['categories'] is! List || f['accounts'] is! List) throw const FormatException('not a version 1 finance file');
 }
+
+/// A finance.json with nothing in it yet, for someone who starts new. [format] is docs/format.json, which holds the guide and the schema.
+///
+/// Its date is long ago, so that everything in a file you open later counts as newer.
+String newFile(String format) {
+  final f = <String, dynamic>{
+    'format': 'personal-finance', 'version': 1, 'currency': 'INR', 'timezone': 'Asia/Kolkata', 'updated_at': '2000-01-01T00:00:00+00:00', 'last_full_month': '',
+    'guide': (jsonDecode(format) as Json)['guide'], 'schema': (jsonDecode(format) as Json)['schema'],
+    'accounts': [{'name': 'Cash', 'type': 'cash'}],
+    'categories': [for (final c in startCategories) {'name': c, 'group': groupOf(c)}],
+    'payee_categories': <String, dynamic>{}, 'budget': <dynamic>[], 'transactions': <dynamic>[],
+  };
+  f['checks'] = _checks(f);
+  return _write(f);
+}
+
+bool hasNoPayments(String file) => ((jsonDecode(file) as Json)['transactions'] as List?)?.isEmpty ?? true;
 
 int _paise(Json t) => roundUp((t['amount'] as num) * 100);
 
@@ -249,10 +266,13 @@ String? mergeFile(String latest, String? loaded, Ledger l, int now) {
   for (final c in l.d['cats'] as List) {
     if (knownCats.add(c)) cats.add(<String, dynamic>{'name': c, 'group': 'everyday'});
   }
+  for (final a in l.accounts) {
+    if (knownAccounts.add(a)) accounts.add(<String, dynamic>{'name': a, 'type': _kindOf(a)});
+  }
   f['transactions'] = sorted(rows.values, (a, b) => str(a, 'date').compareTo(str(b, 'date')));
   for (final t in rows.values) {
     final a = t['account'] as String, c = t['category'] as String;
-    if (a.isNotEmpty && knownAccounts.add(a)) accounts.add(<String, dynamic>{'name': a, 'type': a == 'Cash' ? 'cash' : a.contains('card') ? 'credit_card' : 'bank'});
+    if (a.isNotEmpty && knownAccounts.add(a)) accounts.add(<String, dynamic>{'name': a, 'type': _kindOf(a)});
     if (c.isNotEmpty && knownCats.add(c)) cats.add(<String, dynamic>{'name': c, 'group': groupOf(c)});
   }
   l.d['full'] = true;
@@ -262,6 +282,8 @@ String? mergeFile(String latest, String? loaded, Ledger l, int now) {
   f['updated_at'] = iso(now);
   return _write(f);
 }
+
+String _kindOf(String account) => account == 'Cash' ? 'cash' : account.contains('card') ? 'credit_card' : 'bank';
 
 /// Choices made on the planning pages, both ways by the newer updated_at.
 void _prefs(Json f, Ledger l) {

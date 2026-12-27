@@ -92,6 +92,29 @@ void main() {
     a.dispose();
   });
 
+  test('someone who starts new can open an older file later, and an emptied file is not taken', () async {
+    final a = await open();
+    await a.startFresh();
+    expect((a.history != null, a.state['syncError'] ?? '', File('${dir.path}/app/finance.json').existsSync()), (true, '', true));
+    await a.pref('inHand', 80000);
+    await a.limit({'category': 'Groceries', 'limit': 6000, 'now': 0});
+    await a.add({'payee': 'Corner Cafe', 'amount': 250, 'category': 'Eating out and delivery', 'account': 'SBI', 'note': '', 'tags': '', 'split': []});
+    final before = rows().length;
+    await a.chooseFile();
+    expect((a.state['syncError'], rows().length), ('', before + 1));
+    final b = Book(a.state, a.history);
+    expect((b.loans.length, b.inHand, b.all.any((e) => e.payee == 'Corner Cafe')), (1, 8000000, true));
+
+    final good = file.readAsStringSync(), empty = jsonDecode(good) as Map<String, dynamic>;
+    empty['transactions'] = <dynamic>[];
+    file.writeAsStringSync(jsonEncode(empty));
+    await a.pref('saving', 100);
+    await a.sync();
+    expect(a.state['syncError'], isNotEmpty);
+    expect(Book(a.state, a.history).all.length, greaterThan(before));
+    a.dispose();
+  });
+
   test('a monthly update is merged and keeps your edits', () async {
     final a = await open();
     await a.chooseFile();

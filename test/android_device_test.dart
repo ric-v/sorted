@@ -194,6 +194,22 @@ void main() {
       await phone.tell('wake');
       expect(entries().last['payee'], 'missed@ybl');
     });
+    test('of the last 90 days are read when someone starts new, and saved to their own file', () async {
+      const sbi = 'VK-SBIUPI-S';
+      String sent(String to, int n) => 'Dear UPI user A/C X1234 debited by $n.0 on date 17Dec26 trf to $to Refno 41821234567$n -SBI';
+      phone.inbox.addAll([msg(1, sbi, sent('TOO OLD', 1), 95 * dayMs), msg(2, sbi, sent('CORNER CAFE', 2), 60 * dayMs), msg(3, 'VM-SBILIF-S', 'Your policy', dayMs), msg(4, sbi, sent('MEERA', 3), dayMs)]);
+      await start();
+      expect([phone.opened, d.history], [isEmpty, isNull]);
+      await d.startFresh();
+      expect(phone.opened, [2, 4]);
+      expect([for (final e in entries()) (e['payee'], e['account'])], [('CORNER CAFE', 'SBI'), ('MEERA', 'SBI')]);
+      await d.startFresh();
+      expect(entries().length, 2, reason: 'a second tap changes nothing');
+      await d.pref('inHand', 80000);
+      await phone.tell('picked', ['make', 'content://x', 'com.google.android.apps.docs.storage', '', '']);
+      expect((error(), phone.has('CORNER CAFE'), phone.rows.length), ('', true, 2));
+      expect([for (final s in (jsonDecode(phone.text) as Json)['settings'] as List) (s as Map)['id']], contains('inHand'));
+    });
     test('wait for the statements, and stop when switched off', () async {
       phone.inbox.add(msg(1, kotak, paid('late@ybl'), 3600000));
       await start();

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sorted/core/banks.dart';
 import 'package:sorted/core/bills.dart';
 import 'package:sorted/core/categories.dart';
 import 'package:sorted/core/finance_file.dart';
@@ -67,12 +68,47 @@ void main() {
     reads(false, 'Gmail', 'InstaAlerts HDFC Bank', 'You have done a UPI txn. Rs.65.00 has been debited from account 1234 to VPA q123@ybl CHAI POINT on 26-12-26. Your UPI transaction reference number is 636112345699.', amount: 65, payee: 'q123@ybl CHAI POINT', account: 'HDFC Bank');
     reads(false, m, 'JD-ICICIT-S', 'ICICI Bank Acct XX123 debited for Rs 240.00 on 26-Dec-26; BLUE TOKAI COFFEE credited. UPI:636112345611.', amount: 240, payee: 'BLUE TOKAI COFFEE', account: 'ICICI Bank', category: eating);
 
+    // Wordings that people posted from real messages, with made-up figures.
+    reads(false, m, 'VK-SBIUPI-S', 'Dear UPI user A/C X1234 debited by 450.0 on date 17Dec26 trf to SWIGGY Refno 418212345678. If not u? call 1800111109. -SBI', amount: 450, payee: 'SWIGGY', account: 'SBI', category: eating);
+    reads(false, m, 'VK-SBIUPI-S', 'Dear SBI User, your A/c X1234-credited by Rs.450 on 17Dec26 transfer from RAVI KUMAR Ref No 418212345678 -SBI', out: false, amount: 450, payee: 'RAVI KUMAR', account: 'SBI', category: 'Money in');
+    reads(false, m, 'CP-SBICRD-S', 'Transaction of Rs.799.00 made on your SBI Credit Card ending 3456 at NETFLIX COM on 20/10/26.', amount: 799, payee: 'NETFLIX COM', account: 'SBI card', category: 'Internet, rentals, subscriptions');
+    reads(false, m, 'AX-AXISBK-S', 'INR 60.00 debited\nA/c no. XX5555\n22-10-26, 09:14:22\nUPI/P2M/629555556666/CHAAYOS\nNot you? SMS BLOCKUPI Cust ID to 919900000000\nAxis Bank', amount: 60, payee: 'CHAAYOS', account: 'Axis Bank', category: eating);
+    reads(false, m, 'VM-BOBTXN-S', 'Rs.78.00 Dr. from A/C XXXXXX1055 and Cr. to chaipoint@ptys. Ref:631512345678. AvlBal:Rs1,234.50(2026:11:11 10:28:46). Not you? Call 18005700-BOB', amount: 78, payee: 'chaipoint@ptys', account: 'Bank of Baroda', category: '');
+    reads(false, m, 'JD-PNBSMS-S', 'A/c X0298 debited INR 141.50 Dt 28-05-26 00:51:33 to MEERA TESTER thru UPI:612345678901.Bal INR 263.50 Not u?-PNB', amount: 141.5, payee: 'MEERA TESTER', account: 'PNB');
+    reads(false, m, 'JD-PNBSMS-S', 'A/c X0298 credited for INR 593.00 on 30-05-26 19:01:10 by MEERA TESTER thru UPI.AvlBal INR 856.50-PNB', out: false, amount: 593, payee: 'MEERA TESTER', account: 'PNB', category: 'Money in');
+
+    test('every known bank is opened, named and told apart', () {
+      for (final b in banks) {
+        expect(bankOfSender('AX-${b.name}-S'), anyOf(isNull, isA<Bank>()));
+        expect(b.card.toLowerCase(), contains('card'));
+        final first = banks.firstWhere((x) => x.said.hasMatch(b.name.replaceAll('card', '')), orElse: () => b);
+        expect(first.name, b.name);
+      }
+      const from = {'SBIINB': 'SBI', 'ATMSBI': 'SBI', 'CBSSBI': 'SBI', 'AXISBK': 'Axis Bank', 'CANBNK': 'Canara Bank', 'PNBSMS': 'PNB', 'BOBTXN': 'Bank of Baroda', 'UNIONB': 'Union Bank', 'INDUSB': 'IndusInd Bank', 'RBLBNK': 'RBL Bank', 'AUBANK': 'AU Bank', 'INDBNK': 'Indian Bank', 'BOIIND': 'Bank of India', 'CENTBK': 'Central Bank', 'IOBBNK': 'Indian Overseas Bank', 'UCOBNK': 'UCO Bank', 'MAHABK': 'Bank of Maharashtra', 'IDBIBK': 'IDBI Bank', 'SIBSMS': 'South Indian Bank', 'KBLBNK': 'Karnataka Bank', 'KVBANK': 'Karur Vysya Bank', 'BDNSMS': 'Bandhan Bank', 'AMEXIN': 'Amex card', 'SCBANK': 'Standard Chartered', 'HSBCIN': 'HSBC', 'DBSBNK': 'DBS Bank', 'HDFCBK': 'HDFC Bank', 'KOTAKB': 'Kotak'};
+      from.forEach((s, name) {
+        expect((bankSender('VM-$s-S'), bankOfSender('VM-$s-S')?.name), (true, name), reason: s);
+        expect(sms('VM-$s-S', 'Your A/c X1234 is debited for Rs.250.00 on 26-12-26 to CORNER CAFE. Avl Bal Rs.1,000.00').account, name, reason: s);
+      });
+      for (final s in ['VM-SBILIF-S', 'VM-AIRTEL-S', 'VM-SWIGGY-S', 'VM-INDIGO-S', 'VM-UNIQLO-S', 'VM-AXISMF-P']) {
+        expect(bankSender(s), false, reason: s);
+      }
+    });
+    test('a second bank, and a card next to an account, get their own names', () {
+      const pay = 'Rs.250.00 debited from your ', spent = 'Rs 250 spent on your ';
+      String of(String from, String body, List<String> known) => parse(false, m, from, body, known).account;
+      expect(of('VM-HDFCBK-S', '${pay}HDFC Bank A/c X1 to CAFE', ['SBI', 'Cash']), 'HDFC Bank');
+      expect(of('VK-SBICRD-S', '${spent}SBI Credit Card ending 1 at CAFE', ['SBI']), 'SBI card');
+      expect(of('VK-SBIUPI-S', 'A/C X1 debited by 250.0 on 17Dec26 trf to CAFE Refno 1', ['SBI card']), 'SBI');
+      expect(of('VK-SBIUPI-S', 'A/C X1 debited by 250.0 on 17Dec26 trf to ravi@okaxis Refno 1', ['Axis Bank']), 'SBI');
+      expect(parse(true, 'Google Pay', '', 'RAVI paid you ₹80 from HDFC Bank', ['SBI']).account, '');
+    });
+
     test('long numbers and links are taken out of the text', () {
       final t = sms(kotak, 'Sent Rs.1234567.00 from Kotak Bank AC X1111 to a@ybl. UPI Ref 636112345678. https://x.y/z').text;
       expect(t, allOf(contains('xx5678'), contains('1234567.00'), isNot(contains('6361')), isNot(contains('https'))));
     });
     const known = ['Kotak', 'HDFC Bank', 'HDFC card', 'ICICI Travel card', 'Scapia card', 'Cash'];
-    const says = {'from Kotak Bank Card X1': 'Kotak', 'on your HDFC Bank Card 1': 'HDFC card', 'From HDFC Bank A/C 1': 'HDFC Bank', 'your ICICI Bank Acct 1': 'ICICI Travel card', 'on your Federal Bank card': 'Scapia card', 'from IDFC FIRST Bank': '', 'at a shop': ''};
+    const says = {'from Kotak Bank Card X1': 'Kotak', 'on your HDFC Bank Card 1': 'HDFC card', 'From HDFC Bank A/C 1': 'HDFC Bank', 'your ICICI Bank Acct 1': 'ICICI Travel card', 'on your Federal Bank card': 'Scapia card', 'from IDFC FIRST Bank': 'IDFC Bank', 'at a shop': ''};
     says.forEach((text, name) => test('account names of the file: $text', () => expect(parse(true, '', '', 'Rs 10 paid $text to X Y', known).account, name)));
     test('family with and without a name', () {
       expect(['Sent to family', 'Sent to Sam and family', 'From family'].every(isFamily), true);
@@ -285,6 +321,39 @@ void main() {
       take(p, 'JX-IDFCFB-S', 'INR 1,20,000.00 credited to your IDFC FIRST Bank Ac X2222 on 31-12-26. Avl Bal INR 1,40,000.00', now);
       take(p, 'JX-IDFCFB-S', 'INR 5,000.00 credited to your IDFC FIRST Bank Ac X2222 on 31-12-26. Avl Bal INR 1,45,000.00', now + 1);
       expect([for (final e in p.entries) e['category'] == 'Salary'], [true, false]);
+    });
+  });
+
+  group('someone new', () {
+    final empty = newFile(File('docs/format.json').readAsStringSync());
+    test('an empty file fills up, and gives way to one opened later', () {
+      final l = Ledger();
+      expect(mergeFile(empty, null, l, ten), isNull);
+      l.pref('accounts', ['SBI', 'HDFC card'], ten);
+      l.pref('inHand', 80000, ten);
+      l.limit({'category': 'Groceries', 'limit': 6000, 'now': 0}, ten);
+      take(l, 'VK-SBIUPI-S', 'A/C X1234 debited by 450.0 on date 26Dec26 trf to CORNER CAFE Refno 418212345678', ten);
+      final s = mergeFile(empty, null, l, ten + 1000)!, f = obj(s);
+      expect((all(f, 'transactions').length, all(f, 'budget').length, all(f, 'settings').length), (1, 1, 2));
+      expect([for (final a in all(f, 'accounts')) (a['name'], a['type'])], [('Cash', 'cash'), ('SBI', 'bank'), ('HDFC card', 'credit_card')]);
+      expect(mergeFile(s, null, l, ten + 2000), isNull);
+      final both = obj(mergeFile(s, base, l, ten + 3000)!);
+      expect((all(both, 'loans').length, all(both, 'transactions').length, all(both, 'budget').any((b) => b['category'] == 'Rent, maintenance, sofa rental')), (1, all(obj(base), 'transactions').length + 1, true));
+      expect([for (final a in all(both, 'accounts')) a['name']], containsAll(['Kotak', 'SBI']));
+    });
+    test('the salary is found before and after the take-home pay is known', () {
+      const pay = 'Your A/c X1234 is credited with INR 80,000.00 on 30-11-26 by ACME. Avl Bal INR 90,000.00', other = 'Your A/c X1234 is credited with INR 5,000.00 on 30-11-26 by RAVI. Avl Bal INR 95,000.00';
+      final after = Ledger();
+      take(after, 'VM-PNBSMS-S', pay, ten - 26 * dayMs);
+      take(after, 'VM-PNBSMS-S', other, ten - 25 * dayMs);
+      expect([for (final e in after.entries) e['category']], ['Money in', 'Money in']);
+      after.pref('inHand', 80000, ten);
+      expect([for (final e in after.entries) e['category']], ['Salary', 'Money in']);
+      final before = Ledger()..pref('inHand', 80000, ten - 30 * dayMs);
+      take(before, 'VM-PNBSMS-S', pay, ten - 26 * dayMs);
+      take(before, 'VM-PNBSMS-S', other, ten - 25 * dayMs);
+      expect([for (final e in before.entries) e['category']], ['Salary', 'Money in']);
+      expect(before.box('salary')['account'], 'PNB');
     });
   });
 

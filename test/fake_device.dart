@@ -79,6 +79,13 @@ class FakeDevice extends Device {
   @override
   Future<void> chooseFile({bool make = false}) async => asked.add('chooseFile');
   @override
+  Future<void> startFresh() async {
+    asked.add('startFresh');
+    history = historyOf(jsonDecode(newFile(File('docs/format.json').readAsStringSync())) as Json);
+    show();
+  }
+
+  @override
   Future<void> loadUpdate() async => asked.add('loadUpdate');
   @override
   Future<void> saveCopy([String name = '']) async => asked.add('saveCopy');

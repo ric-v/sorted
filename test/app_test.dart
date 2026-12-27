@@ -94,7 +94,7 @@ void main() {
     expect(find.textContaining('$want payment'), findsOneWidget);
     await t.enterText(find.byType(TextField).first, 'car loan');
     await t.pumpAndSettle();
-    await tap(t, find.text('Car loan').first);
+    await tap(t, find.text('Loans').first);
     expect((app.tab, app.plan), (Tab.plan, Plan.loan));
     expect(t.widget<TextField>(find.byType(TextField).first).controller!.text, '');
     expect(app.back(), true);
@@ -194,8 +194,88 @@ void main() {
     }
     app.go(Tab.home);
     await t.pumpAndSettle();
-    await tap(t, find.text('Open your finance.json'));
+    await tap(t, find.text('I have a finance.json'));
     expect(d.asked, ['chooseFile']);
+  });
+
+  testWidgets('someone new types everything in', (t) async {
+    final d = FakeDevice(file: false, phone: true), app = await start(t, d);
+    Future<void> put(String label, String v) async {
+      final f = find.ancestor(of: find.text(label), matching: find.byType(Field));
+      await t.ensureVisible(f.first);
+      await t.enterText(find.descendant(of: f.first, matching: find.byType(EditableText)), v);
+      await t.pumpAndSettle();
+    }
+
+    Future<void> save(String label, String v) async {
+      final f = find.ancestor(of: find.text(label), matching: find.byType(SaveField));
+      await t.enterText(find.descendant(of: f.first, matching: find.byType(EditableText)), v);
+      await tap(t, find.descendant(of: f.first, matching: find.text('Save')));
+    }
+
+    Future<void> plan(Plan p) async {
+      app.goPlan(p);
+      await t.pumpAndSettle();
+    }
+
+    await tap(t, find.text('Start new'));
+    expect((d.asked.contains('startFresh'), app.tab), (true, Tab.setup));
+    await through(t, 'new-setup');
+    app.go(Tab.home);
+    await t.pumpAndSettle();
+    expect(find.text('Welcome to Sorted'), findsNothing);
+    await through(t, 'new-home');
+    await tap(t, find.text('Add your take-home pay'));
+    await shot(t, 'new-payday-empty');
+    await save('Take-home pay', '80,000');
+    expect(d.ledger.prefOf('inHand'), 80000);
+    await through(t, 'new-payday');
+
+    await plan(Plan.budget);
+    await tap(t, find.text('Add a limit'));
+    await tap(t, find.text('Groceries').last);
+    await put('Monthly limit', '6000');
+    await shot(t, 'new-limit');
+    await tap(t, find.text('Save'));
+    expect(app.book.budget(app.book.thisMonth).any((r) => r.limit != null), true);
+
+    await plan(Plan.loan);
+    for (final (name, left) in [('Home loan', '20,00,000'), ('Bike loan', '60000')]) {
+      await tap(t, find.text('Add a loan'));
+      await put('Name', name);
+      await put('Left to pay today', left);
+      await put('EMI', name == 'Home loan' ? '25000' : '5000');
+      await put('Day of the month the EMI goes out', '5');
+      await put('Interest rate, in % a year', '8.5');
+      await shot(t, 'new-loan-form');
+      await tap(t, find.text('Save'));
+    }
+    expect([for (final x in app.book.loans) x.balance], [2000000.0, 60000.0]);
+    await through(t, 'new-loans');
+    await plan(Plan.wealth);
+    await tap(t, find.text('Add something you own'));
+    await put('Name', 'PPF');
+    await put('Worth today', '150000');
+    await tap(t, find.text('Save').last);
+    expect(app.book.myAssets.length, 1);
+    await through(t, 'new-wealth');
+    await plan(Plan.tax);
+    await save('Yearly salary before tax', '1200000');
+    await through(t, 'new-tax');
+    await plan(Plan.overview);
+    await through(t, 'new-overview');
+    app.go(Tab.home);
+    await t.pumpAndSettle();
+    await through(t, 'new-home-filled');
+    expect(find.text('Add your take-home pay'), findsNothing);
+
+    app.go(Tab.setup);
+    await t.pumpAndSettle();
+    await tap(t, find.text('Your banks and cards'));
+    await tap(t, find.text('Choose'));
+    await tap(t, find.text('SBI'));
+    await shot(t, 'new-accounts');
+    expect(app.book.accounts, contains('SBI'));
   });
 
   testWidgets('the opening logo lifts onto Home', (t) async {

@@ -240,7 +240,7 @@ class AndroidDevice extends LocalDevice {
     await _catchUp();
   }
 
-  /// Reads bank SMS that came since the last look. The first time it goes back to the end of the statements, at most 120 days.
+  /// Reads bank SMS that came since the last look. The first time it goes back to the end of the statements, at most 120 days, or 90 days when there are none.
   Future<void> _catchUp() => _reading ??= _scan().catchError((Object e) => debugPrint('SMS not read: ${e.runtimeType}')).whenComplete(() => _reading = null);
 
   Future<void> _scan() async {
@@ -251,7 +251,7 @@ class AndroidDevice extends LocalDevice {
     final through = known ?? <String, dynamic>{};
     var from = upto - 10 * 60000;
     if (upto == 0) {
-      from = [at - 30 * dayMs, for (final d in through.values) (dayNumber('$d') - 1) * dayMs].reduce((a, b) => a < b ? a : b);
+      from = [at - (through.isEmpty ? 90 : 30) * dayMs, for (final d in through.values) (dayNumber('$d') - 1) * dayMs].reduce((a, b) => a < b ? a : b);
       if (from < at - 120 * dayMs) from = at - 120 * dayMs;
     }
     final all = await _phone.invokeListMethod<List<Object?>>('smsList', [from]);
@@ -309,6 +309,12 @@ class AndroidDevice extends LocalDevice {
 
   @override
   Future<void> chooseFile({bool make = false}) => _phone.invokeMethod('pick', [make ? 'make' : 'open', 'finance.json', '']);
+  @override
+  Future<void> startFresh() async {
+    await super.startFresh();
+    await _catchUp();
+  }
+
   @override
   Future<void> loadUpdate() => _phone.invokeMethod('pick', ['update', '', '']);
   @override
