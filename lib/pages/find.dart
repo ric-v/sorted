@@ -8,6 +8,7 @@ import '../icons.dart';
 import '../look.dart';
 import '../parts.dart';
 import '../search.dart';
+import '../sheets/categories.dart';
 import '../sheets/drive.dart';
 import '../sheets/others.dart';
 import '../sheets/payment.dart';
@@ -50,7 +51,7 @@ List<_Page> _pages(BuildContext c) {
     if (phone) ('Notifications and reminders', 'alerts daily time', Ico.bell, () => setup('Notifications')),
     ('Add a bank or card statement', 'import upload pdf excel csv statements', Ico.plus, () => openStatements(c)),
     ('Your banks and cards', 'accounts add bank', Ico.wallet, () => setup('Your banks and cards')),
-    ('Your categories', 'new own hide switch off', Ico.tag, () => setup('Your categories')),
+    ('Your categories', 'new own custom edit rename icon colour hide remove', Ico.tag, () => openOwnCategories(c)),
     (app.dark ? 'Light look' : 'Dark look', 'theme colours mode', Ico.sun, () => app.setDark(!app.dark)),
     ('Edit Home', 'customise customize sections', Ico.home, () {
       app.go(Tab.home);

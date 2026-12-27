@@ -32,6 +32,9 @@ abstract class Device extends ChangeNotifier {
   Future<bool> bill(Json b);
   Future<void> billDone(String key, String due);
   Future<bool> category(String name);
+
+  /// Gives payments of one category another one. [rows] holds each payment as it is now, by id.
+  Future<bool> moveCategory(String from, String to, Map<String, Json> rows);
   Future<void> markSorted(String id);
   Future<int> similar(String id);
   Future<void> undoSimilar();

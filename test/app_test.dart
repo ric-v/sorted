@@ -4,10 +4,13 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sorted/app.dart';
+import 'package:sorted/book.dart';
 import 'package:sorted/device/device.dart' show Picked;
 import 'package:sorted/icons.dart';
+import 'package:sorted/look.dart';
 import 'package:sorted/pages/home.dart';
 import 'package:sorted/parts.dart';
+import 'package:sorted/sheets/categories.dart';
 import 'package:sorted/sheets/others.dart';
 import 'package:sorted/sheets/payment.dart';
 import 'package:sorted/sheets/statements.dart';
@@ -170,7 +173,9 @@ void main() {
       'bill': (c) => openBill(c, b.upcoming.first),
       'categories': (c) => openCategories(c, b.thisMonth),
       'payment': (c) => openPayment(c, b.all.first),
-      'category': openNewCategory,
+      'category': openCategory,
+      'category-edit': (c) => openCategory(c, 'Groceries'),
+      'categories-own': openOwnCategories,
     };
     for (final MapEntry(:key, :value) in sheets.entries) {
       value(at(t));
@@ -446,5 +451,95 @@ void main() {
     await tap(t, find.text('Tap to change'));
     await tap(t, find.text('Remove'));
     expect(app.book.shares, isEmpty);
+  });
+
+  testWidgets('categories can be made, changed, hidden and removed', (t) async {
+    final d = FakeDevice(phone: true), app = await start(t, d);
+    await d.add({'payee': 'Happy Tails', 'amount': 700, 'category': '', 'account': 'Cash', 'note': '', 'tags': '', 'split': []});
+    await t.pumpAndSettle();
+    Entry pet() => app.book.all.firstWhere((e) => e.payee == 'Happy Tails');
+    Future<void> name(String v) async {
+      await t.enterText(find.byType(TextField).last, v);
+      await t.pumpAndSettle();
+    }
+
+    // Made from a payment, with an icon, and picked at once.
+    openPayment(at(t), pet());
+    await t.pumpAndSettle();
+    await tap(t, find.text('More'));
+    await tap(t, find.text('New'));
+    await name('groceries');
+    await tap(t, find.text('Add'));
+    expect(find.textContaining('already'), findsOneWidget);
+    await name('Pets');
+    await tap(t, find.bySemanticsLabel('Pet'));
+    await tap(t, find.bySemanticsLabel('Teal'));
+    await shot(t, 'category-new');
+    await tap(t, find.text('Add').last);
+    await tap(t, find.text('Save'));
+    expect(pet().category, 'Pets');
+    expect(at(t).look.sign('Pets'), (Ico.paw, at(t).look.hue('teal')));
+
+    // A new name shows everywhere, and the payment keeps its category.
+    openOwnCategories(at(t));
+    await t.pumpAndSettle();
+    await shot(t, 'categories-own');
+    await tap(t, find.text('Pets').last);
+    await name('Dog and cat');
+    await tap(t, find.text('One-off costs'));
+    await tap(t, find.text('Save'));
+    expect((categoryName('Pets'), pet().category, pet().group), ('Dog and cat', 'Pets', Group.oneOff));
+    await tap(t, find.text('Dog and cat').last);
+    await tap(t, find.text('One-off costs'));
+    await tap(t, find.text('Save'));
+    expect(pet().group, Group.spending);
+
+    // The old name is free again, for a category of its own.
+    await tap(t, find.text('New'));
+    await name('Pets');
+    await tap(t, find.text('Add'));
+    expect((categoryName('Pets 2'), app.book.categories.contains('Pets 2')), ('Pets', true));
+
+    // Built-in ones too: a new name, hidden, and back to how it was.
+    await tap(t, find.text('Groceries').last);
+    await name('Food at home');
+    await shot(t, 'category-edit');
+    await tap(t, find.text('Save'));
+    expect(categoryName('Groceries'), 'Food at home');
+    await tap(t, find.text('Food at home').last);
+    await tap(t, find.text('Hide'));
+    expect(app.book.categories, isNot(contains('Groceries')));
+    await tap(t, find.text('Food at home').last);
+    await tap(t, find.text('Show again'));
+    await tap(t, find.text('Food at home').last);
+    await tap(t, find.text('Original look'));
+    expect((categoryName('Groceries'), app.book.categories.contains('Groceries')), ('Groceries', true));
+
+    // Removing one asks where its payments go.
+    await tap(t, find.text('Dog and cat').last);
+    await tap(t, find.text('Remove'));
+    await shot(t, 'category-move');
+    await tap(t, find.text('Shopping').last);
+    expect((pet().category, app.book.allCategories.contains('Pets')), ('Shopping', false));
+  });
+
+  testWidgets('a month or a day can be picked above the ring', (t) async {
+    final app = await start(t, FakeDevice(phone: true)), now = app.month;
+    await tap(t, find.text('December 2026'));
+    await shot(t, 'pick-month');
+    await tap(t, find.text('Oct'));
+    expect(app.month, '2026-10');
+    expect(find.text('October 2026'), findsOneWidget);
+    await tap(t, find.text('October 2026'));
+    await tap(t, find.text('Day'));
+    await shot(t, 'pick-day');
+    await tap(t, find.bySemanticsLabel('Month before'));
+    await tap(t, find.text('17').last);
+    expect(app.month, '2026-09');
+    expect(find.text('17 September 2026'), findsOneWidget);
+    await tap(t, find.bySemanticsLabel('Close'));
+    await tap(t, find.text('September 2026'));
+    await tap(t, find.text('This month'));
+    expect(app.month, now);
   });
 }

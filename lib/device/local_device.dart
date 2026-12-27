@@ -205,6 +205,8 @@ class LocalDevice extends Device {
     return true;
   });
   @override
+  Future<bool> moveCategory(String from, String to, Map<String, Json> rows) => put((l) => l.moveCategory(from, to, rows, now));
+  @override
   Future<void> markSorted(String id) => put((l) => l.markSorted(id, now), file: false);
   @override
   Future<int> similar(String id) async {

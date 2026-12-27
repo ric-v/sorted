@@ -202,6 +202,8 @@ String? mergeFile(String latest, String? loaded, Ledger l, int now) {
     historyOf(g);
     _take(f, g, l);
   }
+  _prefs(f, l);
+  readLooks(l.box('prefs'));
   _pull(f, l);
   final dup = StatementIndex(historyOf(f)).match(l.entries), he = l.box('hedits'), hr = l.box('hrules'), ha = l.box('hruleAt'), rows = {for (final t in _objects(f, 'transactions')) t['id'] as String: t};
   for (final t in rows.values) {
@@ -268,7 +270,10 @@ String? mergeFile(String latest, String? loaded, Ledger l, int now) {
   final cats = f['categories'] as List, accounts = f['accounts'] as List;
   final knownCats = {for (final c in cats) c['name']}, knownAccounts = {for (final a in accounts) a['name']};
   for (final c in l.d['cats'] as List) {
-    if (knownCats.add(c)) cats.add(<String, dynamic>{'name': c, 'group': 'everyday'});
+    if (knownCats.add(c)) cats.add(<String, dynamic>{'name': c, 'group': groupOf('$c')});
+  }
+  for (final c in cats.cast<Json>()) {
+    if (ownLook('${c['name']}')?.containsKey('oneOff') ?? false) c['group'] = groupOf('${c['name']}');
   }
   for (final a in l.accounts) {
     if (knownAccounts.add(a)) accounts.add(<String, dynamic>{'name': a, 'type': _kindOf(a)});

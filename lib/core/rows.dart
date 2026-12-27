@@ -20,6 +20,7 @@ int others(List? split) => (split ?? const []).fold(0, (t, s) => t + roundUp(rea
 
 /// Statement rows and captured payments as one list. [dup] says which captured payments are on a statement already.
 List<Payment> allPayments(Json? hist, Ledger l, Json dup) {
+  readLooks(l.box('prefs'));
   final out = <Payment>[], by = <String, Payment>{}, he = l.box('hedits'), hr = l.box('hrules'), ha = l.box('hruleAt');
   for (final a in list(hist, 'rows') ?? const []) {
     final id = a[0] as String, was = a[3] as String, v = a[4] as int, m = a.length > 6 ? a[6] as Json : null, u = whole(m, 'u'), x = map(he, 'h:$id');

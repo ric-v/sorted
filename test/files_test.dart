@@ -5,6 +5,8 @@ import 'package:file_selector_platform_interface/file_selector_platform_interfac
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:sorted/book.dart';
+import 'package:sorted/core/categories.dart';
+import 'package:sorted/core/json.dart';
 import 'package:sorted/device/local_device.dart';
 import 'package:sorted/device/statements.dart';
 
@@ -158,5 +160,35 @@ void main() {
     await a.sync();
     expect(Book(a.state, a.history).all.any((e) => e.account == 'SBI'), false);
     a.dispose();
+  });
+
+  test('changed categories reach the file and another device', () async {
+    final a = await open();
+    picker.next = file.path;
+    await a.chooseFile();
+    final old = Book(a.state, a.history), n = old.all.where((e) => e.category == 'Shopping').length, sum = total(old.all);
+    await a.category('School trip');
+    await a.pref(lookId('School trip'), {'name': 'Trips', 'icon': 'bus', 'hue': 'teal', 'oneOff': true});
+    await a.moveCategory('Shopping', 'School trip', {for (final e in old.all) if (e.category == 'Shopping') e.id: e.toEdit()});
+    await a.sync();
+    Json group() => (inFile()['categories'] as List).cast<Json>().firstWhere((c) => c['name'] == 'School trip');
+    expect((n > 0, group()['group'], rows().where((r) => r['category'] == 'Shopping').length), (true, 'one_off', 0));
+    // Its last save in the background has to be done, because both devices write through the same Files here.
+    await Future<void>.delayed(Duration.zero);
+    await a.sync();
+    a.dispose();
+
+    readLooks(null);
+    PathProviderPlatform.instance = _Paths('${dir.path}/other');
+    final b = await open();
+    picker.next = file.path;
+    await b.chooseFile();
+    final now = Book(b.state, b.history), moved = now.all.where((e) => e.category == 'School trip');
+    expect((moved.length, moved.first.group, categoryName('School trip'), total(now.all)), (n, Group.oneOff, 'Trips', sum));
+    await b.pref(lookId('School trip'), {'name': 'Trips', 'oneOff': false});
+    await b.sync();
+    expect(group()['group'], 'everyday');
+    b.dispose();
+    readLooks(null);
   });
 }

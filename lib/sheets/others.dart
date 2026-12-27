@@ -300,19 +300,3 @@ void openTagged(BuildContext context) {
     ];
   });
 }
-
-void openNewCategory(BuildContext context) => openSheet(context, (c) => [
-  const SheetTop('New category', above: 'Your own'),
-  const Note('It counts as everyday spending. Set a limit for it on the Budget page once it has a payment.', line: 'How it counts', inset: 4),
-  const SizedBox(height: 12),
-  OneLineForm(
-    hint: 'Such as Pets',
-    ok: 'Add',
-    back: () => Navigator.pop(c),
-    done: (v) async {
-      final nav = Navigator.of(c), ok = await c.act.device.category(v);
-      if (ok) nav.pop();
-      return ok;
-    },
-  ),
-]);

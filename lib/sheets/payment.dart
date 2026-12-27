@@ -9,6 +9,7 @@ import '../icons.dart';
 import '../look.dart';
 import '../parts.dart';
 import '../words.dart';
+import 'categories.dart';
 import 'sheet.dart';
 
 /// A payment in a list.
@@ -23,7 +24,7 @@ class PaymentLine extends StatelessWidget {
     final (icon, color) = l.signOf(e);
     return Line(
       lead: Badge(icon, color),
-      title: e.payee.isNotEmpty ? categoryName(e.payee) : e.out ? 'Unknown payee' : 'Money received',
+      title: e.payee.isNotEmpty ? plainName(e.payee) : e.out ? 'Unknown payee' : 'Money received',
       detail: m.isNotEmpty ? m : detail ?? [shortName(e.category), e.account, for (final t in e.tagList) '#$t', if (e.owed > 0) 'your part ${r0(e.mine)}'].where((s) => s.isNotEmpty).join(' · '),
       detailColor: m.isNotEmpty ? l.warn : null,
       value: rs(e.paise, e.out ? '' : '+'),
@@ -47,48 +48,25 @@ class CategoryPicker extends StatefulWidget {
 }
 
 class _CategoryPickerState extends State<CategoryPicker> {
-  bool all = false, making = false;
+  bool all = false;
   @override
   Widget build(BuildContext context) {
     final l = context.look, used = context.app.book.used;
-    if (making) {
-      return OneLineForm(
-        hint: 'New category',
-        ok: 'Add',
-        back: () => setState(() => making = false),
-        done: (v) async {
-          if (!await context.act.device.category(v)) return false;
-          if (mounted) setState(() => making = false);
-          widget.pick(v);
-          return true;
-        },
-      );
-    }
     final list = sorted({...widget.options}, (a, b) {
       final x = (b == widget.value ? 1 : 0) - (a == widget.value ? 1 : 0);
       return x != 0 ? x : (used[b] ?? 0) - (used[a] ?? 0);
     });
-    late double size;
-    Widget one(Ico icon, Color color, String text, bool on, VoidCallback tap) => Press(
-      onTap: tap,
-      firm: false,
-      selected: on,
-      label: text,
-      scale: .92,
-      child: Column(children: [Badge(icon, color, size: 50, filled: on), const SizedBox(height: 7), Txt(text, size: size, height: 1.25, spacing: -.015, weight: on ? 550 : 400, color: on ? l.text : l.quiet, align: TextAlign.center, lines: 2)]),
-    );
-    List<Widget> shown() => [
-      for (final c in all ? list : list.take(7)) one(l.sign(c)?.$1 ?? Ico.tag, l.sign(c)?.$2 ?? l.violet, shortName(c), c == widget.value, () => widget.pick(c)),
-      all ? one(Ico.plus, l.primary, 'New', false, () => setState(() => making = true)) : one(Ico.dots, l.hue('grey'), 'More', false, () => setState(() => all = true)),
-    ];
-    return LayoutBuilder(
-      builder: (_, c) {
-        final w = (c.maxWidth / 4).floorToDouble();
-        // The longest single word, "Subscriptions", has to fit on one line.
-        size = (w / 6.6).clamp(9.5, 13);
-        return Wrap(runSpacing: 14, children: [for (final x in shown()) SizedBox(width: w, height: 90, child: x)]);
-      },
-    );
+    return CategoryTiles([
+      for (final c in all ? list : list.take(7)) CategoryTile.of(l, c, () => widget.pick(c), on: c == widget.value),
+      if (all) ...[
+        CategoryTile(Ico.plus, l.primary, 'New', () async {
+          final c = await openCategory(context);
+          if (c != null) widget.pick(c);
+        }),
+        CategoryTile(Ico.gear, l.hue('grey'), 'Edit', () => openOwnCategories(context)),
+      ] else
+        CategoryTile(Ico.dots, l.hue('grey'), 'More', () => setState(() => all = true)),
+    ]);
   }
 }
 

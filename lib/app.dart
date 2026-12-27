@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'book.dart';
+import 'core/categories.dart' show groupOf;
 import 'device/device.dart';
 import 'words.dart';
 
@@ -164,7 +165,7 @@ class App extends ChangeNotifier {
   }
 
   // ---- Tagging ----
-  static bool passesOn(String c) => c.isNotEmpty && c != loose && !const ['Wedding', 'House move', 'One-off purchase', 'One-off money back', 'To confirm'].contains(c);
+  static bool passesOn(String c) => c.isNotEmpty && c != loose && groupOf(c) != 'one_off';
 
   Future<void> tag(Entry e, String c) async {
     if (c != e.category) await device.edit(e.id, e.onStatement ? {...e.toEdit(), 'category': c} : {'category': c}, remember: !e.onStatement && c == loose);

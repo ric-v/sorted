@@ -61,7 +61,9 @@ List<String> usual(List<Payment> rows, String had, String today) {
   return [for (final x in sorted(n.entries, (a, b) => b.value - a.value).take(3)) x.key];
 }
 
-String _brief(String c) => c.startsWith('Eating')
+String _brief(String c) => str(ownLook(c), 'name').isNotEmpty
+    ? str(ownLook(c), 'name')
+    : c.startsWith('Eating')
     ? 'Eating out'
     : c.startsWith('Travel')
     ? 'Travel'

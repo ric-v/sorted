@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'book.dart';
+import 'core/categories.dart' show ownLook;
 import 'icons.dart';
 
 // The calm look: soft navy, one blue, flat surfaces and muted category colours. No gradients, glow or outlines.
@@ -25,7 +26,13 @@ class Look extends ThemeExtension<Look> {
     hues: {'grey': _c(220, 8, 56), 'mauve': _c(290, 26, 46), 'orange': _c(22, 44, 46), 'amber': _c(40, 44, 46), 'sand': _c(42, 30, 46), 'green': _c(140, 32, 38), 'teal': _c(174, 38, 35), 'cyan': _c(192, 42, 38), 'sky': _c(202, 48, 42), 'blue': _c(212, 48, 46), 'indigo': _c(234, 40, 56), 'pink': _c(322, 34, 50), 'rose': _c(350, 44, 52)},
   );
 
-  /// The icon and colour of a category, or null for one of your own.
+  /// The icon and colour you chose for a category.
+  (Ico, Color)? _own(String c) {
+    final x = ownLook(c), i = Ico.values.asNameMap()[x?['icon']], h = hues[x?['hue']], was = _known(c);
+    return i == null && h == null ? null : (i ?? was?.$1 ?? Ico.tag, h ?? was?.$2 ?? violet);
+  }
+
+  /// The icon and colour that a built-in category starts with.
   (Ico, Color)? _known(String c) => switch (c) {
     'Eating out and delivery' => (Ico.food, hue('orange')),
     'Shopping' => (Ico.bag, violet),
@@ -38,10 +45,10 @@ class Look extends ThemeExtension<Look> {
     'Fuel and car' => (Ico.car, hue('amber')),
     'Travel and entertainment' => (Ico.plane, hue('sky')),
     'Health' => (Ico.heart, hue('rose')),
-    'Household bills' => (Ico.home, hue('sand')),
-    'Education' => (Ico.list, hue('blue')),
-    'Personal care' => (Ico.sun, hue('pink')),
-    'Gifts and donations' => (Ico.star, hue('green')),
+    'Household bills' => (Ico.bolt, hue('sand')),
+    'Education' => (Ico.cap, hue('blue')),
+    'Personal care' => (Ico.cut, hue('pink')),
+    'Gifts and donations' => (Ico.gift, hue('green')),
     'Wedding' => (Ico.star, hue('pink')),
     'House move' => (Ico.key, hue('sand')),
     'One-off purchase' => (Ico.star, primary),
@@ -54,7 +61,7 @@ class Look extends ThemeExtension<Look> {
     'Investment money back' => (Ico.down, hue('teal')),
     _ => null,
   };
-  (Ico, Color)? sign(String c) => _known(c) ?? (c.endsWith('family') && (c.startsWith('Sent to') || c.startsWith('From')) ? (Ico.heart, hue('pink')) : null);
+  (Ico, Color)? sign(String c) => _own(c) ?? _known(c) ?? (c.endsWith('family') && (c.startsWith('Sent to') || c.startsWith('From')) ? (Ico.heart, hue('pink')) : null);
   Color of(String category) => sign(category)?.$2 ?? hue('grey');
   (Ico, Color) signOf(Entry e) =>
       sign(e.category) ??

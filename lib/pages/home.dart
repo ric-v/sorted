@@ -13,6 +13,7 @@ import '../sheets/others.dart';
 import '../sheets/own.dart';
 import '../sheets/payment.dart';
 import '../sheets/sheet.dart';
+import '../sheets/when.dart';
 import '../words.dart';
 import 'plan.dart' show PlanTiles;
 
@@ -51,7 +52,7 @@ List<Widget> homePage(BuildContext context) {
   };
   return [
     if (b.isNew) const Welcome(),
-    MonthSteps(app),
+    MonthSteps(app, days: true),
     Center(
       child: Padding(
         padding: const EdgeInsets.only(top: 10),
@@ -104,8 +105,11 @@ class _LegendButton extends StatelessWidget {
 }
 
 class MonthSteps extends StatelessWidget {
-  const MonthSteps(this.app, {super.key});
+  const MonthSteps(this.app, {super.key, this.days = false});
   final App app;
+
+  /// The picker under the name offers days too.
+  final bool days;
   @override
   Widget build(BuildContext context) {
     final b = app.book, m = app.month;
@@ -114,7 +118,14 @@ class MonthSteps extends StatelessWidget {
       children: [
         Key2(Ico.left, 'Previous month', b.all.isEmpty || m.compareTo(b.all.last.day.substring(0, 7)) <= 0 ? null : () => app.step(-1)),
         const SizedBox(width: 8),
-        SizedBox(width: 150, child: Txt(monthYear(m), weight: 550, align: TextAlign.center)),
+        Press(
+          onTap: () => openMonthPicker(context, days: days),
+          label: '${monthYear(m)}, choose another',
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 166, minHeight: 44),
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [Txt(monthYear(m), weight: 550), const SizedBox(width: 6), RotatedBox(quarterTurns: 1, child: Sign(Ico.right, size: 16, color: context.look.quiet))]),
+          ),
+        ),
         const SizedBox(width: 8),
         Key2(Ico.right, 'Next month', m == b.thisMonth ? null : () => app.step(1)),
       ],
@@ -215,7 +226,7 @@ class _LookState extends State<_Look> {
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                 child: switch (at) {
                   0 => _Trend(widget.month),
-                  1 => _Calendar(widget.month),
+                  1 => DayGrid(widget.month),
                   2 => FlowBars(widget.month),
                   _ => MonthBars(Book.byMonth(context.app.book.all), widget.month, context.act.showMonth),
                 },
@@ -272,9 +283,11 @@ class _Trend extends StatelessWidget {
   }
 }
 
-class _Calendar extends StatelessWidget {
-  const _Calendar(this.month);
+/// The days of a month, darker where more was spent. A tap opens the day, or gives it to [pick].
+class DayGrid extends StatelessWidget {
+  const DayGrid(this.month, {super.key, this.pick});
   final String month;
+  final ValueChanged<String>? pick;
   @override
   Widget build(BuildContext context) {
     final b = context.app.book, l = context.look, by = Book.byDay(b.spendingIn(month)), most = by.values.fold(1, max);
@@ -291,7 +304,7 @@ class _Calendar extends StatelessWidget {
               () {
                 final d = '$month-${two(i)}', v = max(0, by[d] ?? 0), later = d.compareTo(b.today) > 0;
                 return Press(
-                  onTap: later ? null : () => openDay(context, d),
+                  onTap: later ? null : () => pick != null ? pick!(d) : openDay(context, d),
                   scale: .92,
                   radius: 12,
                   label: '${dayMonth(d)}${v > 0 ? ' ${r0(v)}' : ''}',

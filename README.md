@@ -21,6 +21,8 @@ Everything else works everywhere: search, tagging, review, budgets and plans. Wh
 ## What it does
 
 - **Captures payments** from the apps you switch on, and from bank SMS if you allow it. The same payment told by two apps is counted once.
+- **Any month or day**: tap the month above the ring on Home.
+- **Your own categories**: make new ones and change the name, icon and colour of any. Hide what you never use, or remove one of yours and move its payments. In `finance.json` a renamed category keeps its first name; what you changed is in `settings`, under `cat:` and that name.
 - **Reads statements** of bank accounts and credit cards, as PDF (with a password too), Excel or CSV. It checks the payments against the balances or totals on the statement, shows you what it read before it adds anything, and does not add a payment twice. You can choose several files at once, from different banks. The browser version reads Excel and CSV only.
 - **Asks for a tag** when it does not know a payment, and passes the tag on to payments that look alike.
 - **Plans**: safe to spend today, budget, payday steps, loans, investments and net worth, subscriptions, weekly summary, shared costs, F&O results and an Indian tax estimate. You can type in your take-home pay, limits, loans, what you own and your yearly salary.

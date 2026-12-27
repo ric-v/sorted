@@ -84,6 +84,8 @@ class FakeDevice extends Device {
   @override
   Future<bool> category(String name) async => _do(() => (ledger.d['cats'] as List).add(name));
   @override
+  Future<bool> moveCategory(String from, String to, Map<String, Json> rows) async => _do(() => ledger.moveCategory(from, to, rows, now));
+  @override
   Future<void> markSorted(String id) async => _do(() => ledger.markSorted(id, now));
   @override
   Future<int> similar(String id) async {

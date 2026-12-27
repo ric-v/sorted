@@ -17,13 +17,18 @@ const _in = ['Salary', 'Other money in', 'Interest', 'Money in'], _investing = [
 const fixed = {'Rent', 'Car loan EMI', 'Insurance'};
 const noCategory = 'No category yet';
 
-String categoryName(String c) => switch (c) {
+/// The name to show: yours when you changed it.
+String categoryName(String c) => switch (str(ownLook(c), 'name')) {
+  '' => plainName(c),
+  final own => own,
+};
+String plainName(String c) => switch (c) {
   'Card bill (itemised)' => 'Card bill payment',
   'To confirm' => 'Unidentified',
   'Car loan EMI' => 'Loan EMI',
   _ => c,
 };
-String shortName(String c) => switch (c) {
+String shortName(String c) => str(ownLook(c), 'name').isNotEmpty ? categoryName(c) : switch (c) {
   'Eating out and delivery' => 'Eating out',
   subscriptions => 'Subscriptions',
   noDetails => 'Card bills',
@@ -54,7 +59,7 @@ class Entry {
   int get signed => out ? mine : -mine;
   List<String> get tagList => [for (final t in tags.split(',')) if (t.trim().isNotEmpty) t.trim()];
 
-  late final Group group = _oneOffs.contains(category)
+  late final Group group = groupOf(category) == 'one_off'
       ? Group.oneOff
       : isFamily(category)
       ? Group.family
@@ -116,6 +121,7 @@ typedef Debt = ({Entry entry, int index, Json part});
 /// Everything the screens show, worked out from the ledger and the data file. Amounts are in paise unless a name says rupees.
 class Book {
   Book(this.s, this.hist) {
+    readLooks(map(s, 'prefs'));
     _build();
   }
 
@@ -201,9 +207,9 @@ class Book {
   late final List<String> categories = allCategories.where((c) => c == loose || !hidden.contains(c)).toList();
   late final Set<String> hidden = {for (final c in pref('hiddenCats') is List ? pref('hiddenCats') as List : const []) '$c'};
   late final List<String> allCategories = [
-    ...builtIn.where((c) => !eventCategories.contains(c) || (list(hist, 'cats') ?? const []).contains(c)),
+    ...builtIn.where((c) => !eventCategories.contains(c) || [...?list(hist, 'cats'), ...?list(s, 'cats')].contains(c)),
     ...{for (final c in [...?list(hist, 'cats'), ...?list(s, 'cats')]) '$c'}.where((c) => !builtIn.contains(c) && c != noDetails && !_oneOffs.contains(c) && !_in.contains(c) && !_investing.contains(c) && !_moves.contains(c) && !isFamily(c)),
-  ];
+  ].where((c) => !isGone(c)).toList();
   late final String sentToFamily = [for (final c in section('categories')) str(c, 'name')].where((c) => isFamily(c) && c.startsWith('Sent')).firstOrNull ?? 'Sent to family';
 
   /// A statement row can also be money in, an investment or a transfer.
@@ -303,6 +309,7 @@ class Book {
     for (final n in limits.keys) {
       if (!rows.any((r) => r.name == n)) rows.add(BudgetRow(n, [n], const [], real(map(limits, n), 'limit'), '', 0));
     }
+    rows.removeWhere((r) => r.payees.isEmpty && r.categories.isNotEmpty && r.categories.every(isGone));
     // Someone else's share is already taken off the limit, but the full payment leaves the account. So the page shows the full cost.
     final share = (map(planned, 'fixed_costs') ?? const {}).values.fold(0.0, (t, v) => v is num && v < 0 ? t - v : t);
     for (final r in rows) {

@@ -1,7 +1,7 @@
 name: sorted
 description: Finds your payments, sorts them, and keeps them in one file you own.
 publish_to: none
-version: 0.6.0+19
+version: 0.7.0+20
 environment:
   sdk: ^3.14.4
 dependencies:

@@ -189,7 +189,7 @@ class _CardState extends State<_Card> {
           children: [
             Txt('${dayName(b, e.day)}${e.account.isEmpty ? '' : ' · ${e.account}'}', color: context.look.quiet, align: TextAlign.center),
             FittedBox(fit: BoxFit.scaleDown, child: Txt(rs(e.paise), size: 42, weight: 600, height: 1.3, spacing: -.02)),
-            Txt(e.payee.isNotEmpty ? categoryName(e.payee) : e.out ? 'Unknown payee' : 'Money received', size: 19, weight: 550, height: 1.35, align: TextAlign.center),
+            Txt(e.payee.isNotEmpty ? plainName(e.payee) : e.out ? 'Unknown payee' : 'Money received', size: 19, weight: 550, height: 1.35, align: TextAlign.center),
             if (e.text.isNotEmpty) ...[
               Link(alert ? 'Hide the alert' : 'See the alert', () => setState(() => alert = !alert), middle: true),
               Unfold(open: alert, child: Txt.quiet(e.text, align: TextAlign.center)),

@@ -261,18 +261,3 @@ class _AccountsState extends State<_Accounts> {
 }
 
 const _common = {'SBI', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'Kotak', 'PNB', 'Bank of Baroda', 'Canara Bank', 'Union Bank', 'IDFC Bank', 'IndusInd Bank', 'Yes Bank', 'HDFC card', 'ICICI card', 'SBI card', 'Axis card'};
-
-// ---- Categories ----
-
-/// Switches categories you never use off. Payments that have one keep it.
-class CategorySwitches extends StatelessWidget {
-  const CategorySwitches({super.key});
-  @override
-  Widget build(BuildContext context) {
-    final app = context.app, b = app.book;
-    return Pills([
-      for (final c in b.allCategories)
-        if (c != loose) Pill(categoryName(c), () => app.device.pref('hiddenCats', b.hidden.contains(c) ? ([...b.hidden]..remove(c)) : [...b.hidden, c]), on: !b.hidden.contains(c)),
-    ]);
-  }
-}

@@ -1,3 +1,5 @@
+import 'json.dart';
+
 const loose = 'Other day-to-day', subscriptions = 'Internet, rentals, subscriptions', noDetails = 'Card bills without details';
 const _transfer = {'Own transfer', 'Card bill (itemised)'}, _income = {'Salary', 'Interest', 'Other money in'}, _investing = {'Investment', 'Investment money back'};
 const _oneOff = {'Wedding', 'House move', 'One-off purchase', 'One-off money back', 'To confirm'};
@@ -18,6 +20,18 @@ const startCategories = [
   'One-off purchase', 'One-off money back', 'To confirm', 'Sent to family', 'From family', 'Investment', 'Investment money back', 'Salary', 'Interest', 'Other money in', 'Own transfer', 'Card bill (itemised)',
 ];
 
+/// What you changed about categories: name, icon, colour, and whether one counts as one-off. The key is the name in the file, which never changes, so that payments, limits and rules keep their category.
+Map<String, Json> _own = const {};
+Json? ownLook(String c) => _own[c];
+String lookId(String c) => 'cat:$c';
+
+/// Takes the changes from the settings kept in the ledger. Call it before anything counts or names categories.
+void readLooks(Json? prefs) => _own = {
+  for (final MapEntry(:key, :value) in (prefs ?? const {}).entries)
+    if (key.startsWith('cat:') && value is Map && value['value'] is Map) key.substring(4): (value['value'] as Map).cast<String, dynamic>(),
+};
+bool isGone(String c) => yes(_own[c], 'gone');
+
 /// How a category counts, by the group names in finance.json.
 String groupOf(String c) => _transfer.contains(c)
     ? 'transfer'
@@ -27,6 +41,6 @@ String groupOf(String c) => _transfer.contains(c)
     ? 'investing'
     : isFamily(c)
     ? 'family'
-    : _oneOff.contains(c)
+    : _oneOff.contains(c) || yes(_own[c], 'oneOff')
     ? 'one_off'
     : 'everyday';

@@ -7,8 +7,8 @@ import '../core/json.dart';
 import '../icons.dart';
 import '../look.dart';
 import '../parts.dart';
+import '../sheets/categories.dart';
 import '../sheets/drive.dart';
-import '../sheets/others.dart';
 import '../sheets/own.dart';
 import '../sheets/payment.dart';
 import '../sheets/sheet.dart';
@@ -36,9 +36,8 @@ List<Widget> setupPage(BuildContext context) {
       Pills([Btn('Choose', () => openAccounts(context))]),
     ]),
     Fold('Your categories', right: '${added.length} added', [
-      const Txt.quiet('Tap one you never use to switch it off. Payments that have it keep it.'),
-      const CategorySwitches(),
-      Pills([Btn('New category', () => openNewCategory(context))]),
+      const Txt.quiet('Tap one to change its name, icon or colour, or to hide it.'),
+      const OwnCategories(),
     ]),
     _yourData(context),
     if (app.device.captures) ...[

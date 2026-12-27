@@ -204,6 +204,16 @@ class Ledger {
     if (yes(x, 'out')) box('payees')[pk] = c;
   }
 
+  /// Gives the payments of one category another one. [rows] has their ids with what [edit] needs. Payees remembered with the old one follow.
+  void moveCategory(String from, String to, Map<String, Json> rows, int now) {
+    for (final MapEntry(key: id, value: x) in rows.entries) {
+      edit(id, {...x, 'category': to}, false, now);
+    }
+    for (final k in ['payees', 'hrules']) {
+      box(k).updateAll((_, c) => c == from ? to : c);
+    }
+  }
+
   /// A monthly limit you set for a budget line. It reaches the shared file with the next save.
   void limit(Json x, int now) {
     final v = real(x, 'limit', double.nan), line = str(x, 'category');
