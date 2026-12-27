@@ -91,6 +91,9 @@ class _File {
 
   /// A report on investments, instead of payments.
   Report? report;
+
+  /// Rupees for a dollar, as typed.
+  late final rate = TextEditingController(text: numberText(report?.rate ?? 0));
   String year = '';
   bool get toCheck => s != null && s!.doubts.isNotEmpty && !seen;
   bool get ready => (s != null || report != null) && account.isNotEmpty && !toCheck;
@@ -471,7 +474,7 @@ class _StatementsState extends State<_Statements> {
     final mine = {if (r.source.isNotEmpty) r.source, if (f.account.isNotEmpty) f.account, for (final h in b.section('holdings')) if (str(h, 'source').isNotEmpty && h['source'] != cas && h['source'] != fundCas) str(h, 'source'), ...brokers.take(6)};
     final y = int.parse(b.today.substring(0, 4)) - (b.today.substring(5, 7).compareTo('04') < 0 ? 1 : 0);
     return [
-      SheetTop(r.holdings.isEmpty ? 'Check your profits' : 'Check your investments', above: f.name),
+      SheetTop(r.source == ais ? 'Check your income' : r.holdings.isEmpty ? 'Check your profits' : 'Check your investments', above: f.name),
       const SizedBox(height: 10),
       Facts([
         if (r.holdings.isNotEmpty) ...[
@@ -479,7 +482,7 @@ class _StatementsState extends State<_Statements> {
           for (final x in by.entries) Fact(x.key, r0(x.value.fold(0.0, (t, h) => t + h.value) * 100), detail: many(x.value.length, 'investment')),
         ],
         if (r.results.isNotEmpty) ...[
-          Fact('Profits up to', dayMonYear(r.day), detail: r.yearSaid ? '' : 'The report has no dates'),
+          Fact(r.source == ais ? 'Income up to' : 'Profits up to', dayMonYear(r.day), detail: r.yearSaid ? '' : 'The report has no dates'),
           for (final x in gains.entries) Fact(gainNames[x.key]!, '${x.value < 0 ? '' : '+'}${r0(x.value * 100)}', color: x.value < 0 ? l.bad : null),
           if (charges > 0) Fact('Charges and taxes', r0(-charges * 100)),
         ],
@@ -495,9 +498,19 @@ class _StatementsState extends State<_Statements> {
           ],
         ),
       ),
-      if (unknown > 0) const Note('Statements of CDSL and NSDL do not say what you paid for shares. Add the holdings report of your broker too, and the gain shows as well.', line: 'What you paid is partly missing', inset: 4),
+      if (r.rate != null) ...[
+        const SizedBox(height: 14),
+        Field(label: 'Rupees for a dollar', text: f.rate, number: true, changed: (v) {
+          final x = amountOf(v);
+          if (x != null && x > 20 && x < 500) setState(() => f.report = r.at(x));
+        }),
+        const Note('The report is in dollars. The app has no internet access, so this rate is a guess. Type the one of today, and the figures above follow.', line: 'Where the rate comes from', inset: 4),
+      ],
+      if (r.source == epf) const Note('Your part and your employer’s part, with interest. The pension part is left out, because it only counts towards a monthly pension.', line: 'What is counted', inset: 4),
+      if (r.source == ais) const Note('Interest and dividends that banks and companies reported to the tax office. They go into the tax estimate, and take the place of dividends from broker reports of the same year.', line: 'What is counted', inset: 4),
+      if (unknown > 0 && r.isCas) const Note('Statements of CDSL and NSDL do not say what you paid for shares. Add the holdings report of your broker too, and the gain shows as well.', line: 'What you paid is partly missing', inset: 4),
       if (r.guessed) const Note('Some profits were sorted into equity or other funds, or into short or long term, by their name or without dates. This changes the tax estimate, not the totals.', line: 'How the kinds of profit were told apart', inset: 4),
-      if (!r.isCas) ...[
+      if (!r.named) ...[
         const Padding(padding: EdgeInsets.only(top: 18), child: Txt('Whose report is it?', weight: 550)),
         Pills([for (final a in mine) Pill(a, () => pick(a), on: a == f.account), Pill('Another', () => setState(() => other = !other), icon: Ico.search)]),
         if (other) ...[

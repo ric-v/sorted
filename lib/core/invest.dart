@@ -1,22 +1,26 @@
 import 'dart:math';
 
+import 'currency.dart';
 import 'json.dart';
 import 'statement.dart';
 import 'tables.dart';
 
 // Reads what you own and what you made: consolidated account statements (CAS) as PDF, and the reports of any broker as Excel or CSV.
 
-const shares = 'indian_equity', funds = 'mutual_fund', usShares = 'us_equity';
+const shares = 'indian_equity', funds = 'mutual_fund', usShares = 'us_equity', retirement = 'retirement', crypto = 'crypto';
 
 /// The two kinds of account statement. A depository's has everything held in demat accounts and folios, a registrar's only fund folios.
 const cas = 'CAS', fundCas = 'Fund CAS';
+
+/// The passbook of the provident fund, the pension statement, and the tax office's list of income.
+const epf = 'EPF', nps = 'NPS', ais = 'AIS';
 
 /// One thing you own, in rupees. [invested] is null where the report does not say what you paid.
 class Holding {
   Holding(this.name, {this.isin = '', this.type = '', this.asset = '', required this.units, this.invested, required this.value, this.price, this.pledged = 0});
   final String name, isin, type;
 
-  /// One of the three kinds that the app knows, or empty for bonds and others.
+  /// One of the kinds that the app knows, or empty for bonds and others.
   final String asset;
 
   /// 0 when the report does not say it.
@@ -25,7 +29,7 @@ class Holding {
 }
 
 /// What kind of profit it is, which decides how it is taxed.
-enum Gain { sharesLong, sharesShort, otherLong, otherShort, fundsLong, fundsShort, options, futures, commodityOptions, commodityFutures, intraday, dividends, usLong, usShort, usDividends, foreignTax, debtLong, debtShort }
+enum Gain { sharesLong, sharesShort, otherLong, otherShort, fundsLong, fundsShort, options, futures, commodityOptions, commodityFutures, intraday, dividends, usLong, usShort, usDividends, foreignTax, debtLong, debtShort, crypto, cryptoLoss, interest }
 
 /// Everything from mutual funds.
 const fundGains = {Gain.fundsLong, Gain.fundsShort, Gain.debtLong, Gain.debtShort};
@@ -33,6 +37,7 @@ const fundGains = {Gain.fundsLong, Gain.fundsShort, Gain.debtLong, Gain.debtShor
 const gainNames = {
   Gain.sharesLong: 'Shares held over a year', Gain.sharesShort: 'Shares held up to a year', Gain.otherLong: 'Gold and other ETFs, long term', Gain.otherShort: 'Gold and other ETFs, short term', Gain.debtLong: 'Other funds, long term', Gain.debtShort: 'Other funds, short term', Gain.fundsLong: 'Equity funds held over a year', Gain.fundsShort: 'Equity funds held up to a year',
   Gain.options: 'Options', Gain.futures: 'Futures', Gain.commodityOptions: 'Commodity options', Gain.commodityFutures: 'Commodity futures', Gain.intraday: 'Intraday shares', Gain.dividends: 'Dividends',
+  Gain.crypto: 'Crypto sold at a profit', Gain.cryptoLoss: 'Crypto sold at a loss', Gain.interest: 'Bank interest',
   Gain.usLong: 'US shares, long term', Gain.usShort: 'US shares, short term', Gain.usDividends: 'Dividends from the US', Gain.foreignTax: 'Tax taken in the US',
 };
 
@@ -46,7 +51,7 @@ class Result {
 }
 
 class Report {
-  Report({required this.source, required this.day, this.holdings = const [], this.results = const [], this.checked = false, this.yearSaid = true, this.guessed = false, this.allFunds = false});
+  Report({required this.source, required this.day, this.holdings = const [], this.results = const [], this.checked = false, this.yearSaid = true, this.guessed = false, this.allFunds = false, this.rate});
 
   /// CAS, Fund CAS, or the broker. Empty when the report does not say whose it is.
   final String source;
@@ -67,6 +72,29 @@ class Report {
 
   /// It has the profits on mutual funds of all brokers, not only its own.
   final bool allFunds;
+
+  /// Rupees for a dollar, where the report was in dollars.
+  final double? rate;
+
+  /// The same report with another rate.
+  Report at(double to) {
+    final by = to / rate!;
+    double? x(double? v) => v == null ? null : v * by;
+    return Report(
+      source: source, day: day, checked: checked, yearSaid: yearSaid, guessed: guessed, allFunds: allFunds, rate: to,
+      holdings: [for (final h in holdings) Holding(h.name, isin: h.isin, type: h.type, asset: h.asset, units: h.units, invested: x(h.invested), value: h.value * by, price: x(h.price), pledged: h.pledged * by)],
+      results: [
+        for (final r in results)
+          Result(r.gain, r.year, r.month)
+            ..profit = r.profit * by
+            ..charges = r.charges * by
+            ..trades = r.trades,
+      ],
+    );
+  }
+
+  /// It says itself whose it is.
+  bool get named => isCas || source == epf || source == nps || source == ais;
   bool get isCas => source == cas || source == fundCas;
   double get value => holdings.fold(0, (t, h) => t + h.value);
 }
@@ -94,7 +122,7 @@ double? numberIn(String s) {
   return m[1]!.contains(RegExp('[-−–(]')) || m[2]!.contains(RegExp('[-−–]')) ? -v : v;
 }
 
-final _whole = RegExp(r'^([+\-−–(]?)\s*(?:₹|Rs\.?|INR)?\s*([+\-−–]?)\s*(\d[\d,]*(?:\.\d+)?|\.\d+)\s*\)?$');
+final _whole = RegExp(r'^([+\-−–(]?)\s*(?:₹|Rs\.?|INR|US\$|\$|USD)?\s*([+\-−–]?)\s*(\d[\d,]*(?:\.\d+)?|\.\d+)\s*\)?$');
 bool _near(double a, double b, [double by = 0]) => (a - b).abs() <= max(by, b.abs() * .0005 + .02);
 
 /// Prices are printed with two to four decimals, so units times price is only about the value.
@@ -300,20 +328,20 @@ final _headings = <(_Is?, RegExp)>[
   (_Is.short, _p(r'^short.?term|^stcg')),
   (_Is.longPlain, _p(r'^long.?term.*without|^ltcg.*without')),
   (_Is.long, _p(r'^long.?term|^ltcg')),
-  (_Is.profit, _p(r'^(net )?(reali[sz]ed|booked) ?(p&l|p/l|pnl|profit|gain)|^(net |total |gross )?(profit|p&l|p/l|pnl)( ?(/|and|&|or) ?loss)?\b|^(capital |total )?gains?( ?/ ?loss)?$|^gain ?/ ?loss')),
+  (_Is.profit, _p(r'^income from transfer|^(net )?(reali[sz]ed|booked) ?(p&l|p/l|pnl|profit|gain)|^(net |total |gross )?(profit|p&l|p/l|pnl)( ?(/|and|&|or) ?loss)?\b|^(capital |total )?gains?( ?/ ?loss)?$|^gain ?/ ?loss')),
   (_Is.charge, _p(r'^(brokerage|exchange transaction|transaction charge|ipft|sebi|cgst|sgst|igst|gst|stamp|stt|ctt|security transaction|securities transaction|other charge|total charges|charges)')),
   (_Is.buy, _p(r'^(total )?(buy|purchase|acquisition|entry)[a-z ]*(value|amount|cost)|^cost of acquisition')),
-  (_Is.sell, _p(r'^(total )?(sell|sale|exit|redeem|redemption)[a-z ]*(value|amount|consideration)|^sale consideration')),
+  (_Is.sell, _p(r'^(total )?(sell|sale|exit|redeem|redemption)[a-z ]*(value|amount|consideration)|^(sale )?consideration')),
   (null, _p(r'^(buy|sell|sale|purchase|redeem|redemption|entry|exit)[a-z ]*(price|rate|nav|qty|quantity|units)$')),
   (_Is.average, _p(r'av(era)?g|^cost price|^buy price|^cost per|^purchase price|^unit cost')),
-  (_Is.invested, _p(r'^(total )?(invest|cost value|cost$|total cost|buy value|purchase value|holding cost|value at cost|amount invested|book value)|^inv\.? ?(val|amt|amount)|value at cost|^cost of holding')),
+  (_Is.invested, _p(r'^(total )?(invest|cost value|cost$|total cost|buy value|purchase value|holding cost|value at cost|amount invested|book value)|^inv\.? ?(val|amt|amount)|value at cost|^cost of holding|^cost basis')),
   (_Is.more, _p(r'pledged|^t1|t\+1|unsettled|collateral')),
   (null, _p(r'long.?term|lock|blocked|earmark|^free|in transit|frozen')),
   (_Is.units, _p(r'^(quantity available|available q|total q|net q|holding q|balance|closing unit|units?$|no\.? of (units|shares)|qty|quantity|shares$|unit balance|matched q|units (held|sold))')),
   (_Is.price, _p(r'ltp|cmp|last (traded )?price|current (market )?(price|nav|rate)|market (price|rate)|closing price|close price|^nav\b|^price$|latest nav|previous clos|prev')),
   (_Is.value, _p(r'^(current|market|present|holding|closing|total|cur\.?) ?(market )?val|^value|^valuation|market value|^mkt')),
   (_Is.folio, _p(r'folio')),
-  (_Is.name, _p(r'^(stock|scrip|trading|trade)?[ _]?symbol|^(stock|scrip|scheme|fund|company|security|instrument|share|script|contract|mutual fund)( name)?$|^name|^(scrip|security|company|scheme|instrument)[ /]|description|^particulars|asset name')),
+  (_Is.name, _p(r'^(stock|scrip|trading|trade)?[ _]?symbol|^(stock|scrip|scheme|fund|company|security|instrument|share|script|contract|mutual fund)( name)?$|^name|^(scrip|security|company|scheme|instrument)[ /]|description|^particulars|asset name|^(crypto|coin|token|asset|vda)( ?(name|currency|asset))?$')),
   (_Is.type, _p(r'^sector|instrument type|^category|sub.?category|asset (class|type)|^type|industry')),
 ];
 
@@ -329,7 +357,8 @@ final _brokers = <(String, RegExp)>[
   ('ICICI Direct', _p(r'icici ?direct|icici securities')), ('HDFC Securities', _p(r'hdfc (securities|sky)|hdfcsec')), ('Kotak Securities', _p(r'kotak (securities|neo)|kotaksecurities')), ('SBI Securities', _p('sbi ?(securities|cap)|sbicapsec')),
   ('Axis Direct', _p('axis ?(direct|securities)')), ('5paisa', _p('5 ?paisa')), ('Motilal Oswal', _p(r'motilal oswal financial|\bmofsl\b|riise')), ('Sharekhan', _p('sharekhan')), ('Paytm Money', _p('paytm ?money')), ('Fyers', _p('fyers')),
   ('Nuvama', _p('nuvama|edelweiss (broking|wealth)')), ('IIFL', _p('iifl')), ('Kuvera', _p('kuvera|arevuk')), ('ET Money', _p('et ?money')), ('Scripbox', _p('scripbox')), ('MF Central', _p('mf ?central')), ('Alice Blue', _p('alice ?blue')), ('Geojit', _p('geojit')),
-  ('Anand Rathi', _p('anand ?rathi')), ('Nirmal Bang', _p('nirmal ?bang')), ('Choice', _p('choice (equity|broking)|finx')), ('Samco', _p('samco')), ('Shoonya', _p('shoonya|finvasia')), ('Religare', _p('religare')), ('Bajaj Broking', _p('bajaj (broking|financial securities)')),
+  ('Anand Rathi', _p('anand ?rathi')), ('Nirmal Bang', _p('nirmal ?bang')), ('CoinDCX', _p('coin ?dcx')), ('CoinSwitch', _p('coin ?switch')), ('WazirX', _p('wazir ?x')), ('ZebPay', _p('zeb ?pay')), ('Mudrex', _p('mudrex')), ('KoinX', _p('koin ?x')), ('Binance', _p('binance')), ('Delta Exchange', _p('delta exchange')),
+  ('Vested', _p(r'\bvested\b')), ('Interactive Brokers', _p(r'interactive brokers|\bibkr\b')), ('Charles Schwab', _p('schwab')), ('Fidelity', _p(r'\bfidelity (investments|brokerage|netbenefits)|netbenefits')), ('Morgan Stanley', _p(r'stockplan ?connect|morgan stanley at work')), ('Choice', _p('choice (equity|broking)|finx')), ('Samco', _p('samco')), ('Shoonya', _p('shoonya|finvasia')), ('Religare', _p('religare')), ('Bajaj Broking', _p('bajaj (broking|financial securities)')),
 ];
 
 /// The brokers to choose from when a report does not name one.
@@ -340,7 +369,7 @@ typedef _Table = ({Map<_Is, int> at, List<int> more, List<int> charges, String a
 
 /// Titles that say what the table below them is about.
 final _telling = _p(r'term|intra|f&o|fno|future|option|commodit|mutual|\bmf\b|fund|equity|stock|share|\betf|reali|currency|debt|bond|holding|specul');
-final _dollar = _p(r'\$|\busd\b');
+final _dollar = _p(r'\$|\busd\b'), _coin = _p(r'\bcrypto|\bcoins?\b(?! *(?:by|zerodha))|\btokens?\b|\bvda\b|virtual digital'), _exchanges = const {'CoinDCX', 'CoinSwitch', 'WazirX', 'ZebPay', 'Mudrex', 'KoinX', 'Binance', 'Delta Exchange'};
 
 /// Reads holdings or profits from the rows of a file. Null when it has neither, such as a bank statement.
 Report? fromRows(List<List<String>> cells, String today, {String file = ''}) {
@@ -349,7 +378,7 @@ Report? fromRows(List<List<String>> cells, String today, {String file = ''}) {
     if (r != null) return r;
   }
   final tables = <_Table>[], notes = <List<String>>[];
-  var sheet = '', section = <String>[], head = <String>[];
+  var sheet = '', section = <String>[], head = <String>[], dollars = false, coins = false;
   _Table? on;
   for (final r in cells) {
     final full = [for (final c in r) if (c.isNotEmpty) c];
@@ -367,7 +396,8 @@ Report? fromRows(List<List<String>> cells, String today, {String file = ''}) {
       for (final (i, x) in roles.indexed) {
         if (x != null) at.putIfAbsent(x, () => i);
       }
-      if (_dollar.hasMatch(full.join(' '))) throw const StatementProblem('This report is in dollars, which Sorted cannot read yet.');
+      dollars = dollars || _dollar.hasMatch(full.join(' '));
+      coins = coins || full.any(_coin.hasMatch);
       on = (at: at, more: [for (final (i, x) in roles.indexed) if (x == _Is.more) i], charges: [for (final (i, x) in roles.indexed) if (x == _Is.charge) i], about: '$sheet ${section.lastWhere(_telling.hasMatch, orElse: () => '')}', rows: []);
       tables.add(on);
       head = r;
@@ -388,7 +418,10 @@ Report? fromRows(List<List<String>> cells, String today, {String file = ''}) {
       notes.add([sheet, ...full]);
       continue;
     }
-    if (head.join() != r.join()) on.rows.add(r);
+    if (head.join() != r.join()) {
+      on.rows.add(r);
+      dollars = dollars || full.any((c) => c == 'USD' || c.startsWith(r'$'));
+    }
   }
   if (tables.isEmpty) return null;
   final said = notes.map((n) => n.join(' ')).join('\n'), titles = tables.map((t) => t.about).join(' ');
@@ -396,16 +429,20 @@ Report? fromRows(List<List<String>> cells, String today, {String file = ''}) {
   bool sold(_Table t) => t.at.containsKey(_Is.sell) || t.at.containsKey(_Is.sellDay) || t.at.containsKey(_Is.short) || t.at.containsKey(_Is.profit) && t.at.containsKey(_Is.buy);
   final gains = [for (final t in tables) if (sold(t) && !(_p('unreali[sz]ed').hasMatch(t.about))) t], own = [for (final t in tables) if (!sold(t)) t];
   if (gains.isNotEmpty) {
-    final r = _profits(gains, notes, source, today, file);
-    if (r != null) return r;
+    final r = _profits(gains, notes, source, today, file, abroad: dollars, coins: coins || _exchanges.contains(source));
+    if (r != null) return dollars ? _inRupees(r) : r;
   }
-  final held = _holdings(own);
+  final held = _holdings(own, asset: coins || _exchanges.contains(source) ? crypto : dollars ? usShares : null);
   if (held.isEmpty) return null;
   final sums = [for (final n in notes) for (final c in n.skip(1)) numberIn(c)].nonNulls.toList(), sum = held.fold(0.0, (t, h) => t + h.value);
   final checked = sums.any((v) => _near(v, sum, .01 * held.length + 1)) || {for (final h in held) h.asset}.every((a) => sums.any((v) => _near(v, held.where((h) => h.asset == a).fold(0.0, (t, h) => t + h.value), .01 * held.length + 1)));
   final day = [for (final m in _p(r'\b(?:as on|as of|as at|date)\b[\s:]*(.{6,24})').allMatches('$file\n$said\n$titles')) dayIn(m[1]!)].where((d) => d.isNotEmpty && d.compareTo(today) <= 0).firstOrNull;
-  return Report(source: source, day: day ?? today, holdings: held, checked: checked, yearSaid: day != null);
+  final r = Report(source: source, day: day ?? today, holdings: held, checked: checked, yearSaid: day != null);
+  return dollars ? _inRupees(r) : r;
 }
+
+/// Turns dollars into rupees with the rate in the app, which can be corrected before the report is added.
+Report _inRupees(Report r) => Report(source: r.source, day: r.day, holdings: r.holdings, results: r.results, checked: r.checked, yearSaid: r.yearSaid, guessed: r.guessed, rate: 1).at(dollarRate);
 
 /// Whether each table adds up to a figure in the report, as a whole or by its kinds of profit.
 bool _printed(List<Map<Gain, double>> tables, List<double> printed) {
@@ -487,7 +524,9 @@ Report? _taxPack(List<List<String>> cells, String today, String source) {
 /// Kite's own short headings.
 bool _isKite(_Table t) => t.at.containsKey(_Is.average) && t.at.containsKey(_Is.price) && t.rows.isNotEmpty && !t.at.containsKey(_Is.isin) && t.about.trim().isEmpty && t.at[_Is.name] == 0 && t.at[_Is.units] == 1 && t.at[_Is.average] == 2 && t.at[_Is.price] == 3;
 
-List<Holding> _holdings(List<_Table> tables) {
+/// With [asset], everything is of that kind.
+List<Holding> _holdings(List<_Table> tables, {String? asset}) {
+  final every = asset;
   final all = <Holding>[], seen = <String>{};
   for (final t in tables) {
     final here = <Holding>[], fundTable = _p(r'mutual|\bmf\b|scheme').hasMatch(t.about) || t.at.containsKey(_Is.folio);
@@ -506,8 +545,8 @@ List<Holding> _holdings(List<_Table> tables) {
       }
       final value = value0 ?? units * (n(_Is.price) ?? 0), invested = paid ?? (average == null ? null : average * units);
       if (units <= 0 || value <= 0 && (invested ?? 0) <= 0) continue;
-      final kind = cell(_Is.type), asset = _assetOf(isin, '$name $kind', fund: fundTable && !_etf.hasMatch('$name $kind') || isin.isEmpty && _p(r'\bfund\b').hasMatch(name) && !_etf.hasMatch(name));
-      here.add(Holding(tidyName(name), isin: isin, type: kind.isEmpty || kind.length > 40 ? (asset == funds ? 'Mutual fund' : asset == shares ? (_etf.hasMatch(name) ? 'ETF' : 'Share') : 'Bond') : kind, asset: asset, units: units, invested: invested, value: value > 0 ? value : 0, price: n(_Is.price) ?? (value > 0 ? value / units : null), pledged: more > 0 && value > 0 && units > 0 ? value / units * _pledged(t, r) : 0));
+      final kind = cell(_Is.type), asset = every ?? _assetOf(isin, '$name $kind', fund: fundTable && !_etf.hasMatch('$name $kind') || isin.isEmpty && _p(r'\bfund\b').hasMatch(name) && !_etf.hasMatch(name));
+      here.add(Holding(tidyName(name), isin: isin, type: every != null ? (every == crypto ? 'Crypto' : 'US share') : kind.isEmpty || kind.length > 40 ? (asset == funds ? 'Mutual fund' : asset == shares ? (_etf.hasMatch(name) ? 'ETF' : 'Share') : 'Bond') : kind, asset: asset, units: units, invested: invested, value: value > 0 ? value : 0, price: n(_Is.price) ?? (value > 0 ? value / units : null), pledged: more > 0 && value > 0 && units > 0 ? value / units * _pledged(t, r) : 0));
     }
     String key(Holding h) => h.isin.isEmpty ? h.name.toLowerCase() : h.isin;
     // A sheet that puts the others together says nothing new.
@@ -523,7 +562,7 @@ double _pledged(_Table t, List<String> r) => t.more.where((i) => i < r.length).m
 final _option = _p(r'\d(ce|pe)$|\b(ce|pe|call|put)\b(?!.*\bfund\b)'), _future = _p(r'\d\d[a-z]{3}\d*fut$|\bfut(ures?)?\b(?!.*\bfund\b)');
 
 /// Profits by kind and month. Tables with a sale date win, because the others only sum them up again.
-Report? _profits(List<_Table> tables, List<List<String>> notes, String source, String today, String file) {
+Report? _profits(List<_Table> tables, List<List<String>> notes, String source, String today, String file, {bool abroad = false, bool coins = false}) {
   final dated = tables.where((t) => t.at.containsKey(_Is.sellDay) && t.rows.isNotEmpty).toList(), use = dated.isEmpty ? tables : dated, by = <String, Result>{}, said = notes.map((n) => n.join(' ')).join('\n');
   final all = '$file\n$said\n${tables.map((t) => t.about).join('\n')}', period = _p(r'from\s+(\S+(?: \S+ \d{4})?)\s+(?:to|till|-)\s+(\S+(?: \S+ \d{4})?)').firstMatch(all), to = period == null ? '' : dayIn(period[2]!), fy = _p(r'(?:fy|year|a\.?y)?\D{0,3}(20\d\d)\s?[-/–]\s?(?:20)?(\d\d)\b(?![-/]\d)').firstMatch(all);
   final ofFy = fy == null || int.parse(fy[2]!) != (int.parse(fy[1]!) + 1) % 100 ? '' : '${fy[1]}-${fy[2]}';
@@ -571,9 +610,20 @@ Report? _profits(List<_Table> tables, List<List<String>> notes, String source, S
       }
       final buy = n(_Is.buy), sell = n(_Is.sell), v = n(_Is.profit) ?? (buy != null && sell != null ? sell - buy : null);
       if (v == null || v == 0 && (sell ?? 0) == 0) continue;
+      if (coins) {
+        add(v < 0 ? Gain.cryptoLoss : Gain.crypto, v);
+        continue;
+      }
       if (_option.hasMatch(name) || _future.hasMatch(name) || _p(r'\bf&o\b|\bfno\b|futures|options|derivative').hasMatch(about) && isin.isEmpty) {
         final goods = _p(r'commodit|\bmcx\b').hasMatch(about) || _p(r'^(crude|gold|silver|naturalgas|copper|zinc|aluminium|lead|nickel|menthaoil|cotton)').hasMatch(name) && !_p('bees|etf').hasMatch(name), option = _option.hasMatch(name) || !_future.hasMatch(name) && _p('option').hasMatch(about) && !_p('future').hasMatch(about);
         add(goods ? (option ? Gain.commodityOptions : Gain.commodityFutures) : option ? Gain.options : Gain.futures, v);
+        continue;
+      }
+      if (abroad) {
+        // Shares listed abroad are long term after two years.
+        if (a.isEmpty || b.isEmpty) guessed = true;
+        final held = a.isNotEmpty && b.isNotEmpty ? b.compareTo(addMonths(a, 24, int.parse(a.substring(8)))) > 0 : _p('long.?term').hasMatch(about) && !_p('short.?term').hasMatch(about);
+        add(held ? Gain.usLong : Gain.usShort, v);
         continue;
       }
       if (_p('intra-?day|speculat').hasMatch(about) || a.isNotEmpty && a == b && !fund && !_p(r'term|\betf').hasMatch(about)) {

@@ -573,6 +573,8 @@ const _kinds = {
   'intraday': 'Intraday shares',
   'dividends': 'Dividends',
   'interest': 'Bank interest',
+  'crypto': 'Crypto sold at a profit',
+  'crypto_loss': 'Crypto sold at a loss, which reduces no tax',
 };
 
 List<Widget> _tax(BuildContext context) {

@@ -541,7 +541,7 @@ class Book {
   late final List<(String, Map<String, int>)> booked = () {
     final o = <String, Map<String, int>>{};
     for (final x in section('realised_results')) {
-      final g = str(x, 'group'), n = g.contains('F&O') ? 'Futures and options' : g.startsWith('Mutual') ? 'Mutual funds' : g.startsWith('Intraday') ? 'Intraday shares' : g.startsWith('US') ? 'US shares' : g.startsWith('Account fees') ? 'Account fees' : 'Shares and ETFs';
+      final g = str(x, 'group'), n = g.contains('F&O') ? 'Futures and options' : g.startsWith('Mutual') ? 'Mutual funds' : g.startsWith('Intraday') ? 'Intraday shares' : g.startsWith('US') ? 'US shares' : g == 'Crypto' ? 'Crypto' : g.startsWith('Account fees') ? 'Account fees' : 'Shares and ETFs';
       for (final MapEntry(key: y, :value) in (map(x, 'by_year') ?? const {}).entries) {
         final by = o[y.substring(0, min(7, y.length))] ??= {};
         by[n] = (by[n] ?? 0) + ((value as num) * 100).round();

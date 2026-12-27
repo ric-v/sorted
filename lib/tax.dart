@@ -62,13 +62,16 @@ class Tax {
   }();
 
   late final double _extra = gains.otherShort + max(0.0, sumOf('fno')) + max(0.0, sumOf('intraday')) + sumOf('dividends') + sumOf('interest');
+  /// A flat 30%. Losses on crypto reduce nothing, not even other gains on crypto.
+  late final double _onCrypto = max(0.0, sumOf('crypto')) * .3 * cess;
+
   late final double _onGains = () {
     final l = map(rules, 'equity_long_term')!, short = real(map(rules, 'equity_short_term'), 'rate'), rate = real(l, 'rate');
     return (max(0.0, gains.equityLong - real(l, 'tax_free')) * rate + gains.equityShort * short + gains.otherLong * rate) * cess;
   }();
 
-  late final double newRegime = _income('new_regime', _extra, 0) + _onGains, onInvestments = newRegime - _income('new_regime', 0, 0);
-  double oldRegimeWith(double less) => _income('old_regime', _extra, less) + _onGains;
+  late final double newRegime = _income('new_regime', _extra, 0) + _onGains + _onCrypto, onInvestments = newRegime - _income('new_regime', 0, 0);
+  double oldRegimeWith(double less) => _income('old_regime', _extra, less) + _onGains + _onCrypto;
   late final double oldRegime = oldRegimeWith(deductions);
   bool get newIsBetter => newRegime <= oldRegime;
 

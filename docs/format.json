@@ -442,7 +442,9 @@
        "enum": [
         "indian_equity",
         "mutual_fund",
-        "us_equity"
+        "us_equity",
+        "retirement",
+        "crypto"
        ]
       },
       "isin": {
@@ -608,7 +610,9 @@
        "enum": [
         "indian_equity",
         "mutual_fund",
-        "us_equity"
+        "us_equity",
+        "retirement",
+        "crypto"
        ]
       },
       "name": {
@@ -869,6 +873,8 @@
            "intraday",
            "dividends",
            "interest",
+           "crypto",
+           "crypto_loss",
            "foreign_tax_paid",
            "deduction"
           ]

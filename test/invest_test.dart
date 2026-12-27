@@ -2,12 +2,14 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sorted/core/currency.dart';
 import 'package:sorted/core/finance_file.dart';
 import 'package:sorted/core/holdings.dart';
 import 'package:sorted/core/imports.dart';
 import 'package:sorted/core/invest.dart';
 import 'package:sorted/core/json.dart';
 import 'package:sorted/core/ledger.dart';
+import 'package:sorted/core/savings.dart';
 import 'package:sorted/core/statement.dart';
 import 'package:sorted/core/tables.dart';
 import 'package:sorted/device/statements.dart';
@@ -314,8 +316,63 @@ United States of America,840,Sold Corp,Company,100,0,Alpaca
     expect((r.source, r.day, r.checked, r.allFunds), ('INDmoney', '2026-12-25', true, true));
   });
 
-  test('dollar reports say why they cannot be read', () {
-    expect(() => table(r'Symbol,Quantity,Average Price ($),Current Price ($),Current Value ($)' '\nABCD,1,10,12,12'), throwsA(isA<StatementProblem>()));
+  test('reports in dollars become rupees, with a rate that can be changed', () {
+    final r = table(r'Symbol,Quantity,Average Price ($),Current Price ($),Current Value ($)' '\nABCD,2,10,12,24', file: 'vested holdings.csv')!;
+    expect(own(r), [('ABCD', usShares, 2.0, 20 * dollarRate, 24 * dollarRate)]);
+    expect((r.rate, r.source), (dollarRate, 'Vested'));
+    expect(own(r.at(100)), [('ABCD', usShares, 2.0, 2000.0, 2400.0)]);
+    expect(own(r.at(100).at(50)), [('ABCD', usShares, 2.0, 1000.0, 1200.0)]);
+    // A statement with a word in front of each row, and the currency in a column.
+    final b = table('Statement,Data,BrokerName,Interactive Brokers LLC\nOpen Positions,Header,DataDiscriminator,Asset Category,Currency,Symbol,Quantity,Mult,Cost Price,Cost Basis,Close Price,Value,Unrealized P/L,Code\nOpen Positions,Data,Summary,Stocks,USD,ABCD,10,1,100,1000,110,1100,100,\nOpen Positions,Total,,Stocks,USD,,,,,1000,,1100,100,')!;
+    expect(own(b.at(100)), [('ABCD', usShares, 10.0, 100000.0, 110000.0)]);
+    expect(b.source, 'Interactive Brokers');
+    // Long term is two years for shares listed abroad.
+    final p = table(r'Symbol,Purchase Date,Sale Date,Quantity,Purchase Value ($),Sale Value ($),Profit ($)' '\nABCD,2025-01-10,2026-05-05,1,100,150,50\nEFGH,2023-01-10,2026-05-05,1,100,130,30')!;
+    expect(made(p.at(100)).map((k, v) => MapEntry(k, v.$1)), {Gain.usShort: 5000, Gain.usLong: 3000});
+  });
+
+  test('crypto: what you hold, and gains apart from losses', () {
+    final h = table('Coin,Quantity,Avg Buy Price,Current Price,Current Value\nBitcoin,0.01,5000000,6000000,60000\nEther,1.5,200000,180000,270000', file: 'coindcx_portfolio.csv')!;
+    expect(h.source, 'CoinDCX');
+    expect(own(h), [('Bitcoin', crypto, .01, 50000.0, 60000.0), ('Ether', crypto, 1.5, 300000.0, 270000.0)]);
+    final g = table('Crypto Name,Date of Acquisition,Date of Transfer,Cost of Acquisition,Consideration Received,Income from Transfer of VDA\nBitcoin,05/04/2026,05/05/2026,1000,1500,500\nEther,05/04/2026,06/05/2026,1000,700,-300')!;
+    expect(made(g).map((k, v) => MapEntry(k, v.$1)), {Gain.crypto: 500, Gain.cryptoLoss: -300});
+  });
+
+  test('EPF passbook', () {
+    const top = 'EMPLOYEES PROVIDENT FUND ORGANISATION\nMember Passbook\nEstablishment ID/Name  XXABC0012345000 / ACME WIDGETS PRIVATE LIMITED\nMember ID/Name  XXABC00123450000012345 / ASHA RAO\n';
+    const year = 'Wage Month   Date   Type   Particulars   Employee Share   Employer Share   Pension Contribution\nOB Int. Updated upto 31/03/2025          1,00,000      40,000      15,000\nApr-2025     12-05-2025   CR   Cont. For Due-Month 052025     5,000     3,750     1,250\nMay-2025     12-06-2025   CR   Cont. For Due-Month 062025     5,000     3,750     1,250\nTotal Contributions for the year [ 2025 ]     10,000     7,500     2,500\nTotal Transfer-Ins/VDRs for the year [ 2025 ]    0    0    0\nTotal Withdrawals for the year [ 2025 ]    0    0    0\nInt. Updated upto 31/03/2026     8,500     3,500     0\n';
+    final done = fromSavings(page('$top${year}Closing Balance as on 31/03/2026     1,18,500     51,000     17,500'), today)!;
+    expect((done.source, done.day, done.checked), (epf, '2026-03-31', true));
+    expect(own(done), [('EPF, Acme Widgets Private', retirement, 0.0, null, 169500.0)]);
+    // The current year has no closing line.
+    expect(fromSavings(page('$top$year'), today)!.value, 169500);
+  });
+
+  test('NPS statement', () {
+    final r = fromSavings(page("""NATIONAL PENSION SYSTEM TRUST
+PRAN  110000000000
+Value of your Holdings   No of            Total            Total         Total Notional   Return
+as on 30-Nov-2026        Contributions    Contribution     Withdrawal    Gain/Loss        (XIRR)
+1,50,000.00              12               1,20,000.00      0.00          30,000.00        9.50%
+Scheme wise                                      Total Units     Latest NAV    Value
+EXAMPLE PENSION FUND SCHEME E - TIER I           2,000.0000      50.0000       1,00,000.00
+EXAMPLE PENSION FUND SCHEME C - TIER I           1,250.0000      40.0000       50,000.00"""), today)!;
+    expect((r.source, r.day, r.checked), (nps, '2026-11-30', true));
+    expect(own(r), [('NPS', retirement, 0.0, 120000.0, 150000.0)]);
+  });
+
+  test('AIS: interest and dividends, each once', () {
+    final r = fromSavings(page("""Annual Information Statement (AIS)
+Financial Year 2025-26   Assessment Year 2026-27
+SR. NO.   INFORMATION CODE    INFORMATION DESCRIPTION             INFORMATION SOURCE            COUNT    AMOUNT
+1         TDS-194             Dividend received (Section 194)     ACME LIMITED (XXXA00000A)     1        6,000
+2         SFT-015             Dividend income (SFT-015)           ACME LIMITED (XXXA00000A)     1        6,000
+3         SFT-015             Dividend income (SFT-015)           BOLT LIMITED (XXXB00000A)     1        500
+4         SFT-016(SB)         Interest income from savings bank   STATE BANK (XXXS00000A)       1        1,234
+5         SFT-018(Pur)        Purchase of mutual funds            EXAMPLE RTA (XXXM00000A)      9        90,000"""), today)!;
+    expect((r.source, r.day), (ais, '2026-03-31'));
+    expect(made(r).map((k, v) => MapEntry(k, v.$1)), {Gain.dividends: 6500, Gain.interest: 1234});
   });
 
   test('a locked PDF account statement', () async {
@@ -409,6 +466,30 @@ United States of America,840,Sold Corp,Company,100,0,Alpaca
       // An older report of the same place does not bring old holdings back.
       add(Report(source: 'INDmoney', day: '2026-03-31', holdings: [Holding('Old Corp', asset: usShares, units: 0, invested: 1, value: 1)]));
       expect(((now()['holdings'] as List).single as Json)['name'], 'Example Corp Class A');
+    });
+
+    test('savings outside of a broker stay when an account statement comes, and passbooks are kept by employer', () {
+      Report book(String who, String day, double v) => Report(source: epf, day: day, holdings: [Holding(who, type: 'Provident fund', asset: retirement, units: 0, value: v)]);
+      add(book('EPF, Acme', '2026-03-31', 100));
+      add(book('EPF, Bolt', '2025-03-31', 50));
+      add(Report(source: 'CoinDCX', day: '2026-12-01', holdings: [Holding('Bitcoin', type: 'Crypto', asset: crypto, units: 1, value: 5)]));
+      add(fromCas(page(nsdl), today)!);
+      add(book('EPF, Acme', '2025-03-31', 70));
+      add(book('EPF, Bolt', '2026-03-31', 60));
+      expect({for (final h in (now()['holdings'] as List).cast<Json>()) if (h['asset'] == retirement || h['asset'] == crypto) h['name']: h['value']}, {'EPF, Acme': 100, 'EPF, Bolt': 60, 'Bitcoin': 5});
+    });
+
+    test('dividends that the tax office lists count once, in either order', () {
+      final first = f, a = Report(source: ais, day: '2026-12-01', results: [Result(Gain.dividends, '2026-27', '')..profit = 900, Result(Gain.interest, '2026-27', '')..profit = 70]), z = Report(source: 'Zerodha', day: '2026-12-01', results: [Result(Gain.dividends, '2026-27', '')..profit = 400]);
+      List<String> items() => [for (final i in ((now()['tax_years'] as List).single as Json)['items'] as List) '${(i as Json)['source']} ${i['kind']} ${i['amount']}']..sort();
+      add(z);
+      add(a);
+      expect(items(), ['AIS dividends 900', 'AIS interest 70']);
+      f = first;
+      add(a);
+      add(z);
+      expect(items(), ['AIS dividends 900', 'AIS interest 70']);
+      expect([for (final x in (now()['realised_results'] as List).cast<Json>()) (x['source'], (x['by_year'] as Json)['2026-27'])], [('AIS', 900)]);
     });
 
     test('they go along into another file, unless that has newer ones', () {

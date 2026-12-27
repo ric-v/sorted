@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../core/columns.dart';
 import '../core/invest.dart';
+import '../core/savings.dart';
 import '../core/statement.dart';
 import '../core/tables.dart';
 import 'pdf.dart';
@@ -35,6 +36,6 @@ Found _fromSheet((Uint8List, String, String, String, List<ColumnMap>) x) {
 }
 
 Found _fromLines((List<TextLine>, String) x) {
-  final r = fromCas(x.$1, x.$2);
+  final r = fromCas(x.$1, x.$2) ?? fromSavings(x.$1, x.$2);
   return (statement: r != null ? null : fromPages(x.$1, x.$2), report: r);
 }

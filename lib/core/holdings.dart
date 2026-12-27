@@ -7,18 +7,21 @@ import 'json.dart';
 // Puts an investment report into finance.json, so that nothing counts twice.
 
 /// What the groups of holdings are called, by kind.
-const groupNames = {shares: 'Indian shares and ETFs', funds: 'Mutual funds', usShares: 'US shares', '': 'Bonds and others'};
+const groupNames = {shares: 'Indian shares and ETFs', funds: 'Mutual funds', usShares: 'US shares', retirement: 'EPF and NPS', crypto: 'Crypto', '': 'Bonds and others'};
 double _r2(double v) => (v * 100).roundToDouble() / 100;
 num _money(double v) => plain(_r2(v));
 
 /// Whose report a holding came from. Files made elsewhere have it in the name of the group, such as "Mutual funds (held in Zerodha)".
 String _from(Json h) => str(h, 'source').isNotEmpty ? str(h, 'source') : RegExp(r'\((?:held in )?(.+)\)').firstMatch(str(h, 'group'))?[1] ?? '';
+
+/// What one report replaces: everything of a kind. Passbooks of the provident fund are kept by employer.
+String _slot(String source, String asset, String name) => source == epf ? '$asset $name' : asset;
 bool _isCas(Json h) => h['source'] == cas || h['source'] == fundCas;
 
 /// Works out what [r] changes in [file]. [source] is the broker you chose, and [year] the financial year when the report does not say it.
 Import investOf(String file, Report r, String source, int now, {String year = ''}) {
   final f = jsonDecode(file) as Json, was = {for (final k in investSections) k: f[k]}, before = holdingsDay(f);
-  final newer = {for (final h in (list(f, 'holdings') ?? const []).cast<Json>()) if (_from(h) == source && str(h, 'as_of').compareTo(r.day) > 0) str(h, 'asset')}, held = [for (final h in r.holdings) if (!newer.contains(h.asset)) h];
+  final newer = {for (final h in (list(f, 'holdings') ?? const []).cast<Json>()) if (_from(h) == source && str(h, 'as_of').compareTo(r.day) > 0) _slot(source, str(h, 'asset'), str(h, 'name'))}, held = [for (final h in r.holdings) if (!newer.contains(_slot(source, h.asset, h.name))) h];
   if (held.isNotEmpty) _own(f, r, held, source);
   if (r.results.isNotEmpty) _gains(f, r, source, year);
   // The clock of the file has seconds, and an undo right after must still win.
@@ -32,16 +35,16 @@ Import investOf(String file, Report r, String source, int now, {String year = ''
 }
 
 void _own(Json f, Report r, List<Holding> held, String source) {
-  final old = (list(f, 'holdings') ?? const []).cast<Json>(), assets = {for (final h in held) h.asset}, codes = {for (final h in held) h.isin}..remove('');
+  final old = (list(f, 'holdings') ?? const []).cast<Json>(), assets = {for (final h in held) _slot(source, h.asset, h.name)}, codes = {for (final h in held) h.isin}..remove('');
   bool goes(Json h) {
     final mine = _from(h), a = str(h, 'asset');
     // A report that is older than what is here does not push it out.
     if (str(h, 'as_of').compareTo(r.day) > 0 && mine != source) return false;
     return switch (source) {
       // It has everything in demat accounts and folios, so what an older report said about them is over.
-      cas => a != usShares,
+      cas => a != usShares && a != retirement && a != crypto,
       fundCas => mine == fundCas || codes.contains(h['isin']) && a == funds,
-      _ => mine == source && assets.contains(a),
+      _ => mine == source && assets.contains(_slot(source, a, str(h, 'name'))),
     };
   }
 
@@ -102,10 +105,11 @@ const _places = <Gain, (String, String, String, String)>{
   Gain.options: (_fo, 'Stock and index options', 'fno', 'index_stock_options'), Gain.futures: (_fo, 'Stock and index futures', 'fno', 'index_stock_futures'),
   Gain.commodityOptions: (_fo, 'Commodity options', 'fno', 'commodity_options'), Gain.commodityFutures: (_fo, 'Commodity futures', 'fno', 'commodity_futures'),
   Gain.usLong: (_us, 'Sold, after charges', 'other_long_term', ''), Gain.usShort: (_us, 'Sold, after charges', 'other_short_term', ''), Gain.usDividends: (_us, 'Dividends', 'dividends', ''), Gain.foreignTax: ('', '', 'foreign_tax_paid', ''),
+  Gain.crypto: ('Crypto', 'Sold', 'crypto', ''), Gain.cryptoLoss: ('Crypto', 'Sold', 'crypto_loss', ''), Gain.interest: ('', '', 'interest', ''),
   Gain.intraday: (_day, 'Trades', 'intraday', 'intraday_shares'), Gain.dividends: (_sharesGroup, 'Dividends', 'dividends', ''),
 };
 const _usNames = {Gain.usLong: 'US Stocks', Gain.usShort: 'US Stocks', Gain.usDividends: 'US shares', Gain.foreignTax: 'Tax taken on US dividends'};
-const _taxNames = {'fno': 'F&O after charges', 'intraday': 'Intraday shares after charges', 'dividends': 'Indian shares'};
+const _taxNames = {'fno': 'F&O after charges', 'intraday': 'Intraday shares after charges', 'dividends': 'Indian shares', 'crypto': 'Crypto sold at a profit', 'crypto_loss': 'Crypto sold at a loss', 'interest': 'Bank interest'};
 
 String _group(Gain g, String source) => _places[g]!.$1 == _us ? '$_us ($source)' : _places[g]!.$1;
 
@@ -114,6 +118,7 @@ void _gains(Json f, Report r, String source, String chosen) {
   final years = {for (final x in r.results) yearFor(x)}, kinds = {for (final x in r.results) _places[x.gain]!.$3};
   // A report on shares covers all their kinds of gain, also the ones with nothing sold.
   if (kinds.any((k) => k.endsWith('_term'))) kinds.addAll(const ['equity_long_term', 'equity_short_term', 'other_long_term', 'other_short_term']);
+  if (kinds.contains('crypto') || kinds.contains('crypto_loss')) kinds.addAll(const ['crypto', 'crypto_loss']);
   final segments = {for (final x in r.results) if (_places[x.gain]!.$4.isNotEmpty) _places[x.gain]!.$4}, groups = {for (final x in r.results) _group(x.gain, source)}..remove('');
   if (kinds.contains('fno')) segments.addAll(const ['index_stock_options', 'index_stock_futures', 'commodity_options', 'commodity_futures']);
   final taxes = [for (final y in (list(f, 'tax_years') ?? const []).cast<Json>()) copyOf(y)];
@@ -121,15 +126,17 @@ void _gains(Json f, Report r, String source, String chosen) {
   Set<String> told(String y, Set<String> k) => {for (final t in taxes) if (t['year'] == y) for (final i in (list(t, 'items') ?? const []).cast<Json>()) if (k.contains(i['kind'])) str(i, 'source')};
   final before = {for (final y in years) y: told(y, kinds)};
   // Some tax reports have the funds of all brokers. With one of those here, the funds of a single broker would count twice.
-  final known = r.allFunds ? const <String>{} : {for (final t in taxes) if ((list(t, 'items') ?? const []).cast<Json>().any((i) => i['covers_all'] == true && i['source'] != source)) str(t, 'year')};
-  final adds = [for (final x in r.results) if (!(fundGains.contains(x.gain) && known.contains(yearFor(x)))) x];
-  bool covered(Json i) => r.allFunds && str(i, 'name').startsWith('Mutual funds');
+  // The tax office's list does the same with dividends.
+  final known = {for (final t in taxes) for (final i in (list(t, 'items') ?? const []).cast<Json>()) if (i['covers_all'] == true && i['source'] != source) '${t['year']} ${i['kind'] == 'dividends' ? 'dividends' : 'funds'}'};
+  bool twice(Result x) => fundGains.contains(x.gain) && !r.allFunds && known.contains('${yearFor(x)} funds') || x.gain == Gain.dividends && known.contains('${yearFor(x)} dividends');
+  final adds = [for (final x in r.results) if (!twice(x)) x], allDividends = source == ais && adds.any((x) => x.gain == Gain.dividends);
+  bool covered(Json i) => r.allFunds && str(i, 'name').startsWith('Mutual funds') || allDividends && i['kind'] == 'dividends' && i['name'] == _taxNames['dividends'];
 
   final results = [for (final x in (list(f, 'realised_results') ?? const []).cast<Json>()) copyOf(x)];
   for (final y in years) {
     final alone = before[y]!.length == 1 && before[y]!.single == source, shared = before[y]!.length > 1 && before[y]!.contains(source);
     for (final x in results) {
-      if (r.allFunds && str(x, 'group').startsWith(_fundsGroup)) map(x, 'by_year')?.removeWhere((k, _) => k.startsWith(y));
+      if (r.allFunds && str(x, 'group').startsWith(_fundsGroup) || allDividends && x['group'] == _sharesGroup && x['item'] == 'Dividends') map(x, 'by_year')?.removeWhere((k, _) => k.startsWith(y));
       if (!groups.contains(x['group']) && !(x['group'] is String && groups.any((g) => g == _fundsGroup) && str(x, 'group').startsWith(_fundsGroup))) continue;
       if (x['source'] == source || str(x, 'source').isEmpty && alone) map(x, 'by_year')?.removeWhere((k, _) => k.startsWith(y));
     }
@@ -175,7 +182,7 @@ void _gains(Json f, Report r, String source, String chosen) {
     }
     t['items'] = [
       for (final i in (list(t, 'items') ?? const []).cast<Json>()) if (!covered(i) && !(i['source'] == source && kinds.contains(i['kind']))) i,
-      for (final MapEntry(key: (k, n), value: v) in sums.entries) if (v.abs() >= .005) {'kind': k, 'name': n, 'amount': _money(v), 'source': source, if (r.allFunds && n == 'Mutual funds') 'covers_all': true},
+      for (final MapEntry(key: (k, n), value: v) in sums.entries) if (v.abs() >= .005) {'kind': k, 'name': n, 'amount': _money(v), 'source': source, if (r.allFunds && n == 'Mutual funds' || allDividends && n == _taxNames['dividends']) 'covers_all': true},
     ];
   }
   f['tax_years'] = sorted(taxes, (a, b) => str(a, 'year').compareTo(str(b, 'year')));
