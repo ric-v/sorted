@@ -47,6 +47,10 @@ void main() {
 
   test('notifications are in Hindi too', () {
     speak('hi');
+    expect(say('Fuel and car: ₹450 over the limit of ₹1,500'), 'पेट्रोल और गाड़ी: ₹1,500 की सीमा से ₹450 ज़्यादा');
+    expect(say('₹260 to Lotus Books'), 'Lotus Books को ₹260');
+    expect(say('₹900 to ₹1,200'), '₹900 से ₹1,200');
+    expect(say('Streambox, about ₹649 tomorrow'), 'Streambox, कल लगभग ₹649');
     final m = Notice.list('budget', 'Budget warnings', 'Budget', const ['Groceries: ₹200 left'], 'plan', 'A budget update').toMap();
     expect([m['title'], m['name'], ...m['lines'] as List], ['बजट', 'बजट की चेतावनी', 'राशन: ₹200 बचे']);
   });

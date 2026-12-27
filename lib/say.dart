@@ -44,13 +44,17 @@ class _Pattern {
     find = RegExp('$b\$', caseSensitive: false, dotAll: true);
     longest = parts.reduce((a, b) => b.length > a.length ? b : a).toLowerCase();
     weight = parts.join().replaceAll(RegExp('[^A-Za-z]'), '').length;
-    gapless = gaps.length;
+    places = gaps.length;
+    exact = gaps.contains('{n}');
   }
   static final _gap = RegExp(r'\{n?\}');
   final String to;
   late final RegExp find;
   late final String longest;
-  late final int weight, gapless;
+  late final int weight, places;
+
+  /// Has a place where only a number fits.
+  late final bool exact;
 
   /// The first of two gaps with nothing between them. The second is often empty, or something like " from Asha".
   int? pair;
@@ -62,7 +66,7 @@ class _Words {
       e.key.contains(_Pattern._gap) ? _patterns.add(_Pattern(e.key, e.value)) : _exact[e.key.toLowerCase()] = e.value;
     }
     // The most exact pattern first.
-    _patterns.sort((a, b) => a.weight != b.weight ? b.weight - a.weight : a.gapless - b.gapless);
+    _patterns.sort((a, b) => a.weight != b.weight ? b.weight - a.weight : a.places != b.places ? a.places - b.places : (a.exact ? 1 : 0) - (b.exact ? 1 : 0));
   }
   final _exact = <String, String>{};
   final _patterns = <_Pattern>[];
@@ -101,7 +105,7 @@ class _Words {
       if (p.pair case final at?) got.replaceRange(at, at + 1, _part(got[at]));
       final own = [for (final g in got) _letters.hasMatch(g) ? _find(g) : g];
       // A short one such as "{} of {}" is also in many names, so it needs parts that the app knows.
-      if (p.weight < 4 && own.contains(null)) continue;
+      if (p.weight < 4 && !p.exact && own.contains(null)) continue;
       var next = 0;
       return p.to.replaceAllMapped(_fill, (f) {
         final i = f[1]!.isEmpty ? next++ : int.parse(f[1]!) - 1;
