@@ -26,7 +26,7 @@ final class Letters {
         if (b == null) return new int[0];
         TextRecognizer r = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
         try {
-            Text t = Tasks.await(r.process(InputImage.fromBitmap(b, 0)), 60, TimeUnit.SECONDS);
+            Text t = Tasks.await(r.process(InputImage.fromBitmap(b, 0)), 4, TimeUnit.MINUTES); // slow phones need more than one
             int[] out = new int[5000]; int n = 0;
             for (Text.TextBlock k : t.getTextBlocks()) for (Text.Line l : k.getLines()) {
                 Rect in = l.getBoundingBox(); if (in == null) continue;

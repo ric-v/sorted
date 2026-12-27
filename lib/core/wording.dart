@@ -33,7 +33,8 @@ final _joined = _p(r'(?<=[a-z]{3})(?:bangalore|bengaluru|mumbai|chennai|kolkata|
 
 /// Reads one line. [names] are the names that may be the account holder's.
 Wording readWording(String text, {required bool out, required bool card, List<String> names = const [], String printedRef = ''}) {
-  final s = clean(text).replaceAll('\n', ' '), ref = (_ref.firstMatch(printedRef) ?? _ref.firstMatch(s))?[1] ?? '', back = !out && _reversal.hasMatch(s);
+  // On a scan the narrow I of UPI is easily lost.
+  final s = clean(text).replaceAll('\n', ' ').replaceFirst(RegExp(r'^UP-(?:I )?(?=[A-Z])'), 'UPI-'), ref = (_ref.firstMatch(printedRef) ?? _ref.firstMatch(s))?[1] ?? '', back = !out && _reversal.hasMatch(s);
   Wording done(String payee, String category, [bool sure = true]) => (payee: payee, ref: RegExp(r'^0+$').hasMatch(ref) ? '' : ref, category: category, sure: sure);
   final payee = card ? _shop(s) : _party(s);
   if (_interest.hasMatch(s) && !out && !card) return done('Interest', 'Interest');

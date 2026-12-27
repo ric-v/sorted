@@ -97,7 +97,8 @@ void main() {
     readLetters = (data, w, h) async {
       sizes.add((w, h));
       if (w > 0) expect(data.length, w * h * 4);
-      return [for (final (y, l) in text.split('\n').indexed) for (var x = 0; x < l.length; x++) if (l[x] != ' ') ...[l.codeUnitAt(x), x * 10, x * 10 + 10, y * 22, y * 22 + 16]];
+      // The paper leans: every line falls 1.5 points over 100, which is more than a line over its whole width.
+      return [for (final (y, l) in text.split('\n').indexed) for (var x = 0; x < l.length; x++) if (l[x] != ' ') ...[l.codeUnitAt(x), x * 10 - (y * .33).round(), x * 10 + 10 - (y * .33).round(), y * 22 + (x ~/ 14 * 2.1).round(), y * 22 + 16 + (x ~/ 14 * 2.1).round()]];
     };
     for (final n in ['scan.png', 'scan.pdf']) {
       final f = await readFile(_file(n), '', today);
@@ -106,6 +107,19 @@ void main() {
     }
     // A picture goes as it is, a page of a PDF is drawn first.
     expect((sizes.first, sizes.last.$1 > 100), ((0, 0), true));
+  });
+
+  test('a page that lay at an angle on the scanner', () async {
+    // What ML Kit read on a phone from a noisy scan of the first page of hdfc.pdf, a third of a degree off.
+    final letters = [for (final n in File('test/statements/scan-letters.txt').readAsStringSync().trim().split(RegExp(r'\s+'))) int.parse(n)];
+    final before = readLetters;
+    addTearDown(() => readLetters = before);
+    readLetters = (data, w, h) async => letters;
+    final s = (await readFile(_file('scan.png'), '', today)).statement!;
+    final want = (jsonDecode(File('test/statements/want.json').readAsStringSync()) as Map)['hdfc'] as List;
+    expect([for (final r in s.rows) [r.day, r.signed]], want.take(s.rows.length));
+    expect((s.rows.length, s.doubts.length), (31, 0));
+    expect({for (final r in s.rows) readWording(r.text, out: true, card: false).payee}, containsAll(['Swiggy', 'DTPL Dining', 'Corner Cafe', 'Asha Tester']));
   });
 
   test('passwords and files that are no statement', () async {
