@@ -185,6 +185,36 @@ void openShare(BuildContext context, [Json? share]) => openSheet(context, (c) {
   ];
 });
 
+// ---- What you owe ----
+
+/// Notes your share of a bill that someone else paid.
+void openOwing(BuildContext context, [Json? x]) => openSheet(context, (c) {
+  final d = c.act.device, b = c.act.book;
+  return [
+    _Form(
+      title: x == null ? 'Who do you owe?' : str(x, 'name'),
+      above: 'For a bill they paid',
+      fields: [
+        _f('Name', str(x, 'name'), hint: 'Asha'),
+        _f('Your share', x == null ? '' : numberText(real(x, 'amount')), hint: '₹0', number: true),
+        _f('What for', str(x, 'note'), hint: 'Dinner'),
+        _f('Their UPI ID, if you know it', str(x, 'upi'), hint: 'asha@bank'),
+      ],
+      note: 'It counts as spending when you pay it, not before.',
+      remove: x == null ? null : () => d.pref(str(x, 'id'), null),
+      save: (v) async {
+        final w = amountOf(v[1]);
+        if (v[0].isEmpty || w == null || w <= 0) return 'Fill in a name and an amount.';
+        if (v[3].isNotEmpty && !isUpiId(v[3])) return notUpiId;
+        return await d.pref(x == null ? 'owe:${newId()}' : str(x, 'id'), {'name': v[0], 'amount': plain(w), 'note': v[2], 'upi': v[3], 'day': x == null ? b.today : str(x, 'day')}) ? null : _full;
+      },
+    ),
+  ];
+});
+
+const notUpiId = 'A UPI ID looks like asha@bank.';
+bool isUpiId(String s) => RegExp(r'^[A-Za-z0-9._-]{2,}@[A-Za-z][A-Za-z0-9.]+$').hasMatch(s);
+
 // ---- Budget limits ----
 
 /// Sets a monthly limit for a category that has none yet.

@@ -572,4 +572,60 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('No UPI app found'), findsOneWidget);
   });
+
+  testWidgets('a bill paid by UPI is split, and a share is asked for with your UPI ID', (t) async {
+    final d = FakeDevice(phone: true, extra: {'smsOn': true}), app = await start(t, d);
+    openPay(at(t));
+    await t.pumpAndSettle();
+    await tap(t, find.text('Quick UPI'));
+    await d.add({'payee': 'Corner Cafe', 'amount': 500, 'category': '', 'account': 'Kotak', 'note': '', 'tags': '', 'split': []});
+    await t.pumpAndSettle();
+    await tap(t, find.text('Split it'));
+    await t.enterText(find.widgetWithText(TextField, 'Name'), 'Asha');
+    await tap(t, find.text('Add').last);
+    await tap(t, find.text('Save'));
+    expect(Book.owes(app.book.debts['Asha']!), 25000);
+    openDebt(at(t), 'Asha');
+    await t.pumpAndSettle();
+    await tap(t, find.text('Ask with my UPI ID'));
+    await t.enterText(find.byType(TextField).last, 'nonsense');
+    await tap(t, find.text('Save'));
+    expect(find.text('A UPI ID looks like asha@bank.'), findsOneWidget);
+    await t.enterText(find.byType(TextField).last, 'ravi@bank');
+    await tap(t, find.text('Save'));
+    await shot(t, 'split-ask');
+    expect(d.asked.last, 'shareText');
+    expect(d.shared, allOf(contains('Hi Asha, your share is ₹250'), contains('Corner Cafe'), endsWith('Please pay by UPI to ravi@bank')));
+  });
+
+  testWidgets('what you owe is kept, paid by UPI and settled', (t) async {
+    final d = FakeDevice(phone: true, extra: {'smsOn': true}), app = await start(t, d), before = app.book.safe!.today;
+    openPayment(at(t), null);
+    await t.pumpAndSettle();
+    await tap(t, find.text('I owe someone'));
+    await tap(t, find.text('Save'));
+    expect(find.text('Fill in a name and an amount.'), findsOneWidget);
+    await t.enterText(find.widgetWithText(TextField, 'Asha'), 'Meera');
+    await t.enterText(find.widgetWithText(TextField, '₹0'), '320');
+    await t.enterText(find.widgetWithText(TextField, 'Dinner'), 'Movie night');
+    await t.enterText(find.widgetWithText(TextField, 'asha@bank'), 'meera@bank');
+    await shot(t, 'split-owe-form');
+    await tap(t, find.text('Save'));
+    expect((app.book.owingAll, app.book.safe!.today), (32000, before));
+    app.goPlan(Plan.shared);
+    await t.pumpAndSettle();
+    await shot(t, 'split-shared');
+    await tap(t, find.text('Meera'));
+    await shot(t, 'split-owe');
+    await tap(t, find.text('Pay with UPI'));
+    expect(find.text('Pay Meera ₹320'), findsOneWidget);
+    await shot(t, 'split-pay');
+    await tap(t, find.text('Quick UPI'));
+    await d.add({'payee': 'MEERA TESTER', 'amount': 320, 'category': '', 'account': 'Kotak', 'note': '', 'tags': '', 'split': []});
+    await t.pumpAndSettle();
+    await shot(t, 'split-settle');
+    await tap(t, find.text('Settled'));
+    expect(app.book.owing, isEmpty);
+    expect(app.book.all.firstWhere((e) => e.payee == 'MEERA TESTER').note, 'Movie night');
+  });
 }

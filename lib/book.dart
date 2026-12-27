@@ -573,6 +573,12 @@ class Book {
     }
     return o;
   }();
+  /// What you owe others for bills they paid. Each is a choice of its own, so that two devices can add at once.
+  late final List<Json> owing = [
+    for (final x in (map(s, 'prefs') ?? const {}).entries)
+      if (x.key.startsWith('owe:') && x.value is Map && (x.value as Map)['value'] is Map) {...((x.value as Map)['value'] as Map).cast<String, dynamic>(), 'id': x.key},
+  ]..sort((a, b) => str(a, 'day').compareTo(str(b, 'day')));
+  late final int owingAll = owing.fold(0, (t, x) => t + (real(x, 'amount') * 100).round());
   static int owes(List<Debt> l) => l.fold(0, (t, x) => t + (real(x.part, 'amount') * 100).round());
 
   // ---- F&O ----

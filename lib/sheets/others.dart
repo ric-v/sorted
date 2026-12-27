@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+
 import '../ui.dart';
 
 import '../app.dart';
@@ -7,6 +9,8 @@ import '../icons.dart';
 import '../look.dart';
 import '../parts.dart';
 import '../words.dart';
+import 'own.dart' show isUpiId, notUpiId, openOwing;
+import 'pay.dart';
 import 'payment.dart';
 import 'sheet.dart';
 
@@ -249,14 +253,45 @@ class OwedPanel extends StatelessWidget {
   const OwedPanel({super.key});
   @override
   Widget build(BuildContext context) {
-    final d = context.app.book.debts;
-    return Panel(
-      title: 'Owed to you',
-      right: Txt.quiet(r0(d.values.fold(0, (t, x) => t + Book.owes(x)))),
-      child: Column(children: [for (final x in d.entries) Line(lead: Badge(null, context.look.violet, letter: x.key.isEmpty ? '?' : x.key[0].toUpperCase()), title: x.key, detail: many(x.value.length, 'payment'), value: r0(Book.owes(x.value)), onTap: () => openDebt(context, x.key))]),
+    final b = context.app.book, d = b.debts, l = context.look;
+    Widget badge(String who) => Badge(null, l.violet, letter: who.isEmpty ? '?' : who.characters.first.toUpperCase());
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (d.isNotEmpty)
+          Panel(
+            title: 'Owed to you',
+            right: Txt.quiet(r0(d.values.fold(0, (t, x) => t + Book.owes(x)))),
+            child: Column(children: [for (final x in d.entries) Line(lead: badge(x.key), title: x.key, detail: many(x.value.length, 'payment'), value: r0(Book.owes(x.value)), onTap: () => openDebt(context, x.key))]),
+          ),
+        if (b.owing.isNotEmpty)
+          Panel(
+            title: 'You owe',
+            right: Txt.quiet(r0(b.owingAll)),
+            child: Column(children: [for (final x in b.owing) Line(lead: badge(str(x, 'name')), title: str(x, 'name'), detail: str(x, 'note').isEmpty ? dayName(b, str(x, 'day')) : str(x, 'note'), value: r0(real(x, 'amount') * 100), onTap: () => openOwed(context, str(x, 'id')))]),
+          ),
+      ],
     );
   }
 }
+
+/// Your share of a bill someone else paid, with the ways to settle it.
+void openOwed(BuildContext context, String id) => openSheet(context, (c) {
+  final b = c.app.book, d = c.act.device, x = b.owing.where((x) => x['id'] == id).firstOrNull;
+  if (x == null) return const [SheetTop('Settled')];
+  final note = str(x, 'note'), upi = str(x, 'upi');
+  void instead(void Function() open) {
+    Navigator.pop(c);
+    open();
+  }
+
+  return [
+    SheetTop(rs((real(x, 'amount') * 100).round()), above: 'You owe ${str(x, 'name')}'),
+    Panel(pad: true, child: Facts([Fact('Since', dayName(b, str(x, 'day'))), if (note.isNotEmpty) Fact('For', note), if (upi.isNotEmpty) Fact('UPI ID', upi)])),
+    if (d.captures) ...[const SizedBox(height: 14), Btn('Pay with UPI', () => instead(() => openPay(context, owing: x)), icon: Ico.phone, primary: true, wide: true)],
+    Two(top: 10, Btn('Change', () => instead(() => openOwing(context, x)), wide: true), Btn('Already paid', () => d.pref(id, null), wide: true)),
+  ];
+});
 
 void openDebt(BuildContext context, String who) => openSheet(context, (c) {
   final b = c.app.book, l = b.debts[who];
@@ -278,8 +313,69 @@ void openDebt(BuildContext context, String who) => openSheet(context, (c) {
       child: Facts([for (final x in l) Fact(x.entry.payee.isEmpty ? 'Payment' : x.entry.payee, r0(real(x.part, 'amount') * 100), detail: '${dayName(b, x.entry.day)} · of ${r0(x.entry.paise)}', action: Btn('Paid back', () => back([x]), small: true))]),
     ),
     if (l.length > 1) ...[const SizedBox(height: 14), Btn('All paid back', () => back(l), primary: true, wide: true)],
+    _Ask(who, l),
   ];
 });
+
+/// Asks someone for their share: a message with the amounts and your UPI ID, to send with any app.
+class _Ask extends StatefulWidget {
+  const _Ask(this.who, this.debts);
+  final String who;
+  final List<Debt> debts;
+  @override
+  State<_Ask> createState() => _AskState();
+}
+
+class _AskState extends State<_Ask> {
+  bool typing = false, asking = false;
+  String said = '';
+
+  Future<void> _send(String upi) async {
+    final d = context.act.device, l = widget.debts, text = [
+      'Hi ${widget.who}, your share is ${rs(Book.owes(l))}.',
+      for (final x in l) '${x.entry.payee.isEmpty ? 'Payment' : plainName(x.entry.payee)}, ${dayMonth(x.entry.day)}: ${rs((real(x.part, 'amount') * 100).round())}',
+      'Please pay by UPI to $upi',
+    ].join('\n');
+    if (await d.ask('shareText', [text]) == true) return;
+    await Clipboard.setData(ClipboardData(text: text));
+    if (mounted) setState(() => said = 'Message copied. Paste it in a chat.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.act.device, v = context.app.book.pref('upiId'), upi = v is String ? v : '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 10),
+        if (typing)
+          OneLineForm(
+            hint: 'Your UPI ID, such as asha@bank',
+            ok: 'Save',
+            back: () => setState(() => typing = false),
+            done: (v) async {
+              final ok = isUpiId(v) && await d.pref('upiId', v);
+              if (mounted) {
+                setState(() {
+                  typing = !ok;
+                  said = ok ? '' : notUpiId;
+                });
+              }
+              if (ok && asking) await _send(v);
+              return ok;
+            },
+          )
+        else
+          Btn('Ask with my UPI ID', () => upi.isEmpty ? setState(() => typing = asking = true) : _send(upi), icon: Ico.split, wide: true),
+        if (said.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Txt.quiet(said)),
+        if (upi.isNotEmpty && !typing) Link('Your UPI ID: $upi', () => setState(() {
+          typing = true;
+          asking = false;
+        }), middle: true),
+      ],
+    );
+  }
+}
 
 // ---- Payments tagged along ----
 

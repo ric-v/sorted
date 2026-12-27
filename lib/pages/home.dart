@@ -18,7 +18,7 @@ import '../words.dart';
 import 'plan.dart' show PlanTiles;
 
 /// The sections Home can show, and the ones it starts with. The rest is one tap or a search away.
-const _sections = {'need': 'Needs you', 'look': 'This month', 'latest': 'Latest payments', 'plans': 'Plan at a glance', 'bills': 'Coming up', 'bal': 'Balances', 'owe': 'Owed to you', 'where': 'All categories', 'pay': 'Bank and cards', 'flow': 'Money in and out', 'tiles': 'Invested, one-offs, family'};
+const _sections = {'need': 'Needs you', 'look': 'This month', 'latest': 'Latest payments', 'plans': 'Plan at a glance', 'bills': 'Coming up', 'bal': 'Balances', 'owe': 'Splits', 'where': 'All categories', 'pay': 'Bank and cards', 'flow': 'Money in and out', 'tiles': 'Invested, one-offs, family'};
 const _start = ['need', 'look', 'latest'];
 
 ({List<String> order, List<String> on}) _layout(Book b) {
@@ -44,7 +44,7 @@ List<Widget> homePage(BuildContext context) {
     'plans' => now && b.hist != null ? const PlanTiles() : null,
     'bills' => now ? const _Bills() : null,
     'bal' => b.balances.isEmpty ? null : const _Balances(),
-    'owe' => b.debts.isEmpty ? null : const OwedPanel(),
+    'owe' => b.debts.isEmpty && b.owing.isEmpty ? null : const OwedPanel(),
     'where' => by.isEmpty ? null : Panel(title: 'All categories', pad: true, child: CategoryBars(spent, m)),
     'pay' => _PaidWith(spent, m),
     'flow' => Panel(title: 'Money in and out', right: const Txt.quiet('tap for detail'), pad: true, child: FlowBars(m)),

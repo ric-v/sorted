@@ -10,6 +10,7 @@ import '../look.dart';
 import '../parts.dart';
 import '../words.dart';
 import 'categories.dart';
+import 'own.dart' show openOwing;
 import 'pay.dart';
 import 'sheet.dart';
 
@@ -101,14 +102,16 @@ class _OneLineFormState extends State<OneLineForm> {
 }
 
 /// Opens one payment to look at or change, or an empty one to add when [e] is null.
-Future<void> openPayment(BuildContext context, Entry? e) {
+/// With [split] it starts at the name of the person to split it with.
+Future<void> openPayment(BuildContext context, Entry? e, {bool split = false}) {
   context.act.hideToast();
-  return openSheet(context, (_) => [_Payment(e)]);
+  return openSheet(context, (_) => [_Payment(e, split)]);
 }
 
 class _Payment extends StatefulWidget {
-  const _Payment(this.e);
+  const _Payment(this.e, this.startSplit);
   final Entry? e;
+  final bool startSplit;
   @override
   State<_Payment> createState() => _PaymentState();
 }
@@ -119,10 +122,23 @@ class _PaymentState extends State<_Payment> {
   final amountNode = FocusNode(), nameNode = FocusNode();
   late String category = e?.category ?? '', account = e?.account ?? 'Cash';
   late final tags = [...?e?.tagList], split = [for (final s in e?.split ?? const []) copyOf(s as Json)];
-  late bool spending = e?.spending ?? true, more = tags.isNotEmpty || split.isNotEmpty;
+  late bool spending = e?.spending ?? true, more = widget.startSplit || tags.isNotEmpty || split.isNotEmpty;
   bool remember = true, newTag = false, adding = false;
   String wrong = '';
   late String day = context.act.book.today;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.startSplit) _startSplit();
+  }
+
+  void _startSplit() {
+    final half = (_total - _owed) ~/ 2;
+    name.clear();
+    owes.text = half > 0 ? numberText(half / 100) : '';
+    adding = true;
+  }
 
   @override
   void dispose() {
@@ -132,6 +148,13 @@ class _PaymentState extends State<_Payment> {
     amountNode.dispose();
     nameNode.dispose();
     super.dispose();
+  }
+
+  /// Closes this and opens another sheet.
+  void _instead(void Function(BuildContext) open) {
+    final page = Navigator.of(context).context;
+    Navigator.pop(context);
+    open(page);
   }
 
   int get _total => e?.paise ?? ((amountOf(amount.text) ?? 0) * 100).round();
@@ -186,13 +209,10 @@ class _PaymentState extends State<_Payment> {
         ),
         if (e != null && e.text.isNotEmpty)
           Container(margin: const EdgeInsets.only(top: 14), padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11), decoration: BoxDecoration(color: l.lift.withValues(alpha: .6), borderRadius: BorderRadius.circular(14)), child: Txt(e.text, size: 14, color: l.text2)),
-        if (e == null && context.act.device.captures)
+        if (e == null)
           Pills([
-            Btn('Pay with UPI', () {
-              final page = Navigator.of(context).context;
-              Navigator.pop(context);
-              openPay(page);
-            }, icon: Ico.phone),
+            if (context.act.device.captures) Btn('Pay with UPI', () => _instead(openPay), icon: Ico.phone),
+            Btn('I owe someone', () => _instead(openOwing), icon: Ico.split),
           ]),
         if (e == null) Field(label: 'Amount', text: amount, node: amountNode, hint: '₹0', number: true, big: true, focus: true, changed: (_) => setState(() {})),
         Field(label: e != null && !e.out ? 'From' : 'Paid to', text: payee, max: 80),
@@ -277,12 +297,7 @@ class _PaymentState extends State<_Payment> {
       Pills([Btn('Cancel', () => setState(() => adding = false)), Btn('Add', _addPerson, primary: true)]),
     ] else
       Pills(top: 6, [
-        Btn(split.isEmpty ? 'Split with someone' : 'Add another person', () {
-          final half = (_total - _owed) ~/ 2;
-          name.clear();
-          owes.text = half > 0 ? numberText(half / 100) : '';
-          setState(() => adding = true);
-        }, icon: Ico.split),
+        Btn(split.isEmpty ? 'Split with someone' : 'Add another person', () => setState(_startSplit), icon: Ico.split),
       ]),
     if (split.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 7), child: Txt.quiet('Your part is ${r0(_total - _owed)}. Only that counts as spending.')),
   ];

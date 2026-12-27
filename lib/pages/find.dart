@@ -43,6 +43,7 @@ List<_Page> _pages(BuildContext c) {
     ('Payments to sort', 'review category tag uncategorised', Ico.tag, () => app.go(Tab.review)),
     ('Add an expense', 'cash missing', Ico.plus, () => openPayment(c, null)),
     if (c.act.device.captures) ('Pay with UPI', 'gpay google pay phonepe paytm bhim scan qr send money', Ico.phone, () => openPay(c)),
+    ('Splits', 'owe owed split friends share settle', Ico.split, () => app.goPlan(Plan.shared)),
     ('Add a bill', 'due reminder', Ico.plus, () => openBill(c, null)),
     ('One-off payments', 'wedding house', Ico.star, () => app.openList(Filter(show: Group.oneOff.name))),
     ('Family', 'sent received', Ico.heart, () => app.openList(Filter(show: Group.family.name))),

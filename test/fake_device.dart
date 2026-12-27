@@ -36,6 +36,9 @@ class FakeDevice extends Device {
   bool get hasReceipts => phone;
   List<Json> upi = [{'pkg': 'pay.one', 'label': 'Bharat Pay'}, {'pkg': 'pay.two', 'label': 'Quick UPI'}, {'pkg': 'gone', 'label': 'Old Pay'}];
   String? text;
+
+  /// The last message handed to another app.
+  String shared = '';
   void _file(String s) {
     text = s;
     history = historyOf(jsonDecode(s) as Json);
@@ -125,6 +128,10 @@ class FakeDevice extends Device {
   @override
   Future<dynamic> ask(String what, [List<Object?> args = const []]) async {
     asked.add(what);
+    if (what == 'shareText') {
+      shared = '${args.first}';
+      return true;
+    }
     if (what == 'openApp') return args.first != 'gone';
     if (what == 'upiApps') return jsonEncode(upi);
     return what == 'apps' ? jsonEncode([for (final (p, n) in [('com.kotak', 'Kotak811'), ('com.hdfc', 'HDFC Bank'), ('com.msg', 'Messages'), ('com.game', 'Chess')]) {'pkg': p, 'label': n}]) : null;

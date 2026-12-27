@@ -36,6 +36,7 @@ final class Phone {
             case "apps": return apps(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER));
             // Apps that can pay by UPI. They are only opened: no payment is handed to them.
             case "upiApps": return apps(new Intent(Intent.ACTION_VIEW, Uri.parse("upi://pay")));
+            case "shareText": return shareText(text(a, 0));
             case "openApp": return openApp(text(a, 0));
             case "receipt": return Receipts.read(c, text(a, 0));
             case "dropReceipt": Receipts.remove(c, text(a, 0)); return null;
@@ -144,6 +145,11 @@ final class Phone {
         Intent i = c.getPackageManager().getLaunchIntentForPackage(app);
         if (i == null) return false;
         try { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; } catch (RuntimeException e) { return false; }
+    }
+    /** Lets you choose an app to send a message with. */
+    private boolean shareText(String s) {
+        Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, s);
+        try { c.startActivity(Intent.createChooser(i, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; } catch (RuntimeException e) { return false; }
     }
     private List<Object> apps(Intent which) {
         List<Object> out = new ArrayList<Object>(); PackageManager pm = c.getPackageManager(); Set<String> seen = new HashSet<String>();
