@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-import '../core/banks.dart' show payingApps;
+import '../core/banks.dart' show payingApps, senderName, bankOfSender, maybeBank;
 import '../core/categories.dart';
 import '../core/intake.dart';
 import '../core/json.dart';
@@ -128,7 +128,7 @@ class AndroidDevice extends LocalDevice {
       case 'alert':
         await _alert(a[0] as String, a[1] as String, a[2] as String, a[3] as int);
       case 'isBank':
-        return !yes(ledger.box('sms'), 'off') && bankSender(a[0] as String);
+        return !yes(ledger.box('sms'), 'off') && bankSender(a[0] as String, ledger.senders);
       case 'evening':
         if (wants(ledger, 'on')) await _tell(evening(ledger, now));
         await _wake();
@@ -282,12 +282,21 @@ class AndroidDevice extends LocalDevice {
     }
     final all = await _phone.invokeListMethod<List<Object?>>('smsList', [from]);
     if (all == null) return;
-    final banks = [for (final m in all) if (bankSender(m[1] as String? ?? '')) m], texts = <String?>[];
+    final banks = [for (final m in all) if (bankSender(m[1] as String? ?? '', ledger.senders)) m], texts = <String?>[], new_ = _unknown(all);
     for (final m in banks) {
       texts.add(await _phone.invokeMethod<String>('smsBody', [m[0]]));
     }
+    void maybe(Ledger l) {
+      final m = map(l.box('sms'), 'others') ?? <String, dynamic>{};
+      new_.forEach((k, n) => maybeBank.hasMatch(k) ? m[k] = whole(m, k) + n : null);
+      l.box('sms')['others'] = m;
+    }
+
     if (banks.isEmpty && upto != 0) {
-      await put((l) => l.box('sms')['upto'] = at, file: false, shown: false);
+      await put((l) {
+        l.box('sms')['upto'] = at;
+        maybe(l);
+      }, file: false, shown: new_.keys.any(maybeBank.hasMatch));
       return;
     }
     var got = 0, paid = 0;
@@ -301,9 +310,40 @@ class AndroidDevice extends LocalDevice {
       }
       if (upto == 0) l.box('sms').addAll({'found': paid, 'since': banks.isEmpty ? at : banks.first[2]});
       l.box('sms')['upto'] = at;
+      maybe(l);
       if (got > 0) toFile();
     }, file: false);
     if (got > 0) queue();
+    await _newBills();
+  }
+
+  /// How often each sender wrote that is no person, no advertiser and no bank the app knows. Only the names are looked at.
+  Map<String, int> _unknown(List<List<Object?>> all) {
+    final n = <String, int>{};
+    for (final m in all) {
+      final from = m[1] as String? ?? '', name = senderName(from);
+      if (name.isNotEmpty && bankOfSender(from, ledger.senders) == null) n[name] = (n[name] ?? 0) + 1;
+    }
+    return n;
+  }
+
+  Future<List<List<Object?>>> _lastMonths() async => !yes(_rights, 'smsAllowed') ? const [] : await _phone.invokeListMethod<List<Object?>>('smsList', [now - 90 * dayMs]) ?? const [];
+
+  /// You said that a sender is your bank: from now on its messages are opened, and those of the last 90 days are read once.
+  Future<void> _addSender(String name, String bank) async {
+    await _reading;
+    await put((l) {
+      l.pref('senders', {...l.senders, name: bank}, now);
+      map(l.box('sms'), 'others')?.remove(name);
+    });
+    final those = [for (final m in await _lastMonths()) if (senderName(m[1] as String? ?? '') == name) m], through = map(history, 'through') ?? <String, dynamic>{}, texts = [for (final m in those) await _phone.invokeMethod<String>('smsBody', [m[0]])];
+    await put((l) {
+      for (final (i, m) in those.indexed) {
+        if (texts[i] case final body?) takeIn(l, 'sms', false, 'SMS', m[1] as String, body, m[2] as int, through);
+      }
+      toFile();
+    }, file: false);
+    queue();
     await _newBills();
   }
 
@@ -416,6 +456,10 @@ class AndroidDevice extends LocalDevice {
         return _watch();
       case 'sms':
         return on(0) && !yes(_rights, 'smsAllowed') ? _phone.invokeMethod('askSms') : _sms(on(0));
+      case 'senders':
+        return jsonEncode(_unknown(await _lastMonths()));
+      case 'addSender':
+        return _addSender('${args[0]}', '${args[1]}');
       case 'option':
         return put((l) => l.box('remind')[args[0] as String] = on(1), file: false);
       case 'remind':

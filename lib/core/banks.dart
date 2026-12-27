@@ -65,10 +65,40 @@ final banks = [
   Bank('DBS Bank', 'DBS card', _w('dbs|digibank'), 'DBSBNK'),
   Bank('Amex card', 'Amex card', _w('amex|american express'), 'AMEX|MYAMEX|MIAMEX'),
   Bank('OneCard credit card', 'OneCard credit card', _w('onecard'), 'ONECRD|ONECARD'),
+  Bank('slice', 'slice card', _w('slice'), 'SLICE|SLCEIT|NESFB'),
+  Bank('Unity Bank', 'Unity card', _w('unity (?:small finance )?bank'), 'UNITYB|UNTYBK|UNTSFB'),
+  Bank('Capital Bank', 'Capital Bank card', _w('capital small finance bank|capital bank'), 'CAPSFB|CSFBNK'),
+  Bank('Shivalik Bank', 'Shivalik card', _w('shivalik'), 'SHIVLK|SHVLIK|SMCBNK'),
+  Bank('Nainital Bank', 'Nainital Bank card', _w('nainital bank'), 'NTBANK|NAINTL|NTLBNK'),
+  Bank('SBM Bank', 'SBM card', _w('sbm bank'), 'SBMIND|SBMBNK'),
+  Bank('Citibank', 'Citi card', _w('citi(?:bank)?'), 'CITI(?!ZN|ZE)'),
+  Bank('Deutsche Bank', 'Deutsche Bank card', _w('deutsche bank'), 'DEUTSC|DEUTBK|DBINDI'),
+  Bank('Saraswat Bank', 'Saraswat card', _w('saraswat'), 'SARASW|SARBNK|SRCBNK'),
+  Bank('SVC Bank', 'SVC card', _w('svc (?:co-?op.{0,12})?bank|shamrao vithal'), 'SVCBNK|SVCBKM|SVCBAN'),
+  Bank('Cosmos Bank', 'Cosmos card', _w('cosmos (?:co-?op.{0,12})?bank'), 'COSMOS|COSBNK'),
+  Bank('NSDL Payments Bank', 'NSDL card', _w('nsdl payments bank'), 'NSDLPB|NSDLPY'),
+  Bank('Jio Payments Bank', 'Jio card', _w('jio payments bank'), 'JIOPBL|JIOPAY|JIOPBS'),
+  Bank('Amazon Pay', 'Amazon Pay card', _w('amazon pay (?:balance|wallet)'), 'AMZNPY|AMAZPY'),
+  Bank('Kiwi card', 'Kiwi card', _w('kiwi (?:rupay|credit|card)'), 'KIWICR|GOKIWI|KIWIPY'),
+  Bank('Jupiter card', 'Jupiter card', _w('jupiter (?:edge|rupay|credit|card)'), 'JUPITR|JUPTER'),
+  Bank('Bajaj Finserv card', 'Bajaj Finserv card', _w('bajaj finserv.{0,20}card'), 'BAJAJF|BAJFIN|BFLEMI'),
   Bank('Paytm Payments Bank', 'Paytm card', _w('paytm payments bank'), 'PAYTMB'),
   Bank('Airtel Payments Bank', 'Airtel card', _w('airtel payments bank'), 'AIRBNK|AIRBS[EI]'),
   Bank('India Post Payments Bank', 'India Post card', _w('india post payments bank|ippb'), 'IPB|MYIPPB'),
   Bank('Fino Bank', 'Fino card', _w('fino'), 'FINO(?:BK|PB)'),
+  // The regional rural banks. How their messages are signed is not known, so the app asks when one arrives.
+  for (final (name, words) in _rural) Bank(name, '$name card', _w(words), '(?!)'),
+];
+
+const _rural = [
+  ('Andhra Pradesh Grameena Bank', 'andhra pradesh gram\\w+ (?:vikas )?bank|apgvb|apgb'), ('Arunachal Pradesh Rural Bank', 'arunachal pradesh rural bank'), ('Assam Gramin Bank', 'assam gramin (?:vikash )?bank'),
+  ('Bihar Gramin Bank', 'bihar gramin bank'), ('Chhattisgarh Gramin Bank', 'chhattisgarh (?:rajya )?gramin bank'), ('Gujarat Gramin Bank', 'gujarat gramin bank'), ('Haryana Gramin Bank', '(?:sarva )?haryana gramin bank'),
+  ('Himachal Pradesh Gramin Bank', 'himachal pradesh gramin bank'), ('Jammu and Kashmir Grameen Bank', 'j ?& ?k grameen bank|jammu (?:&|and) kashmir grameen bank'), ('Jharkhand Gramin Bank', 'jharkhand (?:rajya )?gramin bank'),
+  ('Karnataka Grameena Bank', 'karnataka (?:vikas )?gram\\w+ bank'), ('Kerala Grameena Bank', 'kerala gram\\w+ bank|kgb'), ('Madhya Pradesh Gramin Bank', 'madhya (?:pradesh|bharat) gramin bank'), ('Maharashtra Gramin Bank', 'maharashtra gramin bank'),
+  ('Manipur Rural Bank', 'manipur rural bank'), ('Meghalaya Rural Bank', 'meghalaya rural bank'), ('Mizoram Rural Bank', 'mizoram rural bank'), ('Nagaland Rural Bank', 'nagaland rural bank'), ('Odisha Grameen Bank', 'odisha gram\\w+ bank'),
+  ('Puducherry Grama Bank', 'puducherry grama bank|puduvai bharathiar grama bank'), ('Punjab Gramin Bank', 'punjab gramin bank'), ('Rajasthan Gramin Bank', 'rajasthan (?:marudhara )?gramin bank'), ('Tamil Nadu Grama Bank', 'tamil ?nadu grama bank'),
+  ('Telangana Grameena Bank', 'telangana gram\\w+ bank'), ('Tripura Gramin Bank', 'tripura gramin bank'), ('Uttar Pradesh Gramin Bank', 'uttar pradesh gramin bank|baroda u\\.?p\\.? bank'), ('Uttarakhand Gramin Bank', 'uttarakhand gramin bank'),
+  ('West Bengal Gramin Bank', 'west bengal gramin bank'),
 ];
 
 /// How the branch codes (IFSC) of each bank start, as statements print them.
@@ -80,6 +110,8 @@ const ifsc = {
   'KARB': 'Karnataka Bank', 'KVBL': 'Karur Vysya Bank', 'CIUB': 'City Union Bank', 'TMBL': 'Tamilnad Mercantile Bank', 'CSBK': 'CSB Bank', 'DCBL': 'DCB Bank',
   'JAKA': 'J&K Bank', 'DLXB': 'Dhanlaxmi Bank', 'ESFB': 'Equitas Bank', 'UJVN': 'Ujjivan Bank', 'JSFB': 'Jana Bank', 'ESMF': 'ESAF Bank',
   'SURY': 'Suryoday Bank', 'UTKS': 'Utkarsh Bank', 'HSBC': 'HSBC', 'SCBL': 'Standard Chartered', 'DBSS': 'DBS Bank', 'PSIB': 'Punjab & Sind Bank',
+  'NESF': 'slice', 'UNBA': 'Unity Bank', 'CLBL': 'Capital Bank', 'SMCB': 'Shivalik Bank', 'NTBL': 'Nainital Bank', 'STCB': 'SBM Bank', 'CITI': 'Citibank', 'DEUT': 'Deutsche Bank',
+  'SRCB': 'Saraswat Bank', 'SVCB': 'SVC Bank', 'COSB': 'Cosmos Bank', 'NSPB': 'NSDL Payments Bank', 'JIOP': 'Jio Payments Bank',
   'PYTM': 'Paytm Payments Bank', 'AIRP': 'Airtel Payments Bank', 'IPOS': 'India Post Payments Bank', 'FINO': 'Fino Bank',
 };
 
@@ -92,8 +124,29 @@ final payingApps = _p('$bankWords' r'|imobile|\biris\b|canara|pnb|\bbob\b|axis|i
 
 final _operator = RegExp(r'^[A-Z0-9]{2}-', caseSensitive: false), _oldNames = _p(r'kotak|hdfc|icici|idfc|yesbnk|scapia|fedbnk');
 
-/// The bank behind an SMS sender such as VM-HDFCBK-S, or VMHDFCBK as some phones show it, or null.
-Bank? bankOfSender(String from) {
+/// The bank or card with this name, as listed here or in your own words. A name of your own makes a bank that only you have.
+Bank bankCalled(String name) => banks.where((b) => b.name == name || b.card == name).firstOrNull ?? Bank(name, name.toLowerCase().contains('card') ? name : '$name card', _w(RegExp.escape(name)), '(?!)');
+
+/// The bank an account belongs to, by the account's name.
+Bank? bankOfAccount(String account) => banks.where((b) => b.name == account || b.card == account).firstOrNull ?? banks.where((b) => b.said.hasMatch(account)).firstOrNull;
+
+/// The name in a sender without the operator and the ending: SVCBNK in AD-SVCBNK-S. Empty for phone numbers and advertising.
+String senderName(String from) {
+  final s = from.trim().toUpperCase();
+  if (s.endsWith('-P') || !_named.hasMatch(s)) return '';
+  final core = s.replaceFirst(_operator, '').replaceFirst(_ending, '');
+  return core == s && s.length == 8 ? s.substring(2) : core;
+}
+
+final _named = RegExp(r'^(?:[A-Z0-9]{2}-)?(?=[A-Z0-9]*[A-Z]{3})[A-Z0-9]{3,11}(?:-[STG])?$'), _ending = RegExp(r'-[STG]$');
+
+/// Sender names that a bank or card issuer may have.
+final maybeBank = _p(r'ba?nk|bnk|bk[a-z]?$|sfb|nbfc|co-?op|gram|gb$|gbk|cred|crd|card|fin|pay|wallet');
+
+/// The bank behind an SMS sender such as VM-HDFCBK-S, or VMHDFCBK as some phones show it, or null. [own] holds the sender names that you said are yours, with the bank of each.
+Bank? bankOfSender(String from, [Map<String, String> own = const {}]) {
+  final mine = own.isEmpty ? null : own[senderName(from)];
+  if (mine != null) return bankCalled(mine);
   final whole = from.trim(), core = whole.length == 8 && !whole.contains('-') && !banks.any((b) => b._from.hasMatch(whole)) ? whole.substring(2) : whole.replaceFirst(_operator, '');
   if (whole.contains(' ')) return null;
   return banks.where((b) => b._from.hasMatch(core)).firstOrNull ?? (_oldNames.hasMatch(core) ? banks.where((b) => b.said.hasMatch(core)).firstOrNull : null);

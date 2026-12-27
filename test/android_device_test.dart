@@ -212,6 +212,20 @@ void main() {
       expect((error(), phone.has('CORNER CAFE'), phone.rows.length), ('', true, 2));
       expect([for (final s in (jsonDecode(phone.text) as Json)['settings'] as List) (s as Map)['id']], contains('inHand'));
     });
+    test('of a sender that no list has are read only after you name the bank', () async {
+      String sent(String to, int n) => 'A/c XX1234 debited Rs.$n.00 on 20-12-26 to $to';
+      phone.inbox.addAll([msg(1, 'AD-MYCOOP-S', sent('TOO OLD', 1), 95 * dayMs), msg(2, 'AD-MYCOOP-S', sent('CORNER CAFE', 2), 40 * dayMs), msg(3, 'JD-MYCOOP-S', '123456 is your OTP', dayMs), msg(4, 'VM-SHOPPY-S', 'Your order', dayMs), msg(5, '+919800000000', 'hello', dayMs)]);
+      await start();
+      await d.startFresh();
+      expect([phone.opened, (ledger()['sms'] as Json)['others']], [isEmpty, {'MYCOOP': 2}]);
+      expect(jsonDecode(await d.ask('senders') as String), {'MYCOOP': 2, 'SHOPPY': 1});
+      expect(await phone.tell('isBank', ['AD-MYCOOP-S']), false);
+      await d.ask('addSender', ['MYCOOP', 'Town Co-op']);
+      expect(phone.opened, [2, 3]);
+      expect([for (final e in entries()) (e['payee'], e['account'])], [('CORNER CAFE', 'Town Co-op')]);
+      expect((ledger()['sms'] as Json)['others'], isEmpty);
+      expect(await phone.tell('isBank', ['AD-MYCOOP-S']), true);
+    });
     test('wait for the statements, and stop when switched off', () async {
       phone.inbox.add(msg(1, kotak, paid('late@ybl'), 3600000));
       await start();

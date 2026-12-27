@@ -155,7 +155,7 @@ final _roles = [
   (_Is.valueDay, _p(r'^val(ue)?\b.{0,3}(date|dt)')),
   (_Is.day, _p(r'\bdate\b|^dt\.?$|^date')),
   (_Is.balance, _p(r'balance|^bal\b')),
-  (_Is.way, _p(r'^(dr|debit|cr|credit)\.? ?[/|] ?(cr|credit|dr|debit)\b|^type$|^(txn|transaction) type')),
+  (_Is.way, _p(r'^(dr|debit|cr|credit)\.? ?[/|] ?(cr|credit|dr|debit)\b|^type$|amount ?sign|^(?:dr ?cr|cr ?dr|sign)$|^(txn|transaction) type')),
   (_Is.debit, _p(r'withdraw|debit|^dr\b|(paid|money) out')),
   (_Is.credit, _p(r'deposit|credit|^cr\b|(paid|money) in\b')),
   (_Is.amount, _p(r'amount|^amt\b')),
@@ -163,9 +163,12 @@ final _roles = [
   (_Is.ref, _p(r'\bref|chq|cheque|utr|instrument|\bid\b')),
   (_Is.text, _p(r'^transactions?$')),
 ];
+final _way = _p(r'^\s*(?:dr?|cr?|debit(?:ed)?|credit(?:ed)?|withdraw\w*)\.?\s*$');
+final _abroad = _p(r'\b(?:intl|international|foreign|original|fcy|forex)\b');
 _Is? _roleOf(String s) {
   final t = s.replaceAll(RegExp(r'\s+'), ' ').trim();
-  return t.isEmpty || t.length > 45 ? null : _roles.where((r) => r.$2.hasMatch(t)).firstOrNull?.$1;
+  // Amounts abroad stand next to those in rupees.
+  return t.isEmpty || t.length > 45 || _abroad.hasMatch(t) ? null : _roles.where((r) => r.$2.hasMatch(t)).firstOrNull?.$1;
 }
 
 bool _isHeader(Iterable<_Is?> l) => l.contains(_Is.day) || l.contains(_Is.valueDay) ? l.contains(_Is.amount) || l.contains(_Is.debit) || l.contains(_Is.credit) || l.contains(_Is.balance) && l.contains(_Is.text) : false;
@@ -182,6 +185,9 @@ Statement? fromTable(List<List<String>> cells, String today) {
     if (r == _Is.way) ways.add(i);
     if (r != null && (!where.containsKey(r) || r == _Is.day && _p('^(tran|txn)').hasMatch(c) && !_p('^(tran|txn)').hasMatch(cells[at][where[r]!]))) where[r] = i;
   }
+  // "Transaction type" can say Domestic or UPI: another column that says debit or credit is the better one.
+  final said = ways.where((i) => _p(r'^(dr|debit|cr|credit)').hasMatch(cells[at][i].trim())).firstOrNull;
+  if (said != null && ways.first != said && !cells.skip(at + 1).any((r) => ways.first < r.length && _way.hasMatch(r[ways.first]))) ways.remove(ways.first);
   final day = where[_Is.day] ?? where[_Is.valueDay]!, head = [for (final r in cells.take(at)) r.where((c) => c.isNotEmpty).join('   ')].join('\n'), rows = <Row>[], rest = <String>[head], until = _period(head).$2;
   for (final r in cells.skip(at + 1)) {
     String cell(int? i) => i != null && i < r.length ? r[i] : '';
@@ -203,7 +209,7 @@ Statement? fromTable(List<List<String>> cells, String today) {
       (v, out) = (credit!.paise, credit.mark == 'less');
     } else if (one != null && one.paise > 0) {
       v = one.paise;
-      out = way.startsWith('d') || way.startsWith('w') ? true : way.startsWith('c') ? false : switch (one.mark) { 'in' || 'more' => false, 'out' => true, _ => null };
+      out = !_way.hasMatch(way) ? switch (one.mark) { 'in' || 'more' => false, 'out' => true, _ => null } : !way.trimLeft().startsWith('c');
     }
     if (v == 0) {
       rest.add(r.join('   '));
@@ -213,7 +219,13 @@ Statement? fromTable(List<List<String>> cells, String today) {
     rows.add(Row(d, _clock(t), cell(where[_Is.text]), v, ref: cell(where[_Is.ref]), out: out, balance: b == null ? null : b.mark == 'out' || b.mark == 'less' || bway.startsWith('d') ? -b.paise : b.paise)
       ..doubtful = one?.mark == 'less' && out == null);
   }
-  return rows.isEmpty ? null : _finish(rows, head, rest.join('\n'), today);
+  // Where only money that came in is marked, the rest went out.
+  if (ways.isNotEmpty && rows.any((r) => r.out == false) && !rows.any((r) => r.out == true)) {
+    for (final r in rows) {
+      r.out ??= true;
+    }
+  }
+  return rows.isEmpty ? null : _finish(rows, head, rest.join('\n'), today, titles: cells[at].join('   '));
 }
 
 /// Excel can hold a day as the number of days since 1900.
@@ -407,11 +419,12 @@ class _Part implements Match {
 }
 
 final _cardWords = _p(r'credit card|card (?:number|no\b)|minimum (?:amount|payment)? ?due|payment due date|(?:credit|cash) limit'), _bankWords = _p(r'\bifsc\b|\bmicr\b|account statement|statement of (?:account|transactions)|savings|closing balance|a/c no|account (?:no|number)');
+final _cardTitles = _p(r'reward|add-?on|\bintl\b|billing ?amount'), _cardPaid = _p(r'payment received|thank ?you');
 final _start = _p(r'(?:opening bal|previous bal|brought forward|\bb/f\b|balance forward)'), _inWords = _p(r'\b(?:cr|credit(?:ed)?|deposit|salary|refund|reversal|received|interest paid|int\.? ?pd|cashback)\b|payment received|^payment\b');
 
-Statement _finish(List<Row> rows, String head, String rest, String today, {String? all}) {
+Statement _finish(List<Row> rows, String head, String rest, String today, {String? all, String titles = ''}) {
   final text = all ?? '$head\n$rest', hasBalance = rows.where((r) => r.balance != null).length * 2 > rows.length;
-  final card = !hasBalance && _cardWords.allMatches(text).length > (_p(r'\bifsc\b').hasMatch(head) ? 3 : 0) || !hasBalance && !_bankWords.hasMatch(text) && _cardWords.hasMatch(text);
+  final card = !hasBalance && (_cardTitles.hasMatch(titles) || !_bankWords.hasMatch(text) && rows.any((r) => r.doubtful && _cardPaid.hasMatch(r.text))) || !hasBalance && _cardWords.allMatches(text).length > (_p(r'\bifsc\b').hasMatch(head) ? 3 : 0) || !hasBalance && !_bankWords.hasMatch(text) && _cardWords.hasMatch(text);
   if (rows.length > 1 && rows.first.day.compareTo(rows.last.day) > 0) rows = rows.reversed.toList();
   int? opening, closing;
   if (hasBalance) {

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'banks.dart';
 import 'categories.dart';
 import 'json.dart';
 import 'parser.dart';
@@ -18,7 +19,7 @@ String newId() => [for (var i = 0; i < 11; i++) _random.nextInt(16).toRadixStrin
 /// All captured payments, edits and settings on this device.
 class Ledger {
   Ledger([String? json]) : d = json == null || json.isEmpty ? {} : jsonDecode(json) as Json {
-    const maps = ['sources', 'payees', 'hidden', 'stats', 'learn', 'hedits', 'hrules', 'hruleAt', 'limits', 'sorted', 'remind', 'warned', 'balances', 'billsOff', 'billsPaid', 'sms', 'receipts', 'home', 'exact', 'prefs', 'salary', 'nudged'];
+    const maps = ['sources', 'payees', 'hidden', 'stats', 'learn', 'hedits', 'hrules', 'hruleAt', 'limits', 'sorted', 'remind', 'warned', 'balances', 'billsOff', 'billsPaid', 'sms', 'receipts', 'home', 'exact', 'prefs', 'salary', 'nudged', 'numbers', 'joined'];
     for (final k in maps) {
       d[k] ??= <String, dynamic>{};
     }
@@ -42,6 +43,75 @@ class Ledger {
   Json box(String k) => d[k] as Json;
   Iterable<Json> get entries => (d['entries'] as List).cast<Json>();
   List<String> get accounts => {..._names(d['accounts']), ..._names(prefOf('accounts'))}.toList();
+  /// SMS sender names that you said are from your bank, with the bank of each.
+  Map<String, String> get senders => {if (prefOf('senders') case final Map m) for (final e in m.entries) '${e.key}': '${e.value}'};
+
+  // ---- Accounts by their last digits ----
+  static final _tail = RegExp(r' (\d{3,4})$');
+  static bool _card(String a) => a.toLowerCase().contains('card');
+  static String _root(String a) => a.replaceFirst(_tail, '');
+
+  /// Two names for accounts of the same kind at the same bank.
+  static bool _kin(String a, String b) {
+    if (a == b) return true;
+    if (_card(a) != _card(b)) return false;
+    final x = bankOfAccount(a);
+    return x == null ? _root(a) == _root(b) : identical(x, bankOfAccount(b));
+  }
+
+  static bool _ends(String a, String b) => a.length >= 3 && b.length >= 3 && (a.endsWith(b) || b.endsWith(a));
+
+  /// The last digits that belong to an account: a second card or a renewed one can add more.
+  Set<String> numbersOf(String a) => {...?list(box('numbers'), a)?.cast<String>(), ?_tail.firstMatch(a)?[1]};
+
+  /// The account that a message is about, by the last digits it gives. The first number seen belongs to the account that is there already. Another number at the same bank makes a second account, with the number in its name.
+  ///
+  /// Nothing is remembered unless [keep] is set.
+  String numbered(String account, String number, {bool keep = true}) {
+    final a = str(box('joined'), account, account);
+    if (a.isEmpty || a == 'Cash' || number.length < 3) return a;
+    final kin = [for (final x in {a, ...accounts, ...box('numbers').keys}) if (!box('joined').containsKey(x) && _kin(a, x)) x];
+    void add(String x) {
+      if (keep) box('numbers')[x] = <dynamic>[...numbersOf(x).where((n) => !number.endsWith(n)), number];
+    }
+
+    final same = kin.where((x) => numbersOf(x).any((n) => _ends(n, number))).firstOrNull;
+    if (same != null) {
+      // Some messages give three digits and some four.
+      if (!numbersOf(same).any((n) => n.endsWith(number))) add(same);
+      return same;
+    }
+    final free = kin.where((x) => numbersOf(x).isEmpty).firstOrNull, b = bankOfAccount(a), made = free ?? '${b == null ? _root(a) : _card(a) ? b.card : b.name} $number';
+    add(made);
+    return made;
+  }
+
+  /// Two names turned out to be one account, such as a card that was replaced. Everything under [from] moves to [into].
+  void joinAccount(String from, String into, int now) {
+    if (from == into || from.isEmpty || into.isEmpty) return;
+    for (final e in entries) {
+      if (e['account'] != from) continue;
+      e['account'] = into;
+      touch(e, now);
+    }
+    box('numbers')[into] = <dynamic>{...numbersOf(into), ...numbersOf(from)}.toList();
+    final a = map(box('balances'), from), b = map(box('balances'), into);
+    if (a != null && whole(a, 'at') > whole(b, 'at')) box('balances')[into] = a;
+    for (final k in ['numbers', 'balances']) {
+      box(k).remove(from);
+    }
+    for (final x in (d['bills'] as List).cast<Json>()) {
+      if (x['account'] == from) x.addAll({'account': into, 'name': '$into bill'});
+    }
+    box('joined').updateAll((_, v) => v == from ? into : v);
+    box('joined')
+      ..remove(into)
+      ..[from] = into;
+    if (str(box('salary'), 'account') == from) box('salary')['account'] = into;
+    final mine = _names(prefOf('accounts'));
+    if (mine.contains(from)) pref('accounts', [for (final x in mine) if (x != from) x], now);
+  }
+
   Json? entry(String id) => entries.where((e) => e['id'] == id).firstOrNull;
 
   /// Card bills announced since this was last emptied, to tell about.
@@ -96,7 +166,8 @@ class Ledger {
         }
         continue;
       }
-      final clash = acct.isNotEmpty && r.account.isNotEmpty && acct != r.account;
+      // One of the two may not say which of your accounts at that bank it was.
+      final clash = acct.isNotEmpty && r.account.isNotEmpty && acct != r.account && !(_kin(acct, r.account) && (r.number.isEmpty || str(e, 'no').isEmpty));
       // The same payment told by a second app, such as the bank app and an SMS.
       if (same.isEmpty && gap <= 15 * _minute && (best == null || gap < best) && !clash && !_differentNames(str(e, 'payee'), r.payee)) {
         match = e;
@@ -107,7 +178,10 @@ class Ledger {
     if (match != null) {
       (match['src'] as List).add(source);
       if (str(match, 'ref').isEmpty) match['ref'] = r.ref;
-      if (str(match, 'account').isEmpty) match['account'] = r.account;
+      if (str(match, 'account').isEmpty || r.number.isNotEmpty && str(match, 'no').isEmpty && !yes(match, 'edited') && _kin(str(match, 'account'), r.account)) {
+        match['account'] = r.account;
+        setOrDrop(match, 'no', r.number);
+      }
       if (str(match, 'payee').isEmpty) match['payee'] = r.payee;
       if (r.kind == Kind.payment && match['status'] == 'unsure') match['status'] = 'ok';
       if (!r.spending && !yes(match, 'edited')) {
@@ -118,7 +192,7 @@ class Ledger {
     } else {
       match = <String, dynamic>{
         'id': newId(), 'at': when, 'paise': r.paise, 'out': r.out, 'payee': r.payee, 'account': r.account, 'ref': r.ref, 'spending': r.spending,
-        'category': r.spending ? guess(r.payee, r.category) : r.category, 'status': r.kind == Kind.unsure ? 'unsure' : 'ok', 'text': r.text, 'note': '',
+        'category': r.spending ? guess(r.payee, r.category) : r.category, 'status': r.kind == Kind.unsure ? 'unsure' : 'ok', 'text': r.text, 'note': '', if (r.number.isNotEmpty) 'no': r.number,
         'src': [source],
       };
       (d['entries'] as List).add(match);
@@ -303,7 +377,15 @@ class Ledger {
 
   /// Keeps the account and category names of the file, for the alerts that come in next.
   void names(Json h) {
-    d['accounts'] = [for (final a in list(map(h, 'more'), 'accounts') ?? const []) str(a as Json, 'name')];
+    final all = (list(map(h, 'more'), 'accounts') ?? const []).cast<Json>();
+    d['accounts'] = [for (final a in all) str(a, 'name')];
+    for (final a in all) {
+      final name = str(a, 'name');
+      for (final n in [str(a, 'last4'), for (final n in list(a, 'numbers') ?? const []) '$n']) {
+        if (n.length < 3 || box('joined').containsKey(name) || box('numbers').keys.followedBy([name]).any((x) => _kin(x, name) && numbersOf(x).any((m) => _ends(m, n)))) continue;
+        box('numbers')[name] = <dynamic>[...?list(box('numbers'), name), n];
+      }
+    }
     d['fileCats'] = _names(h['cats']);
   }
 

@@ -25,12 +25,13 @@ The app speaks English and Hindi. Everything else works everywhere: search, tagg
 - **Splits**: what others owe you and what you owe. Ask for a share with a message that has your UPI ID, or pay yours with your UPI app.
 - **Pay with UPI** (Android): opens the UPI app you choose, and shows the payment here once the bank's alert arrives. UPI does not let other apps start a payment to a person, so you enter the amount there.
 - **Your own categories**: make new ones and change the name, icon and colour of any. Hide what you never use, or remove one of yours and move its payments. In `finance.json` a renamed category keeps its first name; what you changed is in `settings`, under `cat:` and that name.
+- **Shows your money on one page:** the balance of each bank account, and what each card is due and when.
 - **Reads statements** of bank accounts and credit cards, as PDF (with a password too), Excel or CSV. It checks the payments against the balances or totals on the statement, shows you what it read before it adds anything, and does not add a payment twice. You can choose several files at once, from different banks. The browser version reads Excel and CSV only.
 - **Asks for a tag** when it does not know a payment, and passes the tag on to payments that look alike.
 - **Plans**: safe to spend today, budget, payday steps, loans, investments and net worth, subscriptions, weekly summary, shared costs, F&O results and an Indian tax estimate. You can type in your take-home pay, limits, loans, what you own and your yearly salary.
 - **Reminds** you of bills, budgets that are nearly used, and loose ends at the end of the day.
 
-It is written for people in India: amounts in rupees, and Indian tax rules. It knows about 45 banks and cards by name, such as SBI, HDFC, ICICI, Axis, Kotak, PNB, Bank of Baroda, Canara and Union Bank. The list is in `lib/core/banks.dart`, one line for each. Banks word their alerts in many ways and change them. If yours is read wrongly, open an issue with the wording, and change the names, numbers and amounts first.
+It is written for people in India: amounts in rupees, and Indian tax rules. It knows about 65 banks and cards and the 28 regional rural banks by name. When another sender looks like a bank, the app asks you once whether it is yours. Accounts and cards at the same bank are kept apart by their last digits. The list is in `lib/core/banks.dart`, one line for each. Banks word their alerts in many ways and change them. If yours is read wrongly, open an issue with the wording, and change the names, numbers and amounts first.
 
 ## Add a language
 
@@ -121,4 +122,4 @@ PDFs are read with [PDFium](https://pdfium.googlesource.com/pdfium/), which is u
 
 ## Fonts
 
-Gantari, and the rupee sign from Inter, are under the SIL Open Font License. See [licenses/](licenses).
+The bank logos in `assets/banks/` come from [indian-banks](https://github.com/nkscoder/indian-banks) (MIT for the files). The logos are trademarks of the banks and only show which account is meant. Sorted is not connected with any bank. Gantari, and the rupee sign from Inter, are under the SIL Open Font License. See [licenses/](licenses).

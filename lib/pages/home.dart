@@ -7,7 +7,9 @@ import '../book.dart';
 import '../core/json.dart';
 import '../icons.dart';
 import '../look.dart';
+import '../marks.dart';
 import '../parts.dart';
+import '../sheets/banks.dart';
 import '../sheets/drive.dart';
 import '../sheets/others.dart';
 import '../sheets/help.dart';
@@ -16,15 +18,16 @@ import '../sheets/payment.dart';
 import '../sheets/sheet.dart';
 import '../sheets/when.dart';
 import '../words.dart';
+import 'money.dart';
 import 'plan.dart' show PlanTiles;
 
 /// The sections Home can show, and the ones it starts with. The rest is one tap or a search away.
-const _sections = {'need': 'Needs you', 'look': 'This month', 'latest': 'Latest payments', 'plans': 'Plan at a glance', 'bills': 'Coming up', 'bal': 'Balances', 'owe': 'Splits', 'where': 'All categories', 'pay': 'Bank and cards', 'flow': 'Money in and out', 'tiles': 'Invested, one-offs, family'};
-const _start = ['need', 'look', 'latest'];
+const _sections = {'need': 'Needs you', 'look': 'This month', 'money': 'Money', 'latest': 'Latest payments', 'plans': 'Plan at a glance', 'bills': 'Coming up', 'owe': 'Splits', 'where': 'All categories', 'pay': 'Bank and cards', 'flow': 'Money in and out', 'tiles': 'Invested, one-offs, family'};
+const _start = ['need', 'look', 'money', 'latest'];
 
 ({List<String> order, List<String> on}) _layout(Book b) {
-  final v = b.pref('homeView'), s = v is Json ? v : null, order = [for (final k in list(s, 'order') ?? const []) if (_sections.containsKey(k)) '$k'];
-  return (order: [...order, for (final k in _sections.keys) if (!order.contains(k)) k], on: [for (final k in list(s, 'on') ?? _start) if (_sections.containsKey(k)) '$k']);
+  final v = b.pref('homeView'), s = v is Json ? v : null, had = list(s, 'order') ?? const [], order = [for (final k in had) if (_sections.containsKey(k == 'bal' ? 'money' : k)) k == 'bal' ? 'money' : '$k'];
+  return (order: [...order, for (final k in _sections.keys) if (!order.contains(k)) k], on: [for (final k in list(s, 'on') ?? _start) if (_sections.containsKey(k)) '$k', if (had.isNotEmpty && !had.contains('money')) 'money']);
 }
 
 /// Where the ring is, for the opening logo to grow into.
@@ -44,7 +47,7 @@ List<Widget> homePage(BuildContext context) {
     'latest' => _Latest(m),
     'plans' => now && b.hist != null ? const PlanTiles() : null,
     'bills' => now ? const _Bills() : null,
-    'bal' => b.balances.isEmpty ? null : const _Balances(),
+    'money' => !now || b.pots(m).every((p) => p.name == 'Cash') ? null : const MoneyPanel(),
     'owe' => b.debts.isEmpty && b.owing.isEmpty ? null : const OwedPanel(),
     'where' => by.isEmpty ? null : Panel(title: 'All categories', pad: true, child: CategoryBars(spent, m)),
     'pay' => _PaidWith(spent, m),
@@ -147,6 +150,7 @@ class _NeedsYou extends StatelessWidget {
     } else if (error) {
       lines.add(Line(lead: Badge(Ico.alert, l.warn), title: 'Check your data file', detail: str(b.s, 'syncError'), onTap: () => app.go(Tab.setup)));
     }
+    if (app.device.captures) lines.addAll([for (final x in newSenders(b).take(1)) senderLine(context, x)]);
     if (!b.isNew && b.inHand <= 0) lines.add(Line(lead: Badge(Ico.wallet, l.good), title: 'Add your take-home pay', detail: 'To see what is safe to spend', onTap: () => app.goPlan(Plan.payday)));
     if (app.device.linksFile && !error && b.all.isNotEmpty && notInCloud(b)) lines.add(Line(lead: Badge(Ico.swap, l.primary), title: 'Back up to Google Drive', detail: 'It is only on this device so far', onTap: () => openDrive(context)));
     final bills = [for (final x in b.upcoming) if (whole(x, 'in') <= 10 && x['src'] != 'seen') x];
@@ -350,6 +354,7 @@ class FlowBars extends StatelessWidget {
             a,
             '',
             [(f.into / most, l.good), (f.out / most, l.primary)],
+            lead: BankMark(a, size: 26),
             onTap: () => openAccount(context, a),
             rich: Row(mainAxisSize: MainAxisSize.min, children: [Txt('${r0(f.into)} in', size: 14, color: l.good), Txt.quiet(' · ${r0(f.out)} out')]),
           ),
@@ -402,23 +407,6 @@ class _Bills extends StatelessWidget {
       child: l.isEmpty
           ? const Nothing(Ico.bell, 'No bills found yet', 'Bills from bank alerts and regular payments show here.')
           : Column(children: [for (final b in l.take(5)) BillLine(b), Center(child: Link('${l.length > 5 ? 'See all ${l.length}' : 'Total in 35 days'} · ${r0(t)}', () => openBills(context)))]),
-    );
-  }
-}
-
-class _Balances extends StatelessWidget {
-  const _Balances();
-  @override
-  Widget build(BuildContext context) {
-    final b = context.app.book, l = sorted(b.balances.entries, (x, y) {
-      final c = (isCard(x.key) ? 1 : 0) - (isCard(y.key) ? 1 : 0);
-      return c != 0 ? c : y.value.paise.compareTo(x.value.paise);
-    });
-    return Panel(
-      title: 'Balances',
-      right: b.worth.inBanks > 0 ? Txt.quiet('${r0(b.worth.inBanks)} in banks') : null,
-      pad: true,
-      child: Facts([for (final x in l) Fact(x.key, r0(x.value.paise), detail: '${isCard(x.key) ? 'Limit left, ' : ''}${dayName(b, dayAt(x.value.at)).toLowerCase()} at ${clockAt(x.value.at)}')]),
     );
   }
 }

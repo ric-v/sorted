@@ -7,6 +7,7 @@ import '../book.dart';
 import '../core/json.dart';
 import '../icons.dart';
 import '../look.dart';
+import '../marks.dart';
 import '../parts.dart';
 import '../words.dart';
 import 'categories.dart';
@@ -227,9 +228,9 @@ class _PaymentState extends State<_Payment> {
               child: e != null && e.onStatement
                   ? Padding(
                       padding: const EdgeInsets.only(top: 14),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Txt.quiet(e.out ? 'Paid with' : 'Into'), const SizedBox(height: 6), Container(height: 50, width: double.infinity, alignment: Alignment.centerLeft, padding: const EdgeInsets.symmetric(horizontal: 14), decoration: BoxDecoration(color: l.lift, borderRadius: BorderRadius.circular(14)), child: Txt(e.account, lines: 1))]),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Txt.quiet(e.out ? 'Paid with' : 'Into'), const SizedBox(height: 6), Container(height: 50, width: double.infinity, alignment: Alignment.centerLeft, padding: const EdgeInsets.symmetric(horizontal: 14), decoration: BoxDecoration(color: l.lift, borderRadius: BorderRadius.circular(14)), child: Row(children: [BankMark(e.account, size: 26), const SizedBox(width: 9), Expanded(child: Txt(e.account, lines: 1))]))]),
                     )
-                  : ChooseField(label: e != null && !e.out ? 'Into' : 'Paid with', value: account, options: [if (account.isNotEmpty && !b.accounts.contains(account)) account, ...b.accounts], set: (v) => setState(() => account = v)),
+                  : ChooseField(label: e != null && !e.out ? 'Into' : 'Paid with', value: account, options: [if (account.isNotEmpty && !b.accounts.contains(account)) account, ...b.accounts], lead: (a) => BankMark(a, size: 26), set: (v) => setState(() => account = v)),
             ),
             const SizedBox(width: 10),
             Expanded(child: Field(label: 'Note', text: note, max: 120)),

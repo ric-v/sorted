@@ -23,7 +23,13 @@ Future<void> loadFonts() async {
 }
 
 Future<void> shot(WidgetTester t, String name) async {
-  if (out != null) await expectLater(find.byType(MaterialApp), matchesGoldenFile('$out/$name.png'));
+  if (out == null) return;
+  final pictures = find.byType(Image, skipOffstage: false).evaluate().toList();
+  if (pictures.isNotEmpty) {
+    await t.runAsync(() => Future.wait([for (final e in pictures) precacheImage((e.widget as Image).image, e)]));
+    await t.pumpAndSettle();
+  }
+  await expectLater(find.byType(MaterialApp), matchesGoldenFile('$out/$name.png'));
 }
 
 Future<App> start(WidgetTester t, FakeDevice d, {Size size = const Size(390, 844), bool dark = true, bool guide = false}) async {

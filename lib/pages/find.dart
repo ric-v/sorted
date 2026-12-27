@@ -9,6 +9,7 @@ import '../look.dart';
 import '../parts.dart';
 import '../say.dart';
 import '../search.dart';
+import '../sheets/banks.dart';
 import '../sheets/categories.dart';
 import '../sheets/drive.dart';
 import '../sheets/others.dart';
@@ -31,6 +32,7 @@ List<_Page> _pages(BuildContext c) {
 
   return [
     ('Safe to spend today', 'left daily allowance', Ico.wallet, () => openSafe(c)),
+    ('Money', 'bank accounts credit cards balance dashboard summary limit due', Ico.wallet, () => app.go(Tab.money)),
     ('Budget', 'limits categories left', Ico.target, () => app.goPlan(Plan.budget)),
     ('Payday', 'salary emergency fund plan savings', Ico.wallet, () => app.goPlan(Plan.payday)),
     ('Bills coming up', 'due card bill', Ico.bell, () => openBills(c)),
@@ -55,6 +57,7 @@ List<_Page> _pages(BuildContext c) {
     if (phone) ('Notifications and reminders', 'alerts daily time', Ico.bell, () => setup('Notifications')),
     ('Add a bank or card statement', 'import upload pdf excel csv statements', Ico.plus, () => openStatements(c)),
     ('Your banks and cards', 'accounts add bank', Ico.wallet, () => setup('Your banks and cards')),
+    if (phone) ('My bank’s SMS is missing', 'sender unknown bank message not read', Ico.msg, () => openSenders(c)),
     ('Your categories', 'new own custom edit rename icon colour hide remove', Ico.tag, () => openOwnCategories(c)),
     (app.dark ? 'Light look' : 'Dark look', 'theme colours mode', Ico.sun, () => app.setDark(!app.dark)),
     ('Edit Home', 'customise customize sections', Ico.home, () {
@@ -105,7 +108,7 @@ class _FindPageState extends State<FindPage> {
         const Label('Try'),
         words(const ['swiggy', 'over 5000', 'last month', 'groceries october', 'rent']),
         const Label('Go to'),
-        Panel(top: 0, child: Column(children: [for (final p in pages.take(11)) page(p)])),
+        Panel(top: 0, child: Column(children: [for (final p in pages.take(12)) page(p)])),
       ]);
     }
     final x = Search(t, b.today), es = b.all.where(x.fits).toList(), out = <Widget>[];

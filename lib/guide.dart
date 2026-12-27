@@ -9,6 +9,7 @@ import 'icons.dart';
 import 'look.dart';
 import 'pages/home.dart' show Enter;
 import 'parts.dart';
+import 'sheets/banks.dart';
 import 'sheets/drive.dart';
 import 'sheets/help.dart';
 import 'sheets/language.dart';
@@ -271,6 +272,7 @@ class _GuideState extends State<Guide> {
           const SizedBox(height: 18),
           Panel(child: Column(children: [for (final e in b.all.take(3)) Line(lead: Badge(l.signOf(e).$1, l.signOf(e).$2), title: e.payee.isEmpty ? (e.out ? 'Unknown payee' : 'Money received') : plainName(e.payee), detail: dayMonth(e.day), value: rs(e.paise, e.out ? '' : '+'))])),
           if (!on && d.captures) ...[const SizedBox(height: 14), Btn('Turn on bank SMS too', () => d.ask('sms', [true]), wide: true)],
+          if (newSenders(b).firstOrNull case final x?) Panel(child: senderLine(context, x)),
           Link('Add a statement for older payments', () => openStatements(context), middle: true),
         ],
         [_next('Next', _afterReading)],
@@ -280,7 +282,9 @@ class _GuideState extends State<Guide> {
     if (on) {
       return (
         [
-          ..._title('No payments found yet', 'There were no bank messages in the last 90 days. New ones will add themselves. A bank or card statement brings your past payments in.'),
+          ..._title('No payments found yet', 'There were no messages of banks that Sorted knows in the last 90 days. New ones will add themselves. A bank or card statement brings your past payments in.'),
+          if (newSenders(b).firstOrNull case final x?) Panel(child: senderLine(context, x)),
+          Link('My bank did send me SMS', () => openSenders(context), middle: true),
         ],
         [_next('Add a statement', () => openStatements(context)), Btn('Continue without', _afterReading, wide: true)],
         null,

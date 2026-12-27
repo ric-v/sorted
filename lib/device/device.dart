@@ -35,6 +35,8 @@ abstract class Device extends ChangeNotifier {
 
   /// Gives payments of one category another one. [rows] holds each payment as it is now, by id.
   Future<bool> moveCategory(String from, String to, Map<String, Json> rows);
+  /// Two names are one account. Its payments, balance and digits move to [into].
+  Future<bool> joinAccount(String from, String into);
   Future<void> markSorted(String id);
   Future<int> similar(String id);
   Future<void> undoSimilar();

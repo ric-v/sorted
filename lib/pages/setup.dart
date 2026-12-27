@@ -6,7 +6,9 @@ import '../core/banks.dart' show payingApps;
 import '../core/json.dart';
 import '../icons.dart';
 import '../look.dart';
+import '../marks.dart';
 import '../parts.dart';
+import '../sheets/banks.dart';
 import '../sheets/categories.dart';
 import '../sheets/drive.dart';
 import '../sheets/help.dart';
@@ -33,13 +35,13 @@ List<Widget> setupPage(BuildContext context) {
     ...app.device.captures ? _phone(context) : [if (!b.isNew) _File()],
     if (b.through.isNotEmpty)
       Fold('Bank and card statements', right: many(b.through.length, 'account'), [
-        Facts([for (final x in sorted(b.through.entries, (x, y) => '${y.value}'.compareTo('${x.value}'))) Fact(x.key, 'to ${dayMonYear('${x.value}')}')]),
+        Facts([for (final x in sorted(b.through.entries, (x, y) => '${y.value}'.compareTo('${x.value}'))) Fact(x.key, 'to ${dayMonYear('${x.value}')}', lead: BankMark(x.key, size: 30))]),
         Note('${app.device.captures ? '$severalFiles ' : ''}Add the next statement of each account now and then. Payments that are here already are not added again.', line: 'When to add more'),
         Pills([Btn('Add statements', () => openStatements(context), primary: true)]),
       ]),
     Fold('Your banks and cards', right: many({for (final x in b.section('accounts')) if (x['name'] != 'Cash') str(x, 'name'), ...b.myAccounts}.length, 'account'), [
       Txt.quiet(b.myAccounts.isEmpty && !b.section('accounts').any((a) => a['name'] != 'Cash') ? 'Pick the ones you use, or wait: they add themselves with their first alert.' : [for (final a in b.section('accounts')) if (a['name'] != 'Cash') str(a, 'name'), for (final a in b.myAccounts) if (!b.section('accounts').any((x) => x['name'] == a)) a].join(', ')),
-      Pills([Btn('Choose', () => openAccounts(context))]),
+      Pills([Btn('Choose', () => openAccounts(context)), if (app.device.captures && yes(b.s, 'smsOn')) Btn('My bank’s SMS is missing', () => openSenders(context))]),
     ]),
     Fold('Your categories', right: '${added.length} added', [
       const Txt.quiet('Tap one to change its name, icon or colour, or to hide it.'),

@@ -105,6 +105,9 @@ class StatementIndex {
   }
   final _by = <int, List<_Row>>{}, _ids = <String>{};
 
+  /// "HDFC Bank" of an alert without a number can be the statement of "HDFC Bank 1234".
+  static bool _numberedAs(String a, String b) => b.length > a.length && b.startsWith('$a ') && int.tryParse(b.substring(a.length + 1)) != null;
+
   static int _whole(int p) => (p.abs() + 50) ~/ 100 * p.sign;
 
   /// Captured payment id to statement row id. Same reference, or same account and rupee amount with the statement dated 1 day before to 4 days after.
@@ -122,7 +125,7 @@ class StatementIndex {
       for (final r in _by[_whole(yes(e, 'out') ? -whole(e, 'paise') : whole(e, 'paise'))] ?? const <_Row>[]) {
         if (used.contains(r.id)) continue;
         final both = ref.isNotEmpty && r.ref.isNotEmpty, gap = r.day - day;
-        if (both ? ref != r.ref : !(acct.isEmpty || acct == r.account) || gap < -1 || gap > 4) continue;
+        if (both ? ref != r.ref : !(acct.isEmpty || acct == r.account || str(e, 'no').isEmpty && _numberedAs(acct, r.account)) || gap < -1 || gap > 4) continue;
         final s = (both ? 0 : 1000000) + gap.abs();
         if (s < score) {
           best = r.id;
@@ -283,6 +286,15 @@ String? mergeFile(String latest, String? loaded, Ledger l, int now) {
     final a = t['account'] as String, c = t['category'] as String;
     if (a.isNotEmpty && knownAccounts.add(a)) accounts.add(<String, dynamic>{'name': a, 'type': _kindOf(a)});
     if (c.isNotEmpty && knownCats.add(c)) cats.add(<String, dynamic>{'name': c, 'group': groupOf(c)});
+  }
+  // The digits go along, so that another phone tells the accounts apart too.
+  for (final a in accounts.cast<Json>()) {
+    final n = list(l.box('numbers'), str(a, 'name'));
+    if (n != null && n.isNotEmpty && '${a['numbers']}' != '$n' && !(n.length == 1 && n.single == a['last4'])) a['numbers'] = [...n];
+  }
+  if (l.box('joined').isNotEmpty) {
+    final used = {for (final t in rows.values) t['account']};
+    accounts.removeWhere((a) => l.box('joined').containsKey((a as Json)['name']) && !used.contains(a['name']));
   }
   l.d['full'] = true;
   if (_body(f) == before) return null;

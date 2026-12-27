@@ -6,11 +6,16 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sorted/app.dart';
 import 'package:sorted/book.dart';
+import 'package:sorted/core/banks.dart' show banks;
+import 'package:sorted/core/intake.dart';
 import 'package:sorted/device/device.dart' show Picked;
 import 'package:sorted/icons.dart';
 import 'package:sorted/look.dart';
+import 'package:sorted/marks.dart';
 import 'package:sorted/pages/home.dart';
 import 'package:sorted/parts.dart';
+import 'package:sorted/pages/money.dart';
+import 'package:sorted/sheets/banks.dart';
 import 'package:sorted/sheets/categories.dart';
 import 'package:sorted/sheets/help.dart';
 import 'package:sorted/sheets/others.dart';
@@ -159,7 +164,7 @@ void main() {
 
   testWidgets('every sheet and Home section opens on a small phone', (t) async {
     final d = FakeDevice(phone: true, extra: {'sources': {'com.kotak': {'label': 'Kotak811'}}, 'hidden': {'com.kotak': 1}, 'remind': {'on': true, 'h': 22, 'm': 0}}), app = await start(t, d, size: const Size(320, 640));
-    await d.pref('homeView', {'order': [], 'on': ['need', 'look', 'latest', 'plans', 'bills', 'bal', 'owe', 'where', 'pay', 'flow', 'tiles']});
+    await d.pref('homeView', {'order': [], 'on': ['need', 'look', 'latest', 'plans', 'bills', 'money', 'owe', 'where', 'pay', 'flow', 'tiles']});
     await t.pumpAndSettle();
     await through(t, 'small-home-full');
     for (final x in ['Days', 'Accounts', 'Months']) {
@@ -193,6 +198,71 @@ void main() {
     await through(t, 'small-phone-setup');
     await tap(t, find.text('HDFC Bank').last);
     expect(d.asked, contains('source'));
+  });
+
+  testWidgets('all accounts and cards on one page, and two names for one card can be joined', (t) async {
+    final d = FakeDevice(phone: true), app = await start(t, d);
+    String card(int n) => 'Spent Rs.$n On HDFC Bank Card ${n}000 At TEA STALL On 2026-12-26:10:11:12.';
+    takeIn(d.ledger, 'sms', false, 'SMS', 'VM-HDFCBK-S', card(3), now - 60000);
+    takeIn(d.ledger, 'sms', false, 'SMS', 'VM-HDFCBK-S', card(4), now - 50000);
+    takeIn(d.ledger, 'sms', false, 'SMS', 'VM-IDFCFB-S', 'Your A/C XXXXXXX1234 is debited by INR 275.00 on 26/12/26 10:11. New Bal :INR 725.00. Info: UPI/DMART. IDFC FIRST Bank', now - 40000);
+    d.show();
+    await t.pumpAndSettle();
+    final b = app.book, pots = b.pots(b.thisMonth), second = pots.firstWhere((p) => p.name == 'HDFC card 4000'), idfc = pots.firstWhere((p) => p.name == 'IDFC Bank');
+    expect((second.label, second.digits, second.flow.out, second.card), ('HDFC card', '4000', 400, true));
+    expect((idfc.balance, idfc.digits), (72500, '1234'));
+    expect(b.inAccounts, b.balances.entries.where((e) => !isCard(e.key)).fold<int>(0, (n, e) => n + e.value.paise));
+    await tap(t, find.byType(MoneyPanel));
+    expect(app.tab, Tab.money);
+    await through(t, 'money');
+    await tap(t, find.text('  •• 4000'));
+    await shot(t, 'sheet-account-card');
+    await tap(t, find.text('This is the same as another card'));
+    await shot(t, 'sheet-account-join');
+    await tap(t, find.widgetWithText(Line, 'HDFC card').last);
+    expect(app.book.pots(b.thisMonth).map((p) => p.name), isNot(contains('HDFC card 4000')));
+    expect(app.book.all.where((e) => e.account == 'HDFC card' && e.paise == 400).length, 1);
+    expect(app.back(), true);
+    expect(app.tab, Tab.home);
+  });
+
+  testWidgets('asks about a sender that may be a bank', (t) async {
+    final d = FakeDevice(phone: true, extra: {'smsOn': true}), app = await start(t, d);
+    d.ledger.box('sms')['others'] = <String, dynamic>{'MYCOOP': 12, 'ACMEFN': 2};
+    d.senders = {'MYCOOP': 12, 'ACMEFN': 2, 'SHOPPY': 40};
+    d.show();
+    await t.pumpAndSettle();
+    await shot(t, 'home-sender');
+    await tap(t, find.text('Is MYCOOP your bank?'));
+    await t.enterText(find.byType(TextField).last, 'Town Co-op');
+    await t.pumpAndSettle();
+    await shot(t, 'sheet-sender');
+    await tap(t, find.text('Add “Town Co-op”'));
+    await shot(t, 'sheet-sender-done');
+    expect(find.text('1 payment found'), findsOneWidget);
+    expect((app.book.all.first.account, app.book.all.first.payee), ('Town Co-op', 'TEA STALL'));
+    await tap(t, find.text('Done'));
+    // The next one is asked about, and "no" is remembered.
+    await tap(t, find.text('Is ACMEFN your bank?'));
+    await tap(t, find.text('It is not my bank'));
+    expect(find.textContaining('your bank?'), findsNothing);
+    // From Setup every sender can be found.
+    Fold.open.add('Your banks and cards');
+    app.go(Tab.setup);
+    await t.pumpAndSettle();
+    await tap(t, find.text('My bank’s SMS is missing'));
+    await shot(t, 'sheet-senders');
+    await tap(t, find.text('SHOPPY'));
+    expect(find.text('Which bank is SHOPPY?'), findsOneWidget);
+  });
+
+  test('every bank picture is there, and the others have letters', () {
+    for (final p in bankPictures) {
+      expect(File(p).existsSync(), true, reason: p);
+    }
+    expect(Directory('assets/banks').listSync().length, bankPictures.length);
+    expect([for (final b in banks) b.name].where((n) => pictureOf(n).isNotEmpty).length, bankPictures.length);
+    expect(['South Indian Bank', 'slice', 'OneCard credit card', 'Bank', 'Federal Bank 1234'].map(initials), ['SI', 'S', 'O', 'B', 'F']);
   });
 
   testWidgets('works with no data yet', (t) async {

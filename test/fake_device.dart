@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:sorted/core/finance_file.dart';
+import 'package:sorted/core/intake.dart';
 import 'package:sorted/core/json.dart';
 import 'package:sorted/device/device.dart';
 import 'package:sorted/device/memory_device.dart';
@@ -32,6 +33,9 @@ class FakeDevice extends MemoryDevice {
   @override
   bool get hasReceipts => phone;
   List<Json> upi = [{'pkg': 'pay.one', 'label': 'Bharat Pay'}, {'pkg': 'pay.two', 'label': 'Quick UPI'}, {'pkg': 'gone', 'label': 'Old Pay'}];
+
+  /// Who wrote, for the banks that the app does not know.
+  Map<String, int> senders = {};
 
   /// The last message handed to another app.
   String shared = '';
@@ -71,6 +75,12 @@ class FakeDevice extends MemoryDevice {
       return true;
     }
     if (what == 'openApp') return args.first != 'gone';
+    if (what == 'senders') return jsonEncode(senders);
+    if (what == 'addSender') {
+      ledger.pref('senders', {...ledger.senders, '${args[0]}': args[1]}, now);
+      takeIn(ledger, 'sms', false, 'SMS', 'AD-${args[0]}-S', 'A/c XX9876 debited by Rs.75.00 on 26-12-26 to TEA STALL', now);
+      return show();
+    }
     if (what == 'upiApps') return jsonEncode(upi);
     return what == 'apps' ? jsonEncode([for (final (p, n) in [('com.kotak', 'Kotak811'), ('com.hdfc', 'HDFC Bank'), ('com.msg', 'Messages'), ('com.game', 'Chess')]) {'pkg': p, 'label': n}]) : null;
   }

@@ -5,6 +5,7 @@ import '../core/json.dart';
 import '../core/ledger.dart' show newId;
 import '../icons.dart';
 import '../look.dart';
+import '../marks.dart';
 import '../parts.dart';
 import '../ui.dart';
 import 'payment.dart' show CategoryPicker;
@@ -303,7 +304,7 @@ class _BankPickerState extends State<BankPicker> {
         const SizedBox(height: 10),
         Field(text: text, hint: 'Find a bank, or type a name of your own', changed: (_) => setState(() {}), max: 40),
         Pills([
-          for (final a in shown) Pill(a, () => set(a), on: mine.contains(a)),
+          for (final a in shown) Pill(a, () => set(a), on: mine.contains(a), lead: BankMark(a, size: 28)),
           if (t.length > 1 && !all.any((a) => a.toLowerCase() == t)) Pill('Add “${text.text.trim()}”', () {
             set(text.text.trim());
             text.clear();

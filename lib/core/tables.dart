@@ -45,7 +45,8 @@ String _text(Uint8List b) {
 }
 
 List<List<String>> readCsv(String s) {
-  final head = s.split('\n').take(60).join('\n'), counts = {for (final c in [',', '\t', ';', '|']) c: c.allMatches(head).length};
+  s = s.replaceAll('~|~', '~');
+  final head = s.split('\n').take(60).join('\n'), counts = {for (final c in [',', '\t', ';', '|', '~']) c: c.allMatches(head).length};
   final by = counts.entries.reduce((a, b) => b.value > a.value ? b : a).key, rows = <List<String>>[];
   var row = <String>[], cell = StringBuffer(), quoted = false, begun = false;
   void end() {
@@ -65,6 +66,9 @@ List<List<String>> readCsv(String s) {
       } else {
         quoted = false;
       }
+    } else if (c == '=' && !begun && i + 1 < s.length && s[i + 1] == '"') {
+      // ="20-12-2026" keeps Excel from changing a cell.
+      continue;
     } else if (c == '"' && !begun) {
       quoted = begun = true;
     } else if (c == by) {

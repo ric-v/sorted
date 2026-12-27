@@ -15,9 +15,10 @@ import 'pay.dart';
 import 'payment.dart';
 import 'sheet.dart';
 
-// The sheets behind a tap: safe to spend, a day, an account, a budget line, bills, shared money and the ones tagged along.
+// The sheets behind a tap: safe to spend, a day, a budget line, bills, shared money and the ones tagged along.
 
-void _toList(BuildContext c, Filter f) {
+/// Closes the sheets and shows a list of payments.
+void toList(BuildContext c, Filter f) {
   Navigator.popUntil(c, (r) => r.isFirst);
   c.act.openList(f);
 }
@@ -58,31 +59,6 @@ void openDay(BuildContext context, String day) {
   ]);
 }
 
-void openAccount(BuildContext context, String a) => openSheet(context, (c) {
-  final b = c.app.book, l = c.look, m = c.app.month, es = b.all.where((e) => e.account == a).toList(), o = Book.flow(es.where((e) => e.day.startsWith(m))), card = isCard(a), thr = str(b.through, a);
-  final late = thr.isNotEmpty && thr.compareTo(addDays(b.today, -3)) < 0 && thr.substring(0, 7).compareTo(m) <= 0 ? ' Not final: the statement so far goes to ${dayMonth(thr)}.' : '';
-  return [
-    SheetTop(a, above: monthYear(m)),
-    Wells([(card ? 'Purchases' : 'Money out', r0(o.out), null), (card ? 'Refunds' : 'Money in', r0(o.into), l.good)]),
-    Wells(top: 8, [(card ? 'Bill payments received' : 'Moved in', r0(o.movedIn), null), (card ? 'Other moves out' : 'Moved out', r0(o.movedOut), null)]),
-    Note('${card ? 'Bill payments are not income: the purchases are already counted.' : 'Moved means your own transfers and card bill payments. They are not income or spending.'}$late', inset: 4),
-    Panel(
-      title: 'Last 6 months',
-      right: Txt.quiet(card ? 'refunds · purchases' : 'in · out'),
-      pad: true,
-      child: Facts([
-        for (var i = 0; i < 6; i++)
-          () {
-            final x = addMonth(m, -i), f = Book.flow(es.where((e) => e.day.startsWith(x)));
-            return Fact(monYear(x), '${r0(f.into)} · ${r0(f.out)}');
-          }(),
-      ]),
-    ),
-    const SizedBox(height: 14),
-    Btn('See the payments', () => _toList(c, Filter(show: 'all', account: a, month: m)), wide: true),
-  ];
-});
-
 void openBudgetLine(BuildContext context, String name) => openSheet(context, (c) {
   final app = c.app, b = app.book, l = c.look, r = b.budget(app.month).where((r) => r.name == name).firstOrNull;
   if (r == null) return const [SheetTop('This line is empty now')];
@@ -101,7 +77,7 @@ void openBudgetLine(BuildContext context, String name) => openSheet(context, (c)
         Navigator.pop(c);
       }),
     Panel(title: 'Largest payments', right: Txt.quiet('${es.length} in all'), child: es.isEmpty ? const Nothing(Ico.wallet, 'Nothing spent yet', 'No payments on this line this month.') : Column(children: [for (final e in es.take(8)) PaymentLine(e)])),
-    if (es.length > 8 && r.categories.length == 1 && r.payees.isEmpty) ...[const SizedBox(height: 12), Btn('See all', () => _toList(c, Filter(show: Group.spending.name, category: cat, month: app.month)), wide: true)],
+    if (es.length > 8 && r.categories.length == 1 && r.payees.isEmpty) ...[const SizedBox(height: 12), Btn('See all', () => toList(c, Filter(show: Group.spending.name, category: cat, month: app.month)), wide: true)],
   ];
 });
 

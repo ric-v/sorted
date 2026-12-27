@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'bills.dart' show keepBill;
 import 'finance_file.dart';
 import 'json.dart';
+import 'ledger.dart' show Ledger;
 
 // Five months of made-up payments, so that someone can look around before giving the app anything of their own.
 
@@ -15,7 +17,7 @@ String sampleFile(String format, String today) {
     rows.add({'id': 'sample$n', 'date': day, 'account': account, 'payee': payee, 'amount': amount, 'category': category, 'source': 'statement', 'text': 'SAMPLE/${payee.toUpperCase()}'});
   }
 
-  const bank = 'HDFC Bank', card = 'HDFC card';
+  const bank = 'HDFC Bank', card = 'HDFC card', saving = 'SBI', other = 'ICICI card';
   const often = [
     ('Corner Cafe', 'Eating out and delivery', 120, 420, 3), ('Spice Route', 'Eating out and delivery', 350, 1100, 7), ('Swiggy', 'Eating out and delivery', 220, 640, 4),
     ('Fresh Basket', 'Groceries', 380, 1500, 5), ('Daily Mart', 'Groceries', 90, 450, 6), ('Metro Card', 'Travel and entertainment', 100, 200, 9),
@@ -31,6 +33,10 @@ String sampleFile(String format, String today) {
     add(on(6), bank, 'Home Broadband', -799, 'Internet, rentals, subscriptions');
     add(on(8), card, 'Netflix', -649, 'Internet, rentals, subscriptions');
     add(on(12), card, 'Spotify', -139, 'Internet, rentals, subscriptions');
+    add(on(4), bank, 'To savings account', -8000, 'Own transfer');
+    add(on(4), saving, 'From salary account', 8000, 'Own transfer');
+    add(on(18), other, 'Cloud Kitchen', -(380 + dice.nextInt(300)), 'Eating out and delivery');
+    add(on(9), other, 'Home Centre', -(900 + dice.nextInt(900)), 'Shopping');
     add(on(15), bank, 'Sent to parents', -5000, 'Sent to family');
   }
   for (var d = 0, day = first; day.compareTo(today) <= 0; d++, day = dayOf(dayNumber(first) + d)) {
@@ -41,8 +47,10 @@ String sampleFile(String format, String today) {
   f['transactions'] = sorted(rows, (a, b) => str(a, 'date').compareTo(str(b, 'date')));
   f['accounts'] = [
     ...(f['accounts'] as List),
-    {'name': bank, 'type': 'bank', 'balance': 64250, 'balance_as_of': '${today}T00:00:00+05:30', 'statements_from': first, 'statements_through': today},
-    {'name': card, 'type': 'credit_card', 'statements_from': first, 'statements_through': today},
+    {'name': bank, 'type': 'bank', 'last4': '4321', 'balance': 64250, 'balance_as_of': '${today}T00:00:00+05:30', 'statements_from': first, 'statements_through': today},
+    {'name': card, 'type': 'credit_card', 'last4': '7781', 'statements_from': first, 'statements_through': today},
+    {'name': saving, 'type': 'bank', 'last4': '2210', 'balance': 118400, 'balance_as_of': '${today}T00:00:00+05:30', 'statements_from': first, 'statements_through': today},
+    {'name': other, 'type': 'credit_card', 'last4': '5006', 'statements_from': first, 'statements_through': today},
   ];
   f['last_full_month'] = addMonths('${today.substring(0, 7)}-01', -1, 1).substring(0, 7);
   return jsonEncode(f);
@@ -51,9 +59,17 @@ String sampleFile(String format, String today) {
 /// What the sample person typed in the app.
 Map<String, dynamic> samplePrefs(String today) => {
   'inHand': 78000,
-  'accounts': ['HDFC Bank', 'HDFC card'],
+  'accounts': ['HDFC Bank', 'HDFC card', 'SBI', 'ICICI card'],
   'loans': [{'id': 'sample', 'name': 'Bike loan', 'original_amount': 90000, 'balance': 52000, 'balance_as_of': today, 'emi': 3400, 'emi_day': 7, 'yearly_rate': .105}],
   'assets': [{'id': 'sample', 'name': 'Scooter', 'value': 55000, 'as_of': today}],
   'owe:sample': {'name': 'Meera', 'amount': 320, 'note': 'Movie night', 'upi': 'meera@bank', 'day': dayOf(dayNumber(today) - 2)},
 };
 const sampleLimits = {'Eating out and delivery': 9000, 'Groceries': 8000, 'Shopping': 5000, 'Fuel and car': 5000, 'Travel and entertainment': 4000};
+
+/// The bills and card limits that alerts would have told.
+void sampleCards(Ledger l, String today, int now) {
+  for (final (card, paise, days, left) in [('HDFC card', 1184000, 6, 13816000), ('ICICI card', 206500, 14, 9793500)]) {
+    keepBill(l, {'name': '$card bill', 'account': card, 'paise': paise, 'due': dayOf(dayNumber(today) + days), 'at': today, 'src': 'card'});
+    l.box('balances')[card] = <String, dynamic>{'paise': left, 'at': now - 3 * 3600000};
+  }
+}

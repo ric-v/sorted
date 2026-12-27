@@ -94,6 +94,24 @@ class Entry {
 }
 
 int total(Iterable<Entry> l) => l.fold(0, (t, e) => t + e.signed);
+/// A bank account or a card, with what moved in one month.
+class Pot {
+  const Pot(this.name, this.digits, this.flow, {this.balance, this.at = 0, this.due, this.dueIn});
+  final String name, digits;
+  final Flow flow;
+
+  /// What is in the account, or the limit left on a card, and when that was true.
+  final int? balance;
+  final int at;
+
+  /// What is due on a card, and in how many days.
+  final int? due, dueIn;
+  bool get card => isCard(name);
+
+  /// The name without the digits, which are shown beside it.
+  String get label => digits.isNotEmpty && name.endsWith(' $digits') ? name.substring(0, name.length - digits.length - 1) : name;
+}
+
 bool isCard(String account) => account.toLowerCase().contains('card');
 
 class BudgetRow {
@@ -225,7 +243,7 @@ class Book {
   late final List<String> accounts = () {
     final l = [for (final a in section('accounts')) str(a, 'name'), ...myAccounts], none = !l.any((a) => a != 'Cash');
     return [
-      ...{...l, for (final e in all) e.account, if (none) ...[for (final b in banks) ...[b.name, b.card]]}.where((a) => a.isNotEmpty && a != 'Cash'),
+      ...{...l, for (final e in all) e.account, if (none) ...[for (final b in banks) ...[b.name, b.card]]}.where((a) => a.isNotEmpty && a != 'Cash' && !isJoined(a)),
       'Cash',
     ];
   }();
@@ -443,6 +461,37 @@ class Book {
     out.add(Step('spend', 'Everyday spending${mainAccount.isEmpty ? '' : ' in $mainAccount'}', rest, rest > 0 ? 'About ${r0(rest / daysIn(m))} a day${_shared > 0 ? ', with ${r0(_shared)} from others' : ''}' : 'Your plan is more than your pay'));
     return Steps(m, out, {for (final x in out) if (pref('pay:$m:${x.id}') != null) x.id});
   }
+
+  // ---- Bank accounts and cards ----
+  late final Json _numbers = map(s, 'numbers') ?? const {}, _joined = map(s, 'joined') ?? const {};
+
+  /// The last digits of an account's number, or empty.
+  String digitsOf(String a) => RegExp(r' (\d{3,4})$').firstMatch(a)?[1] ?? [for (final n in list(_numbers, a) ?? const []) '$n'].lastOrNull ?? str(section('accounts').where((x) => x['name'] == a).firstOrNull, 'last4');
+
+  /// Other names for the accounts, given up because they turned out to be the same.
+  bool isJoined(String a) => _joined.containsKey(a) && !all.any((e) => e.account == a);
+
+  /// Your accounts and cards, those with the most in them or due on them first, with what moved in month [m].
+  List<Pot> pots(String m) {
+    final es = <String, List<Entry>>{}, names = {for (final a in section('accounts')) str(a, 'name'), ...myAccounts, ...balances.keys, ...cardDues.keys, for (final e in all) e.account}..remove('');
+    for (final e in inMonth(m)) {
+      (es[e.account] ??= []).add(e);
+    }
+    final bills = {for (final b in upcoming.reversed) if (b['src'] == 'card') str(b, 'account').isEmpty ? str(b, 'name') : str(b, 'account'): whole(b, 'in')};
+    return sorted([
+      for (final a in names)
+        if (!isJoined(a) && (a != 'Cash' || es.containsKey(a))) Pot(a, digitsOf(a), flow(es[a] ?? const []), balance: balances[a]?.paise, at: balances[a]?.at ?? 0, due: cardDues[a], dueIn: bills[a]),
+    ], (x, y) {
+      final c = (x.name == 'Cash' ? 1 : 0) - (y.name == 'Cash' ? 1 : 0), d = (y.card ? y.due ?? 0 : y.balance ?? -1).compareTo(x.card ? x.due ?? 0 : x.balance ?? -1);
+      return c != 0 ? c : d != 0 ? d : y.flow.out.compareTo(x.flow.out);
+    });
+  }
+
+  /// What is in all bank accounts together, or null when no balance is known.
+  int? get inAccounts => balances.keys.any((a) => !isCard(a)) ? worth.inBanks : null;
+
+  /// What is due on all cards, or null when no bill was seen.
+  int? get onCards => cardDues.isEmpty ? null : cardDues.values.fold<int>(0, (t, x) => t + x);
 
   // ---- Investments and net worth ----
   /// Balances read here, and those another writer put in the file, whichever is newer.

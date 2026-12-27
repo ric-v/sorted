@@ -1,7 +1,7 @@
 name: sorted
 description: Finds your payments, sorts them, and keeps them in one file you own.
 publish_to: none
-version: 0.10.0+23
+version: 0.11.0+24
 environment:
   sdk: ^3.14.4
 dependencies:
@@ -28,6 +28,8 @@ flutter:
   assets:
     - licenses/Gantari-OFL.txt
     - docs/format.json
+    - assets/banks/
+    - licenses/indian-banks-MIT.txt
     - licenses/NotoSansDevanagari-OFL.txt
     - licenses/Inter-OFL.txt
   fonts:

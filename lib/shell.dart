@@ -7,6 +7,7 @@ import 'hello.dart';
 import 'icons.dart';
 import 'look.dart';
 import 'pages/find.dart';
+import 'pages/money.dart';
 import 'pages/home.dart';
 import 'pages/payments.dart';
 import 'pages/plan.dart';
@@ -284,6 +285,7 @@ class _PageState extends State<_Page> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: switch (app.tab) {
                       Tab.home => homePage(context),
+                      Tab.money => moneyPage(context),
                       Tab.find => [FindPage(set: widget.set)],
                       Tab.plan => planPage(context),
                       Tab.review => const [ReviewPage()],

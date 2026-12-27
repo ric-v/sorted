@@ -10,7 +10,7 @@ import 'device/memory_device.dart' show SampleDevice;
 import 'say.dart';
 import 'words.dart';
 
-enum Tab { home, find, payments, plan, review, setup }
+enum Tab { home, money, find, payments, plan, review, setup }
 
 enum Plan { overview, budget, payday, loan, wealth, subs, week, shared, fo, tax }
 
@@ -153,7 +153,7 @@ class App extends ChangeNotifier {
     if (t != Tab.find) words = '';
     final dir = t == Tab.find || tab == Tab.find ? 0 : (t.index - tab.index).sign;
     tab = t;
-    if (t == Tab.home || t == Tab.plan) month = book.thisMonth;
+    if (t == Tab.home || t == Tab.money || t == Tab.plan) month = book.thisMonth;
     if (t == Tab.plan) plan = Plan.overview;
     _turn(dir);
   }

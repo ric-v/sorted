@@ -191,7 +191,7 @@ String batteryIn(String maker) => RegExp('xiaomi|redmi|poco|oppo|realme|oneplus'
 
 /// What the app reads and keeps, in short. The full text is docs/privacy.md.
 List<(String, String)> privacy(bool phone) => [
-  if (phone) ('What it reads', 'Bank SMS, once you turn that on: only messages from bank senders are opened. Alerts of the apps you switch on, once you allow notification access. Both also while Sorted is closed.'),
+  if (phone) ('What it reads', 'Bank SMS, once you turn that on: only messages from bank senders are opened. When a sender may be a bank that Sorted does not know, it asks you first. Alerts of the apps you switch on, once you allow notification access. Both also while Sorted is closed.'),
   ('What it keeps', 'Payments, bills and balances, with the message text. Login codes are dropped. Statements and their passwords are not kept.'),
   ('Where it is', 'On this device, and in the finance.json you save elsewhere, such as in your Google Drive.'),
   ('Who gets it', phone ? 'Nobody. Sorted has no internet access, no account, no ads and no tracking.' : 'Nobody. There is no account, no ads and no tracking.'),

@@ -13,6 +13,7 @@ import '../device/device.dart' show Picked;
 import '../device/statements.dart';
 import '../icons.dart';
 import '../look.dart';
+import '../marks.dart';
 import '../parts.dart';
 import '../ui.dart' hide Row;
 import '../ui.dart' as ui show Row;
@@ -215,7 +216,7 @@ class _StatementsState extends State<_Statements> {
 
   /// Your accounts of the same kind as the statement, with those of the other files.
   List<({String name, String last4})> _known(_File f) => [
-    for (final a in context.act.book.section('accounts')) if (a['name'] != 'Cash' && _isCard(str(a, 'name')) == f.s!.card) (name: str(a, 'name'), last4: str(a, 'last4')),
+    for (final a in context.act.book.section('accounts')) if (a['name'] != 'Cash' && _isCard(str(a, 'name')) == f.s!.card) (name: str(a, 'name'), last4: context.act.book.digitsOf(str(a, 'name'))),
     for (final x in files) if (x != f && x.s?.card == f.s!.card && x.account.isNotEmpty) (name: x.account, last4: x.s!.last4),
   ];
 
@@ -321,7 +322,7 @@ class _StatementsState extends State<_Statements> {
                     ? '${many(s.doubts.length, 'line')} to check'
                     : '';
                 return Line(
-                  lead: Badge(need.isEmpty ? Ico.ok : f.locked ? Ico.shield : f.read ? Ico.alert : Ico.list, need.isEmpty ? l.good : f.read ? l.warn : l.quiet, size: 38),
+                  lead: need.isEmpty ? BankMark(f.account, size: 38) : Badge(f.locked ? Ico.shield : f.read ? Ico.alert : Ico.list, f.read ? l.warn : l.quiet, size: 38),
                   title: s == null || f.account.isEmpty ? f.name : f.account,
                   detail: need.isNotEmpty ? need : '${dayMon(s!.from)} to ${dayMonYear(s.to)}',
                   detailColor: need.isNotEmpty && f.read ? l.warn : null,
@@ -386,12 +387,12 @@ class _StatementsState extends State<_Statements> {
       ),
       if (doubts.isNotEmpty) Panel(title: 'To check', right: const Txt.quiet('tap to switch in and out'), child: Column(children: [for (final x in doubts.take(30)) _line(context, f, x, () => setState(() => x.out = !x.out!))])),
       Padding(padding: const EdgeInsets.only(top: 18), child: Txt('Which $kind is it?', weight: 550)),
-      Pills([for (final a in mine) Pill(a, () => pick(a), on: a == account), Pill('Another', () => setState(() => other = !other), icon: Ico.search)]),
+      Pills([for (final a in mine) Pill(a, () => pick(a), on: a == account, lead: BankMark(a, size: 28)), Pill('Another', () => setState(() => other = !other), icon: Ico.search)]),
       if (other) ...[
         const SizedBox(height: 10),
         Field(text: find, hint: 'Find a bank, or type a name of your own', max: 40, changed: (_) => setState(() {})),
         Pills([
-          for (final a in all.where((a) => !mine.contains(a) && a.toLowerCase().contains(t)).take(t.isEmpty ? 8 : 12)) Pill(a, () => pick(a)),
+          for (final a in all.where((a) => !mine.contains(a) && a.toLowerCase().contains(t)).take(t.isEmpty ? 8 : 12)) Pill(a, () => pick(a), lead: BankMark(a, size: 28)),
           if (t.length > 1 && !all.any((a) => a.toLowerCase() == t)) Pill('Add “${_named(f, find.text.trim())}”', () => pick(_named(f, find.text.trim())), icon: Ico.plus),
         ]),
       ],

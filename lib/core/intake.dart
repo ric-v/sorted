@@ -9,7 +9,7 @@ enum Took { nothing, payment, other }
 ///
 /// [through] is the last statement day of each account, to leave out older messages when past SMS are read. It is null for a new message.
 Took takeIn(Ledger l, String pkg, bool bank, String label, String title, String body, int when, [Json? through]) {
-  final r = parse(bank, label, title, body, l.accounts);
+  final r = parse(bank, label, title, body, l.accounts, l.senders);
   // Only counts are kept for what is dropped, never the text.
   void count(String k) => l.box('stats')[k] = whole(l.box('stats'), k) + 1;
   // Nothing of a login code or of a message that is not from a bank is looked at any further.
@@ -17,7 +17,10 @@ Took takeIn(Ledger l, String pkg, bool bank, String label, String title, String 
     if (through == null) count(r.why == 'code' ? 'codes' : 'skipped');
     return Took.nothing;
   }
-  final t = clean(title), acct = r.kind == Kind.drop ? account(t.isEmpty ? clean(body) : '$t\n${clean(body)}', bank ? label : '', l.accounts, t) : r.account;
+  final t = clean(title), named = r.kind == Kind.drop ? account(t.isEmpty ? clean(body) : '$t\n${clean(body)}', bank ? label : '', l.accounts, t, l.senders) : r.account, no = r.kind == Kind.drop ? numberIn('$t\n${clean(body)}') : r.number;
+  // Which of your accounts at that bank it is. It is remembered once the message turns out to say something.
+  final acct = l.numbered(named, no, keep: r.kind != Kind.drop);
+  r.account = acct;
   var got = Took.nothing;
   if (r.kind == Kind.drop) {
     final b = readBill(title, body, acct, when);
@@ -39,6 +42,7 @@ Took takeIn(Ledger l, String pkg, bool bank, String label, String title, String 
     l.box('balances')[acct] = <String, dynamic>{'paise': left, 'at': when};
     if (got == Took.nothing) got = Took.other;
   }
+  if (got != Took.nothing && r.kind == Kind.drop) l.numbered(named, no);
   if (got == Took.nothing && r.kind == Kind.drop && through == null) count('skipped');
   return got;
 }

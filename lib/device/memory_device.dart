@@ -62,6 +62,8 @@ class MemoryDevice extends Device {
   @override
   Future<bool> moveCategory(String from, String to, Map<String, Json> rows) async => put(() => ledger.moveCategory(from, to, rows, now));
   @override
+  Future<bool> joinAccount(String from, String into) async => put(() => ledger.joinAccount(from, into, now));
+  @override
   Future<void> markSorted(String id) async => put(() => ledger.markSorted(id, now));
   @override
   Future<int> similar(String id) async {
@@ -111,6 +113,7 @@ class SampleDevice extends MemoryDevice {
     take(sampleFile(format, today));
     samplePrefs(today).forEach((id, v) => ledger.pref(id, v, now));
     sampleLimits.forEach((c, v) => ledger.limit({'category': c, 'limit': v, 'now': 0}, now));
+    sampleCards(ledger, today, now);
     for (final (payee, amount, split) in [('Lakeside Grill', 1240, true), ('Paper Moon Books', 560, false)]) {
       ledger.addManual({
         'payee': payee, 'amount': amount, 'category': split ? 'Eating out and delivery' : '', 'account': 'HDFC Bank', 'note': '', 'tags': '',

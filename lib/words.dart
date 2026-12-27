@@ -77,5 +77,7 @@ String whenDue(int n) => switch (n) {
   _ => 'In $n days',
 };
 
+String dueText(int n) => n < 0 ? whenDue(n) : 'Due ${whenDue(n).toLowerCase()}';
+
 String upper(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 String many(int n, String one, [String? more]) => '$n ${n == 1 ? one : more ?? '${one}s'}';

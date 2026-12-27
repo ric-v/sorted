@@ -301,11 +301,12 @@ class Dot extends StatelessWidget {
 }
 
 class Pill extends StatelessWidget {
-  const Pill(this.text, this.onTap, {super.key, this.on = false, this.icon, this.trail});
+  const Pill(this.text, this.onTap, {super.key, this.on = false, this.icon, this.trail, this.lead});
   final String text;
   final VoidCallback? onTap;
   final bool on;
   final Ico? icon, trail;
+  final Widget? lead;
   @override
   Widget build(BuildContext context) {
     final l = context.look, c = on ? Colors.white : l.text;
@@ -317,9 +318,9 @@ class Pill extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         height: 44,
-        padding: const EdgeInsets.symmetric(horizontal: 15),
+        padding: EdgeInsets.only(left: lead == null ? 15 : 9, right: 15),
         decoration: BoxDecoration(color: on ? l.button : l.lift, borderRadius: BorderRadius.circular(22)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [if (icon != null) ...[Sign(icon!, size: 16, color: c), const SizedBox(width: 7)], Flexible(child: Txt(text, size: 15, weight: 500, color: c, lines: 1)), if (trail != null) ...[const SizedBox(width: 7), Sign(trail!, size: 16, color: c)]]),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [if (lead != null) ...[lead!, const SizedBox(width: 9)], if (icon != null) ...[Sign(icon!, size: 16, color: c), const SizedBox(width: 7)], Flexible(child: Txt(text, size: 15, weight: 500, color: c, lines: 1)), if (trail != null) ...[const SizedBox(width: 7), Sign(trail!, size: 16, color: c)]]),
       ),
     );
   }
@@ -372,15 +373,15 @@ class Line extends StatelessWidget {
 
 /// A name and its value, with a thin rule above all but the first.
 class Fact extends StatelessWidget {
-  const Fact(this.name, this.value, {super.key, this.detail = '', this.color, this.action});
+  const Fact(this.name, this.value, {super.key, this.detail = '', this.color, this.action, this.lead});
   final String name, value, detail;
   final Color? color;
-  final Widget? action;
+  final Widget? action, lead;
   @override
   Widget build(BuildContext context) => Container(
     constraints: const BoxConstraints(minHeight: 50),
     padding: const EdgeInsets.symmetric(vertical: 7),
-    child: Row(children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Txt(name, weight: 450), if (detail.isNotEmpty) Txt.quiet(detail)])), const SizedBox(width: 10), Txt(value, color: color), if (action != null) ...[const SizedBox(width: 10), action!]]),
+    child: Row(children: [if (lead != null) ...[lead!, const SizedBox(width: 12)], Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Txt(name, weight: 450), if (detail.isNotEmpty) Txt.quiet(detail)])), const SizedBox(width: 10), Txt(value, color: color), if (action != null) ...[const SizedBox(width: 10), action!]]),
   );
 }
 
@@ -662,12 +663,12 @@ class Meter extends StatelessWidget {
 
 /// A name, a value, and one or two thin bars below.
 class BarLine extends StatelessWidget {
-  const BarLine(this.name, this.value, this.bars, {super.key, this.onTap, this.valueColor, this.rich});
+  const BarLine(this.name, this.value, this.bars, {super.key, this.onTap, this.valueColor, this.rich, this.lead});
   final String name, value;
   final List<(double, Color)> bars;
   final VoidCallback? onTap;
   final Color? valueColor;
-  final Widget? rich;
+  final Widget? rich, lead;
   @override
   Widget build(BuildContext context) => Press(
     onTap: onTap,
@@ -678,7 +679,7 @@ class BarLine extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(children: [Expanded(child: Txt(name, weight: 500, lines: 1)), const SizedBox(width: 12), rich ?? Txt(value, size: 14, weight: 450, color: valueColor ?? context.look.quiet)]),
+          Row(children: [if (lead != null) ...[lead!, const SizedBox(width: 10)], Expanded(child: Txt(name, weight: 500, lines: 1)), const SizedBox(width: 12), rich ?? Txt(value, size: 14, weight: 450, color: valueColor ?? context.look.quiet)]),
           for (final (i, b) in bars.indexed) Meter(b.$1 <= 0 ? 0 : max(.02, b.$1), color: b.$2, height: 6, top: i == 0 ? 7 : 4),
         ],
       ),
@@ -963,10 +964,13 @@ class Choose extends StatelessWidget {
 
 /// The same as [Choose], as a full-width field with a label.
 class ChooseField extends StatelessWidget {
-  const ChooseField({super.key, required this.label, required this.value, required this.options, required this.set});
+  const ChooseField({super.key, required this.label, required this.value, required this.options, required this.set, this.lead});
   final String label, value;
   final List<String> options;
   final ValueChanged<String> set;
+
+  /// A picture before each option.
+  final Widget Function(String)? lead;
   @override
   Widget build(BuildContext context) {
     final l = context.look;
@@ -984,12 +988,12 @@ class ChooseField extends StatelessWidget {
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             initialValue: value,
             onSelected: set,
-            itemBuilder: (_) => [for (final o in options) PopupMenuItem(value: o, height: 46, child: Txt(o, weight: o == value ? 600 : 400))],
+            itemBuilder: (_) => [for (final o in options) PopupMenuItem(value: o, height: 46, child: Row(children: [if (lead != null) ...[lead!(o), const SizedBox(width: 10)], Flexible(child: Txt(o, weight: o == value ? 600 : 400))]))],
             child: Container(
               height: 50,
               padding: const EdgeInsets.fromLTRB(14, 0, 12, 0),
               decoration: BoxDecoration(color: l.lift, borderRadius: BorderRadius.circular(14)),
-              child: Row(children: [Expanded(child: Txt(value.isEmpty ? 'Choose' : value, lines: 1, color: value.isEmpty ? l.quiet : null)), RotatedBox(quarterTurns: 1, child: Sign(Ico.right, size: 16, color: l.quiet))]),
+              child: Row(children: [if (lead != null && value.isNotEmpty) ...[lead!(value), const SizedBox(width: 9)], Expanded(child: Txt(value.isEmpty ? 'Choose' : value, lines: 1, color: value.isEmpty ? l.quiet : null)), RotatedBox(quarterTurns: 1, child: Sign(Ico.right, size: 16, color: l.quiet))]),
             ),
           ),
         ],

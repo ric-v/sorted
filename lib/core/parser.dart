@@ -10,6 +10,9 @@ class Alert {
   int paise = 0;
   String payee = '', account = '', ref = '', category = '', text = '';
 
+  /// The last 3 or 4 digits of your account or card, where the message has them.
+  String number = '';
+
   /// False for own transfers, card bill payments and money received.
   bool spending = true;
 }
@@ -17,7 +20,7 @@ class Alert {
 RegExp _p(String s) => RegExp(s, caseSensitive: false);
 
 const _num = r'([0-9][0-9,]*(?:\.[0-9]{1,2})?)';
-const _end = r'(?=\s+(?:on|via|using|from|for|dated|dt|thru|ref ?no|ref|upi|avl|avbl|bal|not|if|at \d|is|was|has|credited|successfully|towards)\b|\s*[.;,(\n]|\s*-\s|\s*$)';
+const _end = r'(?=\s+(?:on|via|using|from|for|dated|dt|thru|ref ?no|ref|upi|avl|avbl|bal|not|if|at \d|by (?:upi|using)|is|was|has|credited|successfully|towards)\b|\s*[.;,(\n]|\s*-\s|\s*$)';
 
 /// Login codes. A match is dropped before anything is kept.
 final _otp = _p(r"\bO\.?T\.?P\b|one[- ]?time[- ]?(pass|pin|code)|verification code|security code|login code|passcode|\b(code|password|pin) (is|:)|\bis (your|the) .{0,30}(code|password|pin)\b|(do not|don't|never) share (this|the|your) (code|pin|password)");
@@ -29,9 +32,9 @@ final _bare = _p(r'\ba/?c\b.{0,24}\b(?:debited|credited) (?:by|with|for) ' + _nu
 final _balance = _p(r'(bal(ance)?|limit|lmt|avl|avbl|available|outstanding|total due|o/s)\W*(is|of|:)?\W*$');
 final _notDone = _p(r"\bdeclined\b|\bfailed\b|unsuccessful|not successful|could not be|couldn't|has requested|requested (money|rs|inr|₹)|collect request|payment request|\bwill be (auto[- ]?)?(debited|deducted|charged)|\bto be debited|\bis due\b|due (on|date|by)|\bdue:|overdue|statement (is|for|has)|bill (is )?generated|minimum (amount|due)|min(imum)? amt|upcoming|scheduled|reminder|mandate (is |has been )?(created|registered|set)|autopay (is |has been )?(set|created|registered)");
 final _promo = _p(r'\b(offer|win|flat|upto|up to|get|earn|save|apply now|pre-?approved|eligible|discount|coupon|voucher|click here|t&c|invest now|hurry|limited period)\b');
-final _out = _p(r'\b(debited|spent|sent|paid|withdrawn|deducted|charged|purchase[d]?|dr\.?)\b|\bdebit (of|for|alert)\b|\b(txn|transaction|payment) (of|for)\b');
-final _into = _p(r'\b(credited|received|refund(ed)?|reversed|reversal|deposited|cashback of)\b|\bcredit (of|alert)\b|\bpaid you\b|\bsent you\b');
-final _toMe = _p(r'\byour?\b.{0,60}\bcredited\b|\bcredited (to|in) (your|a/c|ac|acct|account)|\breceived\b|\brefund|\breversed\b|\breversal\b|\bpaid you\b|\bsent you\b|\bcredit (of|alert)\b|\bdeposited\b');
+final _out = _p(r'\b(debited|spent|sent|paid|withdrawn|deducted|charged|purchase[d]?|dr\.?)\b|\bdebit (of|for|alert)\b|\b(txn|transaction|payment) (of|for)\b|\b(?:txn|debit) ?:? ?(?:rs|inr|₹)|\btransaction number \w+ (?:of|for) (?:rs|inr|₹)|thank you for using\b.{0,60}\bfor (?:rs|inr|₹)');
+final _into = _p(r'\b(credited|received|refund(ed)?|reversed|reversal|deposited|cashback of)\b|\bcredit (of|alert|by)\b|\bcredit ?:? ?(?:rs|inr|₹)|\bpaid you\b|\bsent you\b');
+final _toMe = _p(r'\byour?\b.{0,60}\bcredited\b|\bcredited (to|in) (your|a/c|ac|acct|account)|\breceived\b|\brefund|\breversed\b|\breversal\b|\bpaid you\b|\bsent you\b|\bcredit (of|alert|by)\b|\bcredit ?:? ?(?:rs|inr|₹)|\bdeposited\b');
 final _strongOut = _p(r"\bdr\.? from\b|\b(debited|spent|withdrawn|deducted|charged)\b|^\W*sent (rs|inr|₹)|\bsent (rs|inr|₹)|\byou(?:'ve| have)? (paid|sent)\b|\bpaid (rs|inr|₹)");
 final _maybe = _p(r'\b(txn|transaction|payment|a/c|acct|upi|card)\b');
 final _acctMask = _p(r'(a/?c|acct?|account|card|ending)\.?\s*(no\.?|number|with|in|ending)?\s*[xX*.]*\s*\d{3,4}\b');
@@ -42,9 +45,15 @@ final _ref = _p(r'(?:ref(?:erence)?|rrn|utr|txn id|transaction id|upi)\.?\s*(?:n
 final _bal = _p(r'\b(?:avl|avbl|avail(?:able)?|clear|closing|current|updated|a/c|net|total)?\.? ?bal(?:ance)?\b[^0-9\n₹]{0,40}?(?:Rs\.?|INR|₹)\s*' + _num);
 final _limit = _p(r'\b(?:avl|avbl|avail(?:able)?)\.? ?(?:credit )?(?:limit|lmt|lt)\b[^0-9\n₹]{0,30}?(?:Rs\.?|INR|₹)\s*' + _num);
 /// Axis Bank: UPI/P2M/629555556666/CHAAYOS.
-final _payeeUpi = _p(r'\bUPI/P2[AM]/\d+/([^\n/]{2,60}?)(?=/|\s*\n|\s+(?:not you|avl|bal)|\s*$)');
+final _payeeUpi = _p(r'\bUPI[/:-] ?(?:(?:P2[AM]|DR|CR)/)?\d{6,}/([^\n/]{2,60}?)(?=/|\s*\n|\.(?:\s|[A-Z][a-z]|$)|\s+(?:not you|avl|aval|bal|value)|\s*$)');
+
+/// "Info: UPI/DMART. IDFC FIRST Bank" and Axis Bank cards, which give the shop a line of its own under the time.
+final _payeeInfo = _p(r'\binfo ?[:-]* ?UPI/([a-z][^\n/]{1,50}?)(?=[/.\n]|$)'), _payeeLine = _p(r'\n\d\d-\d\d-\d{2,4},? \d\d:\d\d(?::\d\d)?(?: IST)?\n(?!UPI/|not you|avl|bal)([^\n]{2,50})\n');
 final _payeeOut = [
   _payeeUpi,
+  _payeeInfo,
+  _payeeLine,
+  _p(r'\bpayee\s+([^\n]{2,50}?)\s+for\s+(?:rs|inr|₹)'),
   _p(r';\s*([^;\n]{2,50}?)\s+credited\b'),
   _p(r'\b(?:paid|sent|debited|transferred|payment|trf|transfer)\b[^\n]{0,90}?\bto\s+(?!your\b|a/c|ac\b)([^\n]{2,60}?)' + _end),
   _p(r'(?:^|\n)\s*to\s+([^\n]{2,60}?)' + _end),
@@ -83,14 +92,14 @@ bool isLoginCode(String s) => _otp.hasMatch(s) || !_amt.hasMatch(s) && !_bare.ha
 ///
 /// [bankApp] is true for a bank or payment app, and false for shared apps such as SMS and email.
 /// [known] holds the account names in finance.json, so that a payment gets the name used there.
-Alert parse(bool bankApp, String appLabel, String title, String body, [List<String> known = const []]) {
+Alert parse(bool bankApp, String appLabel, String title, String body, [List<String> known = const [], Map<String, String> own = const {}]) {
   final r = Alert();
   title = clean(title);
   body = _cut(clean(body), 4000);
   appLabel = clean(appLabel);
   final all = _cut(title.isEmpty ? body : '$title\n$body', 4000);
   if (isLoginCode(all)) return r..why = 'code';
-  if (!bankApp && !((bankOfSender(title) != null || anyBank.hasMatch(all)) && (_acctMask.hasMatch(all) || _strongOut.hasMatch(all)))) return r..why = 'not a bank message';
+  if (!bankApp && !((bankOfSender(title, own) != null || anyBank.hasMatch(all)) && (_acctMask.hasMatch(all) || _strongOut.hasMatch(all)))) return r..why = 'not a bank message';
 
   var amt = _amount(body);
   if (amt <= 0) amt = _amount(title);
@@ -103,7 +112,8 @@ Alert parse(bool bankApp, String appLabel, String title, String body, [List<Stri
     ..paise = amt
     ..text = _mask(all)
     ..ref = _ref.firstMatch(all)?[1] ?? ''
-    ..account = account(all, bankApp ? appLabel : '', known, title);
+    ..account = account(all, bankApp ? appLabel : '', known, title, own)
+    ..number = numberIn(all);
   if (!out && !into) {
     r
       ..kind = Kind.unsure
@@ -132,7 +142,22 @@ Alert parse(bool bankApp, String appLabel, String title, String body, [List<Stri
 final _refund = _p(r'refund|revers'), _phone = RegExp(r'[+]?\d{7,}');
 
 /// A bank's sender name, such as AX-KOTAKB-S. Phone numbers and advertising senders (ending in -P) never match, so their messages are not opened.
-bool bankSender(String? from) => from != null && !_phone.hasMatch(from) && !from.toUpperCase().endsWith('-P') && bankOfSender(from) != null;
+bool bankSender(String? from, [Map<String, String> own = const {}]) => from != null && !_phone.hasMatch(from) && !from.toUpperCase().endsWith('-P') && bankOfSender(from, own) != null;
+
+final _cardNumber = _p(r'card(?: ?(?:no\b\.?|number|ending|with|in|account|member))*[\s.:#(]*[xX*•\s-]*?(\d{3,5})(?![\d,]|\.\d|[-/:]\d)');
+final _bankNumber = _p(r'(?<!loan )(?<!deposit )(?<!\bfd )(?<!\brd )\b(?:a ?/? ?c|acct?|account)(?:\b|(?=[xX*]))\.?(?: ?(?:no\b\.?|number|ending|with|in\b|:|-))* *((?:[xXn*•.\d-]*\D)?\d{3,})(?![\d,]|\.\d|[-/:]\d)');
+final _theirs = _p(r'\b(?:to|cr\.? to|credited to)\s*$'), _fromThem = _p(r'\bfrom\s*$');
+
+/// The last digits of your own account or card in a message, or empty. The number of a debit card is not that of its account.
+String numberIn(String s) {
+  final card = _isCard(s), into = _toMe.hasMatch(s) && !_strongOut.hasMatch(s);
+  for (final m in (card ? _cardNumber : _bankNumber).allMatches(s)) {
+    if (!card && (into ? _fromThem : _theirs).hasMatch(s.substring(m.start < 20 ? 0 : m.start - 20, m.start))) continue;
+    final d = RegExp(r'\d+$').firstMatch(m[1]!)![0]!;
+    return d.length > 4 ? d.substring(d.length - 4) : d;
+  }
+  return '';
+}
 
 /// The balance of a bank account, or the limit left on a card, in paise. -1 when the message has none.
 int balance(String body, bool card) {
@@ -170,13 +195,13 @@ String _payee(List<RegExp> patterns, String s) {
 }
 
 final _near = _p(r'(?:from|using|on|in|your|via)\s+(your\s+)?((?:' + bankWords + r')[^\n.;]{0,60})');
-final _credit = _p('credit card'), _creditCard = _p(r'credit card|\bcard\b'), _debitCard = _p('debit card'), _card = _p('card');
+final _credit = _p('credit ?card'), _creditCard = _p(r'credit ?card|\bcard\b'), _atm = _p(r'\bwithdrawn\b|\bcash withdrawal\b'), _debitCard = _p('debit card'), _card = _p('card');
 
 /// The account a message is about, by its name in finance.json, or empty. [from] is the sender or the title.
 ///
 /// A bank that has no account yet gets one under the bank's own name.
-String account(String s, String label, List<String> known, [String from = '']) {
-  final m = _near.firstMatch(s), near = m?[2] ?? '', sender = bankOfSender(from);
+String account(String s, String label, List<String> known, [String from = '', Map<String, String> own = const {}]) {
+  final m = _near.firstMatch(s), near = m?[2] ?? '', sender = bankOfSender(from, own);
   Bank? bankIn(String w) => w.isEmpty ? null : banks.where((b) => b.said.hasMatch(w)).firstOrNull;
   // Read the "from" / "on your" side first, so a payee's bank is not taken for yours.
   final first = bankIn(near), others = [bankIn(label), sender ?? bankIn(from)];
@@ -200,7 +225,8 @@ String account(String s, String label, List<String> known, [String from = '']) {
   return '';
 }
 
-bool _isCard(String s) => _creditCard.hasMatch(s) && !_debitCard.hasMatch(s);
+/// Cash comes from an account, also where the message says only "Bank Card".
+bool _isCard(String s) => _creditCard.hasMatch(s) && !_debitCard.hasMatch(s) && (_credit.hasMatch(s) || !_atm.hasMatch(s));
 
 /// Your account of the right kind with this bank, or else another one with it.
 String _mine(Bank b, String all, List<String> known) {
