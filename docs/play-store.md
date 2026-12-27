@@ -12,7 +12,7 @@ What is ready, what to enter, and what only the owner of the developer account c
 ## Listing
 
 - **Name:** Sorted: spending from bank SMS
-- **Short description:** Finds your payments in bank SMS, sorts them and plans your month. No internet.
+- **Short description:** Finds your payments in bank SMS, sorts them and plans your month. No ads, no account.
 - **Full description:**
 
   > Sorted lists your payments by itself, from the SMS your bank already sends you. Say once what a shop is, and every payment there is sorted.
@@ -23,7 +23,7 @@ What is ready, what to enter, and what only the owner of the developer account c
   > • Statements of your bank and card, as PDF or Excel
   > • Loans, net worth and a tax estimate for India
   >
-  > Your data stays yours. Sorted has no internet permission, no account and no ads. Everything is in one file that you can keep in your own Google Drive.
+  > Your data stays yours. Sorted uploads nothing, and has no account and no ads. Everything is in one file that you can keep in your own Google Drive.
 
 - **Category:** Finance. **Pictures:** `docs/images`.
 - **Privacy policy:** https://github.com/ric-v/sorted/blob/main/docs/privacy.md (once this branch is merged)
@@ -32,7 +32,7 @@ What is ready, what to enter, and what only the owner of the developer account c
 
 - **Core functionality:** SMS-based money management. Google's policy lists it as an exception, for apps that track and manage a budget: https://support.google.com/googleplay/android-developer/answer/10208820
 - **Permissions:** `READ_SMS`, `RECEIVE_SMS`
-- **Why:** "Sorted lists a person's payments from the messages their bank sends, to show spending, bills and what is safe to spend. This is the main feature. Only messages from bank senders are opened, login codes are dropped, and nothing leaves the device: the app has no internet permission. The app asks on a screen of its own that says what is read and why, before Android's dialog, and works without it."
+- **Why:** "Sorted lists a person's payments from the messages their bank sends, to show spending, bills and what is safe to spend. This is the main feature. Only messages from bank senders are opened, login codes are dropped, and nothing leaves the device: the app only goes online to load a public list of fund values, if the person asks for it. The app asks on a screen of its own that says what is read and why, before Android's dialog, and works without it."
 - **Video:** record the first setup up to the screen that says how many payments were found.
 
 ## Data safety

@@ -62,6 +62,15 @@ abstract class Device extends ChangeNotifier {
   Future<Import?> addReport(Report r, String source, {String year = ''});
   Future<bool> undoStatement(Import r);
 
+  // ---- Fund values from the internet, only when asked for ----
+  bool get canFetch => false;
+
+  /// Gets today's values of the funds you hold. Returns what went wrong, or empty.
+  Future<String> fetchValues() async => '';
+
+  /// Whether that happens by itself once a day while the app is used. Kept on this device alone.
+  Future<void> fetchDaily(bool on) async {}
+
   /// Saves all data as a separate file, or an earlier version when a name is given.
   Future<void> saveCopy([String name = '']);
   Future<List<String>> copies();

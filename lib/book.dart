@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'core/banks.dart' show banks;
 import 'core/categories.dart';
+import 'core/fund_values.dart';
 import 'core/json.dart';
 import 'core/ledger.dart' show keyOf;
 import 'core/rows.dart' show lineCategories, others;
@@ -155,6 +156,9 @@ class Book {
 
   late final Json more = map(hist, 'more') ?? {}, planned = map(hist, 'plan') ?? {}, through = map(hist, 'through') ?? {};
   List<Json> section(String k) => (list(more, k) ?? const []).cast<Json>();
+
+  /// What you hold, at the newest values. Fund values from AMFI are kept apart from the file, which has what the reports said.
+  late final List<Json> holdings = [for (final h in section('holdings')) atValue(h, map(map(s, 'funds'), 'values'))];
 
   void _build() {
     final he = map(s, 'hedits') ?? {}, hr = map(s, 'hrules') ?? {}, ha = map(s, 'hruleAt') ?? {}, dup = map(s, 'dup') ?? {}, by = <String, Entry>{}, rows = <Entry>[];
@@ -524,7 +528,7 @@ class Book {
 
   late final Worth worth = () {
     final by = <String, List<Json>>{};
-    for (final x in section('holdings')) {
+    for (final x in holdings) {
       (by[holdingGroup(x)] ??= []).add(x);
     }
     int sumOf(List<Json> l, String k) => l.fold(0.0, (t, x) => t + real(x, k) * 100).round();

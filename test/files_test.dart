@@ -27,6 +27,18 @@ class _Picker extends FileSelectorPlatform {
   Future<FileSaveLocation?> getSaveLocation({List<XTypeGroup>? acceptedTypeGroups, SaveDialogOptions options = const SaveDialogOptions()}) async => next == null ? null : FileSaveLocation(next!);
 }
 
+class _Online extends LocalDevice {
+  _Online() : super(wait: Duration.zero);
+  int loads = 0;
+  bool offline = false;
+  @override
+  Future<String> fundList() async {
+    loads++;
+    if (offline) throw const SocketException('');
+    return 'Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Net Asset Value;Date\n1;INF444D01AB1;-;River Fund;55.5;24-Dec-2026';
+  }
+}
+
 /// The computer version on real files: one finance.json in a synced folder, shared with another device.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -49,6 +61,31 @@ void main() {
 
   Map<String, dynamic> inFile() => jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
   Iterable<dynamic> rows() => inFile()['transactions'] as List;
+
+  test('fund values are fetched only when asked for, and once a day when that is on', () async {
+    final f = inFile();
+    f['holdings'] = [{'group': 'Mutual funds (CAS)', 'name': 'River Fund', 'type': 'Mutual fund', 'units': 10, 'invested': 400, 'value': 500, 'isin': 'INF444D01AB1', 'asset': 'mutual_fund', 'as_of': '2020-01-01', 'source': 'CAS'}];
+    file.writeAsStringSync(jsonEncode(f));
+    final d = _Online();
+    await d.open();
+    await d.chooseFile();
+    await d.resumed();
+    expect(d.loads, 0);
+    expect(Book(d.state, d.history).worth.invested, 50000);
+    expect(await d.fetchValues(), '');
+    expect((d.loads, Book(d.state, d.history).worth.invested), (1, 55500));
+    // The file keeps what the report said.
+    expect(((inFile()['holdings'] as List).single as Json)['value'], 500);
+    await d.fetchDaily(true);
+    await d.resumed();
+    expect(d.loads, 1);
+    d.offline = true;
+    expect(await d.fetchValues(), contains('Check the connection'));
+    expect(Book(d.state, d.history).worth.invested, 55500);
+    final again = _Online();
+    await again.open();
+    expect(Book(again.state, again.history).worth.invested, 55500);
+  });
 
   test('changes reach the picked file, and what others wrote comes back', () async {
     final a = await open();

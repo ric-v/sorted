@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sorted/core/currency.dart';
 import 'package:sorted/core/finance_file.dart';
+import 'package:sorted/core/fund_values.dart';
 import 'package:sorted/core/holdings.dart';
 import 'package:sorted/core/imports.dart';
 import 'package:sorted/core/invest.dart';
@@ -337,6 +338,18 @@ United States of America,840,Sold Corp,Company,100,0,Alpaca
     expect(own(h), [('Bitcoin', crypto, .01, 50000.0, 60000.0), ('Ether', crypto, 1.5, 300000.0, 270000.0)]);
     final g = table('Crypto Name,Date of Acquisition,Date of Transfer,Cost of Acquisition,Consideration Received,Income from Transfer of VDA\nBitcoin,05/04/2026,05/05/2026,1000,1500,500\nEther,05/04/2026,06/05/2026,1000,700,-300')!;
     expect(made(g).map((k, v) => MapEntry(k, v.$1)), {Gain.crypto: 500, Gain.cryptoLoss: -300});
+  });
+
+  test('fund values from the list of AMFI, by its headings', () {
+    const now = 'Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Plan;Option;Net Asset Value;Date\r\n\r\nOpen Ended Schemes(Equity)\r\n1;INF444D01AB1;-;River Fund;Direct Plan;Growth;55.5;24-Dec-2026\r\n2;INF000A01AA1;INF555E01CD5;Hill Fund;Regular Plan;IDCW;N.A.;24-Dec-2026\r\n';
+    const before = 'Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Net Asset Value;Date\n2;INF000A01AA1;INF555E01CD5;Hill Fund;101.25;23-Dec-2026\n';
+    expect(fundValues(now, {'INF444D01AB1', 'INF555E01CD5'}), {'INF444D01AB1': [55.5, '2026-12-24']});
+    expect(fundValues(before, {'INF444D01AB1', 'INF555E01CD5'}), {'INF555E01CD5': [101.25, '2026-12-23']});
+    final h = {'isin': 'INF444D01AB1', 'units': 10, 'value': 500, 'as_of': '2026-11-30', 'invested': 400};
+    expect(atValue(h, {'INF444D01AB1': [55.5, '2026-12-24']})['value'], 555);
+    // An older value than the report's, or a holding without units, changes nothing.
+    expect(atValue(h, {'INF444D01AB1': [55.5, '2026-11-30']}), h);
+    expect(atValue({...h, 'units': 0}, {'INF444D01AB1': [55.5, '2026-12-24']})['value'], 500);
   });
 
   test('EPF passbook', () {

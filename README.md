@@ -45,7 +45,7 @@ The Hindi was written by an AI and needs a check by someone who speaks it. Corre
 The full text is in [docs/privacy.md](docs/privacy.md). What Google Play needs is in [docs/play-store.md](docs/play-store.md).
 
 
-- The app never goes online. On Android it does not even have the internet permission. It writes to the file you picked, and Drive or another app does the syncing.
+- The app uploads nothing. It writes to the file you picked, and Drive or another app does the syncing. The only thing it can load from the internet is AMFI's public list of fund values, and only when you tap the button for it or switch on the daily update. The list is the same for everyone and is looked up on the device, so nobody learns what you hold. The code is `lib/device/fetch_io.dart`.
 - Login codes are dropped before anything is stored. Only their count is kept.
 - On Android, SMS reading is off until you switch it on. Only messages from bank senders are opened.
 - Statements are read on the device. The file and its password are not kept.

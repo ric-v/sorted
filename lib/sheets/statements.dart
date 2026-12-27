@@ -504,7 +504,7 @@ class _StatementsState extends State<_Statements> {
           final x = amountOf(v);
           if (x != null && x > 20 && x < 500) setState(() => f.report = r.at(x));
         }),
-        const Note('The report is in dollars. The app has no internet access, so this rate is a guess. Type the one of today, and the figures above follow.', line: 'Where the rate comes from', inset: 4),
+        const Note('The report is in dollars, and this rate is a guess. Type the one of today, and the figures above follow.', line: 'Where the rate comes from', inset: 4),
       ],
       if (r.source == epf) const Note('Your part and your employer’s part, with interest. The pension part is left out, because it only counts towards a monthly pension.', line: 'What is counted', inset: 4),
       if (r.source == ais) const Note('Interest and dividends that banks and companies reported to the tax office. They go into the tax estimate, and take the place of dividends from broker reports of the same year.', line: 'What is counted', inset: 4),

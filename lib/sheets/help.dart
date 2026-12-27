@@ -98,7 +98,7 @@ void openBlocked(BuildContext context, {required bool sms}) => openSheet(context
     const SizedBox(height: 18),
     Btn('Open App info', () => d.ask('appInfo'), primary: true, wide: true),
     if (!sms) ...[const SizedBox(height: 10), Btn('Open notification access', () => d.ask('askNotifications'), wide: true)],
-    const Note('Only do this for apps you trust. Sorted has no internet access, so it cannot send your messages anywhere.', line: 'Is this safe?', inset: 4),
+    const Note('Only do this for apps you trust. Sorted never sends your messages anywhere.', line: 'Is this safe?', inset: 4),
   ];
 });
 
@@ -194,6 +194,6 @@ List<(String, String)> privacy(bool phone) => [
   if (phone) ('What it reads', 'Bank SMS, once you turn that on: only messages from bank senders are opened. When a sender may be a bank that Sorted does not know, it asks you first. Alerts of the apps you switch on, once you allow notification access. Both also while Sorted is closed.'),
   ('What it keeps', 'Payments, bills and balances, with the message text. Login codes are dropped. Statements and their passwords are not kept.'),
   ('Where it is', 'On this device, and in the finance.json you save elsewhere, such as in your Google Drive.'),
-  ('Who gets it', phone ? 'Nobody. Sorted has no internet access, no account, no ads and no tracking.' : 'Nobody. There is no account, no ads and no tracking.'),
+  ('Who gets it', phone ? 'Nobody. Nothing is uploaded, and there is no account, no ads and no tracking. Sorted goes online only to load fund values, if you ask it to.' : 'Nobody. Nothing is uploaded, and there is no account, no ads and no tracking.'),
   ('How to delete it', phone ? 'Uninstall Sorted, and delete finance.json where you saved it.' : 'Remove Sorted and its data, and delete finance.json where you saved it.'),
 ];

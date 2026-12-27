@@ -2,6 +2,7 @@ import 'dart:math';
 
 import '../app.dart';
 import '../book.dart';
+import '../core/fund_values.dart' show fundsIn;
 import '../core/json.dart';
 import '../icons.dart';
 import '../look.dart';
@@ -358,6 +359,7 @@ List<Widget> _wealth(BuildContext context) {
           Facts([for (final x in by.entries) if (x.value != 0) Fact(x.key, _signed(x.value), color: x.value < 0 ? l.bad : null)]),
         ],
       ]),
+    if (app.device.canFetch && fundsIn(b.holdings).isNotEmpty) _FundValues(fundsIn(b.holdings).length),
     _importPanel(context, w.groups.isEmpty),
     if (str(b.more, 'holdings_as_of').isNotEmpty) Note('Holdings as of ${_date(str(b.more, 'holdings_as_of'))}', line: 'How recent this is', inset: 4),
     Panel(
@@ -376,6 +378,53 @@ List<Widget> _wealth(BuildContext context) {
     ),
     if (scores.isNotEmpty) Fold('Credit score', right: '${scores.first['score']}', [Facts([for (final s in scores.take(6)) Fact(dayMonthYear(str(s, 'date')), '${s['score']}', detail: str(s, 'source'))])]),
   ];
+}
+
+/// Today's fund values, only when you ask for them.
+class _FundValues extends StatefulWidget {
+  const _FundValues(this.count);
+  final int count;
+  @override
+  State<_FundValues> createState() => _FundValuesState();
+}
+
+class _FundValuesState extends State<_FundValues> {
+  bool busy = false;
+  String wrong = '';
+  Future<void> _get(Future<String> Function() run) async {
+    setState(() => busy = true);
+    final w = await run();
+    if (mounted) {
+      setState(() {
+        busy = false;
+        wrong = w;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final b = context.app.book, d = context.app.device, l = context.look, f = map(b.s, 'funds'), days = [for (final v in (map(f, 'values') ?? const {}).values) if (v is List && v.length == 2) '${v[1]}'], last = days.fold('', (a, x) => x.compareTo(a) > 0 ? x : a);
+    return Panel(
+      pad: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [Badge(Ico.swap, l.primary), const SizedBox(width: 13), const Expanded(child: Txt('Newest fund values', size: 19, weight: 600))]),
+          const SizedBox(height: 8),
+          Txt.quiet(last.isEmpty ? 'Your report has the values of its own day. AMFI publishes new ones every working day.' : 'Values of ${dayMonYear(last)}, from AMFI.', size: 15),
+          Pills([Btn(busy ? 'One moment' : last.isEmpty ? 'Get fund values' : 'Update now', busy ? null : () => _get(d.fetchValues))]),
+          if (wrong.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Txt(wrong, size: 14, color: l.warn)),
+          const SizedBox(height: 6),
+          SwitchLine('Every day, when I open Sorted', yes(f, 'daily'), (on) => _get(() async {
+            await d.fetchDaily(on);
+            return '';
+          })),
+          const Note('Sorted loads AMFI’s price list, which is the same for everyone, and looks up your funds on this device. Nothing about you is sent. It is the only thing Sorted uses the internet for, and only when you tap the button or turn this on.', line: 'What goes over the internet'),
+        ],
+      ),
+    );
+  }
 }
 
 /// Adding reports, with where to get them.

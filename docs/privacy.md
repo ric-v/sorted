@@ -2,7 +2,7 @@
 
 Last changed: 27 December 2026
 
-Sorted finds your payments, sorts them, and keeps them in one file that you own. It has no account, no ads and no tracking. The Android app does not have the internet permission, so it cannot send anything anywhere by itself.
+Sorted finds your payments, sorts them, and keeps them in one file that you own. It has no account, no ads and no tracking. It uploads nothing. It goes online for one thing only, and only if you ask for it: the public list of fund values, described below.
 
 ## What the app reads
 
@@ -20,6 +20,10 @@ Payments, bills, balances, limits and plans, with the text of the bank message b
 
 Nowhere, unless you send it. When you choose a place for `finance.json`, such as your own Google Drive, the app of that service uploads the file under its own terms. When you ask someone for their share of a bill, the message goes to the app you pick. The makers of Sorted receive nothing and cannot see your data.
 
+## Fund values from the internet (optional, off at first)
+
+When you tap "Get fund values" or switch on the daily update, the app loads the day's price list from the Association of Mutual Funds in India (portal.amfiindia.com). The list is the same for everyone. Your funds are looked up in it on your device. The request has no name, account or list of funds in it. As with any website, AMFI's server can see the internet address that the request comes from.
+
 ## Permissions
 
 | Permission | Why |
@@ -27,6 +31,7 @@ Nowhere, unless you send it. When you choose a place for `finance.json`, such as
 | Read and receive SMS | To list payments from bank messages. Optional. |
 | Notification access | To list payments from bank and UPI apps. Optional. |
 | Notifications | For reminders and questions about a payment. Optional. |
+| Internet | Only for the list of fund values, when you ask for it. |
 | Start after a restart, network state | To set reminders again, and to save your file when you are online. |
 
 You can take each permission back in Android's settings at any time.

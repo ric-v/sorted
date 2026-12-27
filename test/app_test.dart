@@ -537,6 +537,13 @@ void main() {
     app.goPlan(Plan.wealth);
     await t.pumpAndSettle();
     await through(t, 'invest-wealth');
+    d.values = {'INF444D01AB1': [60, '2026-12-24']};
+    final before = app.book.worth.invested;
+    await tap(t, find.text('Get fund values'));
+    expect(app.book.worth.invested, before + 1000500);
+    await tap(t, find.text('Every day, when I open Sorted'));
+    expect((d.extra['funds'] as Map)['daily'], true);
+    await shot(t, 'invest-values');
     expect(app.book.foYears, ['2026-27']);
     app.goPlan(Plan.fo);
     await t.pumpAndSettle();

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import '../core/bills.dart';
 import '../core/finance_file.dart';
+import '../core/fund_values.dart';
 import '../core/imports.dart';
 import '../core/json.dart';
 import '../core/ledger.dart';
@@ -15,6 +16,7 @@ import '../core/holdings.dart';
 import '../core/invest.dart' show Report;
 import '../core/statement.dart';
 import 'device.dart';
+import 'fetch.dart' as net;
 import 'files.dart';
 
 typedef _Work = ({String latest, String? loaded, String ledger, String history, int now});
@@ -67,6 +69,10 @@ class LocalDevice extends Device {
   /// Something here has not been merged with the shared file yet.
   bool _waiting = false;
 
+  /// Fund values: {"daily": true, "at": when they were fetched, "values": {isin: [value, day]}}
+  Json _funds = {};
+  bool _fetching = false;
+
   @override
   bool get linksFile => Files.linked;
 
@@ -94,6 +100,9 @@ class LocalDevice extends Device {
       }
     }
     _waiting = yes(ledger.d, 'pending');
+    try {
+      _funds = jsonDecode(await Files.read('funds.json') ?? '{}') as Json;
+    } catch (_) {}
     show();
     started();
   }
@@ -102,10 +111,12 @@ class LocalDevice extends Device {
   @protected
   void started() {
     if (link.isNotEmpty) unawaited(sync());
+    unawaited(daily());
   }
 
   @override
   Future<void> resumed() async {
+    unawaited(daily());
     if (link.isNotEmpty) await sync();
   }
 
@@ -148,8 +159,48 @@ class LocalDevice extends Device {
       _next = upcomingBills(ledger, payments, dayAt(at));
       _nextAt = day;
     }
-    state = {...ledger.d, 'dup': _matches, 'now': at, 'full': history != null, 'upcoming': _next, ...about};
+    state = {...ledger.d, 'dup': _matches, 'now': at, 'full': history != null, 'upcoming': _next, 'funds': _funds, ...about};
     notifyListeners();
+  }
+
+  // ---- Fund values ----
+  @override
+  bool get canFetch => net.canFetch;
+  @protected
+  Future<String> fundList() => net.fetchFundList();
+
+  @override
+  Future<void> fetchDaily(bool on) async {
+    _funds = {..._funds, 'daily': on};
+    await Files.write('funds.json', jsonEncode(_funds));
+    show();
+    if (on) await daily();
+  }
+
+  /// Once a day, where that is switched on.
+  @protected
+  Future<void> daily() async {
+    if (yes(_funds, 'daily') && now - whole(_funds, 'at') > 20 * 3600000) await fetchValues();
+  }
+
+  @override
+  Future<String> fetchValues() async {
+    final held = fundsIn((list(history?['more'] as Json?, 'holdings') ?? const []).whereType<Json>());
+    if (held.isEmpty || _fetching) return held.isEmpty ? 'There are no funds here whose values could be fetched.' : '';
+    _fetching = true;
+    try {
+      final got = await compute<(String, Set<String>), Json>((x) => fundValues(x.$1, x.$2), (await fundList(), held));
+      if (got.isEmpty) return 'AMFI’s list does not have the funds you hold.';
+      _funds = {..._funds, 'at': now, 'values': got};
+      await Files.write('funds.json', jsonEncode(_funds));
+      show();
+      return '';
+    } catch (e) {
+      debugPrint('no fund values: ${e.runtimeType}');
+      return 'The values could not be fetched. Check the connection and try again.';
+    } finally {
+      _fetching = false;
+    }
   }
 
   /// Saves to the shared file soon.

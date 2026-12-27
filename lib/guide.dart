@@ -180,7 +180,7 @@ class _GuideState extends State<Guide> {
         for (final (icon, title, text) in [
           (Ico.msg, phone ? 'It fills itself' : 'Bring your statements', phone ? 'Payments come from your bank’s SMS.' : 'It reads the PDF or Excel files of your bank.'),
           (Ico.target, 'It plans your month', 'What is safe to spend today, bills and limits.'),
-          (Ico.shield, 'It stays with you', phone ? 'No account, no ads, no internet access.' : 'No account and no ads. One file that you own.'),
+          (Ico.shield, 'It stays with you', phone ? 'No account, no ads, and nothing is uploaded.' : 'No account and no ads. One file that you own.'),
         ])
           Padding(
             padding: const EdgeInsets.only(bottom: 18),
@@ -305,7 +305,7 @@ class _GuideState extends State<Guide> {
       [
         ..._title('Let your bank’s SMS fill it in', 'Sorted reads the SMS your bank sends about payments, and lists them for you. It also reads new ones while it is closed.'),
         const SizedBox(height: 6),
-        for (final (icon, text) in const [(Ico.msg, 'Only messages from banks are opened. Your chats are not.'), (Ico.shield, 'Login codes are dropped.'), (Ico.phone, 'Everything stays on this phone. Sorted has no internet access.')])
+        for (final (icon, text) in const [(Ico.msg, 'Only messages from banks are opened. Your chats are not.'), (Ico.shield, 'Login codes are dropped.'), (Ico.phone, 'Everything stays on this phone. Nothing is uploaded.')])
           Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Row(children: [Badge(icon, l.good), const SizedBox(width: 14), Expanded(child: Txt(text))])),
         if (refused)
           Panel(

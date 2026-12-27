@@ -32,6 +32,23 @@ class FakeDevice extends MemoryDevice {
   bool get linksFile => true;
   @override
   bool get hasReceipts => phone;
+
+  /// Fund values that a fetch would bring, by ISIN.
+  Json values = {};
+  @override
+  bool get canFetch => true;
+  @override
+  Future<String> fetchValues() async {
+    extra['funds'] = {...?extra['funds'] as Json?, 'at': _now, 'values': values};
+    show();
+    return '';
+  }
+
+  @override
+  Future<void> fetchDaily(bool on) async {
+    extra['funds'] = {...?extra['funds'] as Json?, 'daily': on};
+    show();
+  }
   List<Json> upi = [{'pkg': 'pay.one', 'label': 'Bharat Pay'}, {'pkg': 'pay.two', 'label': 'Quick UPI'}, {'pkg': 'gone', 'label': 'Old Pay'}];
 
   /// Who wrote, for the banks that the app does not know.

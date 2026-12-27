@@ -86,11 +86,14 @@ class AndroidDevice extends LocalDevice {
   }
 
   @override
-  void started() {}
+  void started() {
+    if (watched) unawaited(daily());
+  }
 
   @override
   Future<void> resumed() async {
     await _opened;
+    unawaited(daily());
     await _look();
     await _switchOn();
     show();

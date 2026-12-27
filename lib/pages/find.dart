@@ -132,7 +132,7 @@ class _FindPageState extends State<FindPage> {
           Line(lead: Badge(l.sign(p.first.category)?.$1 ?? Ico.tag, l.of(p.first.category)), title: p.first.payee, detail: many(p.length, 'payment'), value: r0(total(p).abs()), onTap: _run(() => app.openList(Filter(show: 'all', words: p.first.payee)))),
       ]);
       section('Investments', [
-        for (final h in b.section('holdings').where((h) => x.hits(str(h, 'name'))).take(4))
+        for (final h in b.holdings.where((h) => x.hits(str(h, 'name'))).take(4))
           Line(lead: Badge(Ico.up, l.hue('teal')), title: str(h, 'name'), detail: str(h, 'type'), value: r0(real(h, 'value') * 100), onTap: _run(() {
             Fold.open.add(Book.holdingGroup(h));
             app.goPlan(Plan.wealth);
