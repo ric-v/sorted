@@ -1,5 +1,6 @@
 import 'banks.dart';
 import 'currency.dart';
+import 'languages.dart';
 
 enum Kind { drop, payment, unsure }
 
@@ -90,7 +91,10 @@ final _categories = [
   ('Gifts and donations', _p(r'\bdonat(?:e|ions?)\b|temple|mandir|church|masjid|gurudwara|charit|ketto|milaap|give ?india|ferns n petals')),
 ];
 
-bool isLoginCode(String s) => _otp.hasMatch(s) || !_amt.hasMatch(s) && !_bare.hasMatch(s) && _codeOnly.hasMatch(s);
+bool isLoginCode(String text) {
+  final s = inEnglish(text);
+  return _otp.hasMatch(s) || !_amt.hasMatch(s) && !_bare.hasMatch(s) && _codeOnly.hasMatch(s);
+}
 
 /// Reads one alert.
 ///
@@ -101,7 +105,10 @@ Alert parse(bool bankApp, String appLabel, String title, String body, [List<Stri
   title = clean(title);
   body = _cut(clean(body), 4000);
   appLabel = clean(appLabel);
-  final all = _cut(title.isEmpty ? body : '$title\n$body', 4000);
+  final shown = _cut(title.isEmpty ? body : '$title\n$body', 4000);
+  title = inEnglish(title);
+  body = inEnglish(body);
+  final all = title.isEmpty ? body : '$title\n$body';
   if (isLoginCode(all)) return r..why = 'code';
   if (!bankApp && !((bankOfSender(title, own) != null || anyBank.hasMatch(all)) && (_acctMask.hasMatch(all) || _strongOut.hasMatch(all)))) return r..why = 'not a bank message';
 
@@ -119,7 +126,7 @@ Alert parse(bool bankApp, String appLabel, String title, String body, [List<Stri
   if (!out && !into && !_maybe.hasMatch(all)) return r..why = 'no payment words';
   r
     ..paise = amt
-    ..text = _mask(all)
+    ..text = _mask(shown)
     ..ref = _ref.firstMatch(all)?[1] ?? ''
     ..account = account(all, bankApp ? appLabel : '', known, title, own)
     ..number = numberIn(all);
@@ -159,6 +166,7 @@ final _theirs = _p(r'\b(?:to|cr\.? to|credited to)\s*$'), _fromThem = _p(r'\bfro
 
 /// The last digits of your own account or card in a message, or empty. The number of a debit card is not that of its account.
 String numberIn(String s) {
+  s = inEnglish(s);
   final card = _isCard(s), into = _toMe.hasMatch(s) && !_strongOut.hasMatch(s);
   for (final m in (card ? _cardNumber : _bankNumber).allMatches(s)) {
     if (!card && (into ? _fromThem : _theirs).hasMatch(s.substring(m.start < 20 ? 0 : m.start - 20, m.start))) continue;
@@ -170,7 +178,7 @@ String numberIn(String s) {
 
 /// The balance of a bank account, or the limit left on a card, in paise. -1 when the message has none.
 int balance(String body, bool card) {
-  final m = (card ? _limit : _bal).firstMatch(clean(body));
+  final m = (card ? _limit : _bal).firstMatch(inEnglish(clean(body)));
   return m == null ? -1 : (double.parse(m[1]!.replaceAll(',', '')) * 100).round();
 }
 
@@ -210,6 +218,7 @@ final _credit = _p('credit ?card'), _creditCard = _p(r'credit ?card|\bcard\b'), 
 ///
 /// A bank that has no account yet gets one under the bank's own name.
 String account(String s, String label, List<String> known, [String from = '', Map<String, String> own = const {}]) {
+  s = inEnglish(s);
   final m = _near.firstMatch(s), near = m?[2] ?? '', sender = bankOfSender(from, own);
   Bank? bankIn(String w) => w.isEmpty ? null : banks.where((b) => b.said.hasMatch(w)).firstOrNull;
   // Read the "from" / "on your" side first, so a payee's bank is not taken for yours.
