@@ -7,7 +7,6 @@ import '../core/json.dart';
 import '../icons.dart';
 import '../look.dart';
 import '../marks.dart';
-import '../pages/money.dart' show asOf;
 import '../parts.dart';
 import '../ui.dart';
 import '../words.dart';
@@ -25,7 +24,7 @@ void openAccount(BuildContext context, String a) => openSheet(context, (c) {
     if (p != null)
       Wells([
         if (p.due != null) (p.dueIn == null || p.due == 0 ? 'Due' : dueText(p.dueIn!), p.due == 0 ? 'Paid' : r0(p.due!), p.due! > 0 ? l.violet : null),
-        if (p.balance != null) (card ? 'Limit left' : 'Balance, ${asOf(b, p.at).toLowerCase()}', r0(p.balance!), null),
+        if (p.balance != null) (card ? 'Limit left' : dayAt(p.at) == b.today ? 'Balance today' : 'Balance on ${dayMon(dayAt(p.at))}', r0(p.balance!), null),
         if (p.digits.isNotEmpty) ('Ends in', p.digits, null),
       ]),
     Wells(top: p == null || p.due == null && p.balance == null && p.digits.isEmpty ? 14 : 8, [(card ? 'Purchases' : 'Money out', r0(o.out), null), (card ? 'Refunds' : 'Money in', r0(o.into), l.good)]),

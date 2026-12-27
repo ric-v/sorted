@@ -15,12 +15,6 @@ import '../ui.dart';
 import '../words.dart';
 import 'home.dart' show FlowBars, MonthBars, MonthSteps;
 
-/// When a balance was true: "today at 9:30 am", or the day.
-String asOf(Book b, int at) {
-  final d = dayAt(at);
-  return d == b.today ? 'Today at ${clockAt(at)}' : dayName(b, d);
-}
-
 const _parts = ['blue', 'teal', 'orange', 'mauve', 'green', 'amber'];
 
 /// All your bank accounts and cards on one page.
@@ -69,7 +63,7 @@ class _Figure extends StatelessWidget {
   final String name, value;
   final Color? color;
   @override
-  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Txt.quiet(name, weight: 500), FittedBox(fit: BoxFit.scaleDown, child: Txt(value, size: value.startsWith(RegExp('[₹−]')) ? 27 : 19, weight: 600, height: 1.35, spacing: -.02, color: color))]);
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Txt.quiet(name, weight: 500), FittedBox(fit: BoxFit.scaleDown, child: Txt(value, size: value.startsWith(RegExp('[₹−]')) ? 27 : 19, weight: 600, height: value.startsWith(RegExp('[₹−]')) ? 1.35 : 1.9, spacing: -.02, color: color))]);
 }
 
 /// An account or a card: its sign, what moved this month, and what is in it or due.
@@ -138,6 +132,7 @@ class MoneyPanel extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(child: _Figure('In your banks', have == null ? 'Not known yet' : r0(have), null)),
                   if (cards) Expanded(child: _Figure('Due on cards', owe == null ? 'No bill seen' : r0(owe), (owe ?? 0) > 0 ? l.violet : null)),
