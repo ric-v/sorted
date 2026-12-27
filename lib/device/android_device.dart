@@ -10,6 +10,7 @@ import '../core/intake.dart';
 import '../core/json.dart';
 import '../core/ledger.dart';
 import '../core/parser.dart' show bankSender;
+import '../say.dart';
 import 'files.dart';
 import 'local_device.dart';
 import 'notices.dart';
@@ -185,7 +186,12 @@ class AndroidDevice extends LocalDevice {
   }
 
   String get _today => dayAt(now);
-  Future<void> _tell(Notice? n) async => n == null ? null : await _phone.invokeMethod('notify', [n.toMap()]);
+  Future<void> _tell(Notice? n) async {
+    if (n == null) return;
+    await listen(this);
+    await _phone.invokeMethod('notify', [n.toMap()]);
+  }
+
 
   /// What is told only once waits until notifications are allowed.
   Future<bool> _mayTell() async {

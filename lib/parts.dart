@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'icons.dart';
 import 'look.dart';
+import 'say.dart';
 import 'words.dart';
 
 // The pieces that every page is made of.
@@ -20,7 +21,7 @@ class Txt extends StatelessWidget {
   static const _quiet = Color(0x00000001);
   @override
   Widget build(BuildContext context) => Text(
-    text,
+    say(text),
     maxLines: lines,
     overflow: lines == null ? null : TextOverflow.ellipsis,
     textAlign: align,
@@ -188,7 +189,7 @@ class _PressState extends State<Press> {
     selected: widget.selected,
     toggled: widget.toggled,
     enabled: widget.onTap != null,
-    label: widget.label,
+    label: widget.label == null ? null : say(widget.label!),
     excludeSemantics: widget.label != null,
     onTap: widget.onTap == null ? null : _tap,
     child: FocusableActionDetector(
@@ -501,7 +502,7 @@ class _NoteState extends State<Note> {
             child: Container(
               constraints: const BoxConstraints(minHeight: 32),
               alignment: Alignment.centerLeft,
-              child: Text(widget.line ?? 'About these figures', style: type(14, color: l.quiet).copyWith(decoration: TextDecoration.underline, decorationColor: l.quiet.withValues(alpha: .4))),
+              child: Text(say(widget.line ?? 'About these figures'), style: type(14, color: l.quiet).copyWith(decoration: TextDecoration.underline, decorationColor: l.quiet.withValues(alpha: .4))),
             ),
           ),
           Unfold(open: open, child: Txt.quiet(widget.text)),
@@ -747,7 +748,7 @@ class UpDown extends StatelessWidget {
     );
     return Padding(
       padding: const EdgeInsets.only(top: 12),
-      child: Row(children: [for (final (i, x) in items.indexed) ...[if (i > 0) const SizedBox(width: 6), Expanded(child: Semantics(label: '${x.$1} ${r0(x.$2)}', excludeSemantics: true, child: Column(children: [bar(x.$2, l.good, true), bar(-x.$2, l.bad, false), Txt.quiet(x.$1, size: 13)])))]]),
+      child: Row(children: [for (final (i, x) in items.indexed) ...[if (i > 0) const SizedBox(width: 6), Expanded(child: Semantics(label: '${say(x.$1)} ${r0(x.$2)}', excludeSemantics: true, child: Column(children: [bar(x.$2, l.good, true), bar(-x.$2, l.bad, false), Txt.quiet(x.$1, size: 13)])))]]),
     );
   }
 }
@@ -762,7 +763,7 @@ class Curve2 extends StatelessWidget {
   final String label;
   @override
   Widget build(BuildContext context) => Semantics(
-    label: label,
+    label: say(label),
     image: true,
     child: Grow(ms: 800, builder: (t) => CustomPaint(size: Size(double.infinity, height), painter: _CurvePainter(solid, dashed, count, fill, context.look, t))),
   );
@@ -856,7 +857,7 @@ class Field extends StatelessWidget {
       inputFormatters: [if (max != null) LengthLimitingTextInputFormatter(max)],
       style: big ? type(30, weight: 600, color: l.text, height: 1.2) : type(16, color: l.text),
       decoration: InputDecoration(
-        hintText: hint,
+        hintText: hint == null ? null : say(hint!),
         hintStyle: type(big ? 30 : 16, color: l.quiet, weight: big ? 600 : 400),
         filled: true,
         fillColor: l.lift,
@@ -867,7 +868,7 @@ class Field extends StatelessWidget {
         focusedBorder: OutlineInputBorder(borderRadius: edge, borderSide: BorderSide(color: l.primary.withValues(alpha: .6), width: 2)),
       ),
     );
-    return label == null ? f : Padding(padding: const EdgeInsets.only(top: 14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Txt.quiet(label!), const SizedBox(height: 6), Semantics(label: label, child: f)]));
+    return label == null ? f : Padding(padding: const EdgeInsets.only(top: 14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Txt.quiet(label!), const SizedBox(height: 6), Semantics(label: say(label!), child: f)]));
   }
 }
 
@@ -937,7 +938,7 @@ class Choose extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.look, now = options.where((o) => o.$1 == value).firstOrNull ?? options.first;
     return Semantics(
-      label: '$label, ${now.$2}',
+      label: '${say(label)}, ${say(now.$2)}',
       button: true,
       child: PopupMenuButton<String>(
         tooltip: '',

@@ -3,6 +3,7 @@ import '../core/categories.dart';
 import '../core/json.dart';
 import '../core/ledger.dart';
 import '../core/rows.dart';
+import '../say.dart';
 
 /// What the app tells you in a notification. Nothing here touches the phone, so it can be tested anywhere.
 class Notice {
@@ -21,7 +22,11 @@ class Notice {
   /// Several lines under one title.
   Notice.list(this.channel, this.name, this.title, this.lines, this.page, this.plain) : tag = channel, text = '${lines.first}${lines.length > 1 ? ' and more' : ''}', buttons = const [], once = false;
 
-  Json toMap() => {'tag': tag, 'channel': channel, 'name': name, 'title': title, 'text': text, 'plain': plain, 'page': page, 'once': once, if (lines.isNotEmpty) 'lines': lines, if (buttons.isNotEmpty) 'buttons': buttons};
+  Json toMap() => {
+    'tag': tag, 'channel': channel, 'name': say(name), 'title': say(title), 'text': say(text), 'plain': say(plain), 'page': page, 'once': once,
+    if (lines.isNotEmpty) 'lines': [for (final x in lines) say(x)],
+    if (buttons.isNotEmpty) 'buttons': [for (final b in buttons) {...b, 'label': say(str(b, 'label'))}],
+  };
 }
 
 bool wants(Ledger l, String k) => yes(l.box('remind'), k);
@@ -86,8 +91,8 @@ Notice? salaryIn(Json? e) => e == null || e['category'] != 'Salary' ? null : Not
 Notice? budgetNews(Json? hist, Ledger l, List<Payment> rows, String month) {
   final plan = map(hist, 'plan');
   if (plan != null && month.compareTo(str(plan, 'starts')) < 0) return null;
-  final say = warnings(budgetOf(hist, l, rows, month), l, month);
-  return say.isEmpty ? null : Notice.list('budget', 'Budget warnings', say.length == 1 ? 'Budget' : 'Budget: ${say.length} lines', say, 'plan', 'A budget update');
+  final news = warnings(budgetOf(hist, l, rows, month), l, month);
+  return news.isEmpty ? null : Notice.list('budget', 'Budget warnings', news.length == 1 ? 'Budget' : 'Budget: ${news.length} lines', news, 'plan', 'A budget update');
 }
 
 /// The daily reminder: what was spent, and how many payments need a look.
@@ -119,8 +124,8 @@ Notice? morning(Json? hist, Ledger l, List<Payment> rows, String today) {
     return true;
   }
 
-  final say = wants(l, 'bills') ? _due(upcomingBills(l, rows, today)) : <String>[], dayOfMonth = int.parse(today.substring(8));
-  var page = 'home', title = say.length == 1 ? 'A payment is coming up' : '${say.length} payments are coming up', kinds = say.isEmpty ? 0 : 1;
+  final news = wants(l, 'bills') ? _due(upcomingBills(l, rows, today)) : <String>[], dayOfMonth = int.parse(today.substring(8));
+  var page = 'home', title = news.length == 1 ? 'A payment is coming up' : '${news.length} payments are coming up', kinds = news.isEmpty ? 0 : 1;
   // Day 0, 1 January 1970, was a Thursday.
   if (dayNumber(today) % 7 == 4 && wants(l, 'week') && first('week', today)) {
     final from = dayNumber(today) - 7, spent = weekSpent(rows, dayOf(from));
@@ -130,20 +135,20 @@ Notice? morning(Json? hist, Ledger l, List<Payment> rows, String today) {
     }
     before ~/= 4;
     final d = before > 0 ? roundUp((spent - before) * 100 / before) : 0;
-    say.add('Last week you spent ${rupees(spent)}${before <= 0 || !weekCovered(hist, l, rows, dayOf(from)) ? '' : d == 0 ? ', about as usual' : ', ${d.abs()}% ${d > 0 ? 'above' : 'below'} usual'}');
+    news.add('Last week you spent ${rupees(spent)}${before <= 0 || !weekCovered(hist, l, rows, dayOf(from)) ? '' : d == 0 ? ', about as usual' : ', ${d.abs()}% ${d > 0 ? 'above' : 'below'} usual'}');
     kinds++;
     page = 'week';
     title = 'Your week';
   }
   final late = dayOfMonth >= 7 && dayOfMonth <= 10 && wants(l, 'shared') ? waitingFor(hist, rows, today.substring(0, 7), l.prefOf('shares') is List ? l.prefOf('shares') as List : const []) : null;
   if (late != null && first('shared', today.substring(0, 7))) {
-    say.add(late);
+    news.add(late);
     kinds++;
     page = 'shared';
     title = 'Shared money';
   }
-  if (say.isEmpty) return null;
-  return kinds > 1 ? Notice.list('morning', 'Morning note', 'Good morning', say, 'home', 'Your morning note') : Notice.list('morning', 'Morning note', title, say, page, 'Your morning note');
+  if (news.isEmpty) return null;
+  return kinds > 1 ? Notice.list('morning', 'Morning note', 'Good morning', news, 'home', 'Your morning note') : Notice.list('morning', 'Morning note', title, news, page, 'Your morning note');
 }
 
 /// Bills due in 3 days, tomorrow and today. Payments the app has only seen repeat are named the day before.

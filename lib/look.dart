@@ -101,7 +101,7 @@ extension LookOf on BuildContext {
 /// Text in the app's font. The weight is set on the variable font as well.
 TextStyle type(double size, {double weight = 400, Color? color, double height = 1.5, double spacing = 0}) => TextStyle(
   fontFamily: 'Gantari',
-  fontFamilyFallback: const ['Rupee'],
+  fontFamilyFallback: const ['Rupee', 'Devanagari'],
   fontSize: size,
   fontWeight: weight >= 550 ? FontWeight.w600 : weight >= 500 ? FontWeight.w500 : FontWeight.w400,
   fontVariations: [FontVariation('wght', weight)],

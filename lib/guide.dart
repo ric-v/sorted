@@ -11,6 +11,7 @@ import 'pages/home.dart' show Enter;
 import 'parts.dart';
 import 'sheets/drive.dart';
 import 'sheets/help.dart';
+import 'sheets/language.dart';
 import 'sheets/own.dart' show BankPicker;
 import 'sheets/payment.dart' show CategoryPicker;
 import 'sheets/statements.dart';
@@ -169,7 +170,8 @@ class _GuideState extends State<Guide> {
     final app = context.act, l = context.look, phone = app.device.captures;
     return (
       [
-        const SizedBox(height: 24),
+        const Align(alignment: Alignment.centerRight, child: ChooseLanguage()),
+        const SizedBox(height: 12),
         Center(child: Ring([(l.hue('orange'), .34), (l.hue('green'), .2), (l.violet, .16), (l.hue('sky'), .12)], size: 132, width: 12, child: Sign(Ico.ok, size: 40, color: l.primary))),
         const SizedBox(height: 30),
         const Center(child: Heading('See where your money goes')),

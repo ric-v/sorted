@@ -7,6 +7,7 @@ import '../core/ledger.dart' show keyOf;
 import '../icons.dart';
 import '../look.dart';
 import '../parts.dart';
+import '../say.dart';
 import '../search.dart';
 import '../sheets/categories.dart';
 import '../sheets/drive.dart';
@@ -113,10 +114,10 @@ class _FindPageState extends State<FindPage> {
     }
 
     if (!x.special) {
-      section('Pages', [for (final p in pages.where((p) => x.starts('${p.$1} ${p.$2}')).take(4)) page(p)]);
+      section('Pages', [for (final p in pages.where((p) => x.starts('${p.$1} ${p.$2} ${say(p.$1)}')).take(4)) page(p)]);
       section('Bills', [for (final v in b.upcoming.where((v) => x.hits(str(v, 'name'))).take(3)) BillLine(v)]);
       section('Categories', [
-        for (final c in {for (final e in b.all) if (e.category.isNotEmpty) e.category}.where((c) => x.hits(categoryName(c))).take(3))
+        for (final c in {for (final e in b.all) if (e.category.isNotEmpty) e.category}.where((c) => x.hits('${categoryName(c)} ${say(categoryName(c))}')).take(3))
           Line(lead: Badge(l.sign(c)?.$1 ?? Ico.tag, l.of(c)), title: categoryName(c), detail: 'this month', value: r0(total(b.inMonth(b.thisMonth).where((e) => e.category == c && e.isOk)).abs()), onTap: _run(() => app.openList(Filter(show: 'all', category: c)))),
       ]);
       final by = <String, List<Entry>>{};

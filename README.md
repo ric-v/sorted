@@ -16,7 +16,7 @@ The pictures show made-up data.
 | iPhone, iPad | No, iOS does not let apps read alerts | In the app. Import and export it by hand |
 | Browser | No | In the browser. Import and export it by hand |
 
-Everything else works everywhere: search, tagging, review, budgets and plans. When two devices use the same file, each change is merged and the newer one wins.
+The app speaks English and Hindi. Everything else works everywhere: search, tagging, review, budgets and plans. When two devices use the same file, each change is merged and the newer one wins.
 
 ## What it does
 
@@ -32,7 +32,16 @@ Everything else works everywhere: search, tagging, review, budgets and plans. Wh
 
 It is written for people in India: amounts in rupees, and Indian tax rules. It knows about 45 banks and cards by name, such as SBI, HDFC, ICICI, Axis, Kotak, PNB, Bank of Baroda, Canara and Union Bank. The list is in `lib/core/banks.dart`, one line for each. Banks word their alerts in many ways and change them. If yours is read wrongly, open an issue with the wording, and change the names, numbers and amounts first.
 
+## Add a language
+
+The code is written in English. `lib/lang/hi.dart` has the Hindi text for each English one. Copy it for another language, translate the right side, and add a line in `lib/say.dart`. A text that is missing shows in English. A script the app's font does not have needs a font in `pubspec.yaml` and in `lib/look.dart`.
+
+The Hindi was written by an AI and needs a check by someone who speaks it. Corrections are welcome.
+
 ## Privacy
+
+The full text is in [docs/privacy.md](docs/privacy.md). What Google Play needs is in [docs/play-store.md](docs/play-store.md).
+
 
 - The app never goes online. On Android it does not even have the internet permission. It writes to the file you picked, and Drive or another app does the syncing.
 - Login codes are dropped before anything is stored. Only their count is kept.

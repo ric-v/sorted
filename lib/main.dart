@@ -11,7 +11,7 @@ import 'ui.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(() async* {
-    for (final (font, file) in const [('Gantari', 'Gantari-OFL.txt'), ('Inter', 'Inter-OFL.txt')]) {
+    for (final (font, file) in const [('Gantari', 'Gantari-OFL.txt'), ('Inter', 'Inter-OFL.txt'), ('Noto Sans Devanagari', 'NotoSansDevanagari-OFL.txt')]) {
       yield LicenseEntryWithLineBreaks([font], await rootBundle.loadString('licenses/$file'));
     }
   });

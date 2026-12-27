@@ -7,6 +7,7 @@ import 'book.dart';
 import 'core/categories.dart' show groupOf;
 import 'device/device.dart';
 import 'device/memory_device.dart' show SampleDevice;
+import 'say.dart';
 import 'words.dart';
 
 enum Tab { home, find, payments, plan, review, setup }
@@ -57,6 +58,7 @@ class App extends ChangeNotifier {
 
   Future<void> open() async {
     dark = await device.note('mode') != 'light';
+    await listen(_own);
     await _own.open();
     final at = await _own.note('guide');
     guide = Stage.values.asNameMap()[at] ?? (at == null && book.isNew ? Stage.start : null);
@@ -76,6 +78,13 @@ class App extends ChangeNotifier {
   void _changed() {
     _book = null;
     if (opened) notifyListeners();
+  }
+
+  /// Speaks another language from now on, also in notifications.
+  void setLanguage(String code) {
+    speak(code);
+    _own.setNote('language', code);
+    notifyListeners();
   }
 
   // ---- The first setup ----

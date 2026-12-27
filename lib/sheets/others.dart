@@ -8,6 +8,7 @@ import '../core/json.dart';
 import '../icons.dart';
 import '../look.dart';
 import '../parts.dart';
+import '../say.dart';
 import '../words.dart';
 import 'own.dart' show isUpiId, notUpiId, openOwing;
 import 'pay.dart';
@@ -335,7 +336,7 @@ class _AskState extends State<_Ask> {
       'Hi ${widget.who}, your share is ${rs(Book.owes(l))}.',
       for (final x in l) '${x.entry.payee.isEmpty ? 'Payment' : plainName(x.entry.payee)}, ${dayMonth(x.entry.day)}: ${rs((real(x.part, 'amount') * 100).round())}',
       'Please pay by UPI to $upi',
-    ].join('\n');
+    ].map(say).join('\n');
     if (await d.ask('shareText', [text]) == true) return;
     await Clipboard.setData(ClipboardData(text: text));
     if (mounted) setState(() => said = 'Message copied. Paste it in a chat.');

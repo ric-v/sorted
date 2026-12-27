@@ -15,6 +15,7 @@ import 'pages/setup.dart';
 import 'parts.dart';
 import 'sheets/others.dart';
 import 'sheets/payment.dart';
+import 'say.dart';
 import 'ui.dart';
 
 class SortedApp extends StatelessWidget {
@@ -36,7 +37,8 @@ class SortedApp extends StatelessWidget {
           themeAnimationDuration: const Duration(milliseconds: 300),
           home: AnnotatedRegion(
             value: (look.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(statusBarColor: Colors.transparent, systemNavigationBarColor: look.panel, systemNavigationBarContrastEnforced: false),
-            child: Shell(hello: hello),
+            // A new language builds everything anew.
+            child: Shell(key: ValueKey(language), hello: hello),
           ),
         );
       },
@@ -216,7 +218,7 @@ class _Top extends StatelessWidget {
                   onChanged: app.search,
                   style: type(16, color: l.text, height: 1.3),
                   decoration: InputDecoration(
-                    hintText: 'Search anything',
+                    hintText: say('Search anything'),
                     hintStyle: type(16, color: l.quiet, height: 1.3),
                     filled: true,
                     fillColor: l.panel,
@@ -317,7 +319,7 @@ class _TabIcon extends StatelessWidget {
       clipBehavior: Clip.none,
       children: [
         Sign(icon, size: 22, color: on ? l.primary : l.quiet),
-        if (waiting > 0) Positioned(right: -5, top: -3, child: Semantics(label: '$waiting to sort', child: Container(width: 9, height: 9, decoration: BoxDecoration(color: l.violet, shape: BoxShape.circle, border: Border.all(color: l.panel, width: 1.5))))),
+        if (waiting > 0) Positioned(right: -5, top: -3, child: Semantics(label: say('$waiting to sort'), child: Container(width: 9, height: 9, decoration: BoxDecoration(color: l.violet, shape: BoxShape.circle, border: Border.all(color: l.panel, width: 1.5))))),
       ],
     );
   }

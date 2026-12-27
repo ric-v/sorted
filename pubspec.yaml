@@ -28,11 +28,15 @@ flutter:
   assets:
     - licenses/Gantari-OFL.txt
     - docs/format.json
+    - licenses/NotoSansDevanagari-OFL.txt
     - licenses/Inter-OFL.txt
   fonts:
     - family: Gantari
       fonts:
         - asset: assets/Gantari.ttf
+    - family: Devanagari
+      fonts:
+        - asset: assets/Devanagari.ttf
     - family: Rupee
       fonts:
         - asset: assets/Rupee-Regular.otf

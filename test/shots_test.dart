@@ -18,6 +18,7 @@ final out = Platform.environment['SHOTS'];
 Future<void> loadFonts() async {
   Future<ByteData> read(String f) async => ByteData.sublistView(File('assets/$f').readAsBytesSync());
   await (FontLoader('Gantari')..addFont(read('Gantari.ttf'))).load();
+  await (FontLoader('Devanagari')..addFont(read('Devanagari.ttf'))).load();
   await (FontLoader('Rupee')..addFont(read('Rupee-Regular.otf'))..addFont(read('Rupee-SemiBold.otf'))).load();
 }
 

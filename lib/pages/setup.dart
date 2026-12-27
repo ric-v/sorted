@@ -10,6 +10,7 @@ import '../parts.dart';
 import '../sheets/categories.dart';
 import '../sheets/drive.dart';
 import '../sheets/help.dart';
+import '../sheets/language.dart';
 import '../sheets/own.dart';
 import '../sheets/payment.dart';
 import '../sheets/sheet.dart';
@@ -25,7 +26,7 @@ List<Widget> setupPage(BuildContext context) {
     const Heading('Setup'),
     if (app.sample) ...[
       Panel(pad: true, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Txt('You are looking at sample data', size: 19, weight: 600), const Txt.quiet('Try anything. Nothing here is kept, and nothing of yours is changed.', size: 15), Pills([Btn('Use my own', app.leaveSample, primary: true)])])),
-      Panel(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: SwitchLine('Dark look', app.dark, app.setDark))),
+      Panel(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Column(children: [SwitchLine('Dark look', app.dark, app.setDark), const SizedBox(height: 56, child: Row(children: [Expanded(child: Txt('Language')), ChooseLanguage()]))]))),
     ] else ...[
     if (b.isNew) const Welcome(),
     if (!b.isNew && b.through.isEmpty) const StatementsPanel(),
@@ -52,7 +53,7 @@ List<Widget> setupPage(BuildContext context) {
     Fold('Privacy', [
       for (final (q, a) in privacy(app.device.captures)) ...[Txt(q, weight: 550), Txt.quiet(a), const SizedBox(height: 10)],
     ]),
-    Panel(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: SwitchLine('Dark look', app.dark, app.setDark))),
+    Panel(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Column(children: [SwitchLine('Dark look', app.dark, app.setDark), const SizedBox(height: 56, child: Row(children: [Expanded(child: Txt('Language')), ChooseLanguage()]))]))),
     ],
   ];
 }
