@@ -17,7 +17,7 @@ Json sample() => jsonDecode(File('test/sample.json').readAsStringSync()) as Json
 
 /// Keeps everything in memory. Plays an Android phone when [phone] is set.
 class FakeDevice extends Device {
-  FakeDevice({bool file = true, this.phone = false, this.extra = const {}}) {
+  FakeDevice({bool file = true, this.phone = false, Json? extra}) : extra = extra ?? {} {
     if (file) _file(jsonEncode(sample()));
     show();
   }

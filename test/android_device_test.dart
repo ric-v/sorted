@@ -381,7 +381,7 @@ void main() {
       final c = await d.copies();
       expect(c.length, lessThanOrEqualTo(11));
       final keep = phone.cloud;
-      await phone.tell('picked', ['copy', 'content://y', 'local', '', c.first]);
+      await phone.tell('picked', ['copy', 'content://y', 'com.android.externalstorage.documents', '', c.first]);
       expect([phone.has('many13'), phone.has('many14'), ledger()['dataWhere']], [true, false, 'this phone']);
       phone.cloud = keep;
       await phone.tell('picked', ['open', 'content://z', 'local', 'once', '']);

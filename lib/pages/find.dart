@@ -8,6 +8,7 @@ import '../icons.dart';
 import '../look.dart';
 import '../parts.dart';
 import '../search.dart';
+import '../sheets/drive.dart';
 import '../sheets/others.dart';
 import '../sheets/payment.dart';
 import '../sheets/statements.dart';
@@ -44,6 +45,7 @@ List<_Page> _pages(BuildContext c) {
     ('Family', 'sent received', Ico.heart, () => app.openList(Filter(show: Group.family.name))),
     ('Transfers', 'own card bill payments', Ico.swap, () => app.openList(Filter(show: Group.transfer.name))),
     ('Setup', phone ? 'permission apps to read sms battery' : 'settings', Ico.gear, () => app.go(Tab.setup)),
+    ('Google Drive', 'sync backup cloud other devices computer laptop connect', Ico.swap, () => openDrive(c)),
     ('Your data file', 'google drive sync save data load monthly update earlier versions copy finance.json', Ico.wallet, () => setup('Your data')),
     if (phone) ('Notifications and reminders', 'alerts daily time', Ico.bell, () => setup('Notifications')),
     ('Add a bank or card statement', 'import upload pdf excel csv statements', Ico.plus, () => openStatements(c)),

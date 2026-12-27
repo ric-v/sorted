@@ -21,7 +21,7 @@ Everything else works everywhere: search, tagging, review, budgets and plans. Wh
 ## What it does
 
 - **Captures payments** from the apps you switch on, and from bank SMS if you allow it. The same payment told by two apps is counted once.
-- **Reads statements** of bank accounts and credit cards, as PDF (with a password too), Excel or CSV. It checks the payments against the balances or totals on the statement, shows you what it read before it adds anything, and does not add a payment twice. The browser version reads Excel and CSV only.
+- **Reads statements** of bank accounts and credit cards, as PDF (with a password too), Excel or CSV. It checks the payments against the balances or totals on the statement, shows you what it read before it adds anything, and does not add a payment twice. You can choose several files at once, from different banks. The browser version reads Excel and CSV only.
 - **Asks for a tag** when it does not know a payment, and passes the tag on to payments that look alike.
 - **Plans**: safe to spend today, budget, payday steps, loans, investments and net worth, subscriptions, weekly summary, shared costs, F&O results and an Indian tax estimate. You can type in your take-home pay, limits, loans, what you own and your yearly salary.
 - **Reminds** you of bills, budgets that are nearly used, and loose ends at the end of the day.
@@ -71,8 +71,9 @@ keyAlias=app
 1. Open the app and tap **Start new**, or **Start with a statement** to bring in past payments at once. If you already use Sorted on another device, open that `finance.json` instead.
 2. Follow the steps in Setup, under the icon next to the search. On Android they are notification access, the apps to read, bank SMS and where to save. When bank SMS is on, the app also reads the bank messages of the last 90 days.
 3. Pick your banks and cards in Setup, and add your take-home pay under Plan, Payday. Limits, loans, tax and what you own are optional.
-4. Add your bank and card statements in Setup, now or later. Tested are made-up statements in the PDF layouts of SBI, HDFC, ICICI, Axis, Kotak and Yes Bank, and of HDFC, IDFC, ICICI and SBI cards. Others often work too: the check screen shows if something does not fit.
-5. On Android, if Setup says that Android hides some alerts, Android has taken them for login codes. This lets the app see them, login codes included, which it still drops:
+4. Tap **Set up Google Drive** in Setup to keep `finance.json` in your own Drive, as a backup and for your other devices. The app shows the steps for each kind of device. Sorted itself never signs in to Google.
+5. Add your bank and card statements in Setup, now or later. Tested are made-up statements in the PDF layouts of SBI, HDFC, ICICI, Axis, Kotak and Yes Bank, and of HDFC, IDFC, ICICI and SBI cards. Others often work too: the check screen shows if something does not fit.
+6. On Android, if Setup says that Android hides some alerts, Android has taken them for login codes. This lets the app see them, login codes included, which it still drops:
 
    ```sh
    adb shell appops set app.sorted RECEIVE_SENSITIVE_NOTIFICATIONS allow
@@ -80,7 +81,7 @@ keyAlias=app
 
    This has not been confirmed on every phone.
 
-To bring in investments, or data from another app, build a `finance.json` yourself and open it. [docs/format.json](docs/format.json) holds its schema and the rules for reading and changing it. That file can also name accounts, your own categories, and who shares a cost (`expected_money`). A family category can name someone, such as "Sent to Sam and family".
+To bring in investments, or data from another app, build a `finance.json` yourself and open it. [docs/format.json](docs/format.json) holds its schema and the rules for reading and changing it. That file can also name accounts, your own categories, and who shares a cost (`expected_money`; in the app: Plan, Shared money). A family category can name someone, such as "Sent to Sam and family".
 
 ## Test
 

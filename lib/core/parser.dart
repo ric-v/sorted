@@ -37,7 +37,7 @@ final _maybe = _p(r'\b(txn|transaction|payment|a/c|acct|upi|card)\b');
 final _acctMask = _p(r'(a/?c|acct?|account|card|ending)\.?\s*(no\.?|number|with|in|ending)?\s*[xX*.]*\s*\d{3,4}\b');
 final _cardBill = _p(r'payment .{0,60}(received|credited).{0,60}(credit )?card|received .{0,60}towards your .{0,40}card|(credit )?card (bill )?payment|bill ?payment|cred\.?club|\bcred club|card bill');
 final _own = _p(r'own account|self transfer|sweep|to self\b');
-final _invest = _p(r'zerodha|indian clearing|indmoney|bse ?star|groww|mutual fund|\bnach.{0,20}(mf|sip)\b|\bsip\b');
+final _invest = _p(r'zerodha|indian clearing|indmoney|bse ?star|groww|nextbillion|upstox|angel (?:one|broking)|5paisa|dhan\b|smallcase|et ?money|kuvera|nse clearing|(?:icici|hdfc|kotak|sbi|axis) ?(?:direct|sec(?:urities)?\b)|mutual fund|\bnach.{0,20}(mf|sip)\b|\bsip\b');
 final _ref = _p(r'(?:ref(?:erence)?|rrn|utr|txn id|transaction id|upi)\.?\s*(?:no|id|number)?\.?\s*[:\-#]?\s*(\d{9,16})');
 final _bal = _p(r'\b(?:avl|avbl|avail(?:able)?|clear|closing|current|updated|a/c|net|total)?\.? ?bal(?:ance)?\b[^0-9\n₹]{0,40}?(?:Rs\.?|INR|₹)\s*' + _num);
 final _limit = _p(r'\b(?:avl|avbl|avail(?:able)?)\.? ?(?:credit )?(?:limit|lmt|lt)\b[^0-9\n₹]{0,30}?(?:Rs\.?|INR|₹)\s*' + _num);
@@ -61,15 +61,20 @@ final _payeeIn = [
   _p(r'\bby\s+(?!your\b)([^\n]{2,60}?)' + _end),
 ];
 final _categories = [
-  ('Groceries', _p(r'instamart|blinkit|grofers|zepto|bigbasket|grocer|supermar|lulu|hypermar|fresh|\bmart\b|dmart|milk|kirana|provision store|home needs|basket|stop n shop')),
-  ('Fuel and car', _p(r'shell|fuel|petrol|indian ?oil|bpcl|hpcl|hindustan petro|car wash|parkplus|fastag|parking|honda')),
-  ('Travel and entertainment', _p(r'agoda|flight|redbus|irctc|railway|airbnb|makemytrip|mmt|easemytrip|indigo|rapido|roppen|namma|uber|\bola\b|pvr|bookmyshow|cinepolis|playstation|playo|district|resort|metro|\bbmrc|\bdmrc|movie|cinema|playstation')),
-  ('Eating out and delivery', _p(r'swiggy|zomato|eternal|cafe|coffee|restau|pizza|kfc|bake|dining|dineout|food|brew|domino|\btea\b|chaayos|biriy|hotel|burger|mcdonald|starbucks|liquor|wine|\bbar\b|kabab|kebab')),
-  ('Internet, rentals, subscriptions', _p(r'rentomojo|furlenco|\bjio|airtel|google|youtube|netflix|prime video|spotify|cursor|claude|anthropic|openai|godaddy|vercel|hotstar')),
-  ('Health', _p(r'hospit|superhealth|pharma|medical|apollo|clinic|optical|1mg|netmeds|diagnost')),
-  ('Insurance', _p(r'insur|hdfc ?ergo|acko|icici ?pru|\bipru|policybazaar')),
+  ('Groceries', _p(r'instamart|blinkit|grofers|zepto|bigbasket|grocer|supermar|lulu|hypermar|fresh|\bmart\b|dmart|milk|kirana|provision store|home needs|basket|stop n shop|dunzo|country delight|reliance (?:fresh|smart)|spencer.?s|star bazaar|ratnadeep|vishal mega')),
+  ('Fuel and car', _p(r'shell|fuel|petrol|indian ?oil|bpcl|hpcl|hindustan petro|car wash|parkplus|fastag|parking|honda|maruti|hyundai|tata motors|toyota|mahindra auto|bajaj auto|hero moto|royal enfield|nayara|\bev charg')),
+  ('Travel and entertainment', _p(r'agoda|flight|redbus|irctc|railway|airbnb|makemytrip|mmt|easemytrip|indigo|rapido|roppen|namma|uber|\bola\b|pvr|bookmyshow|cinepolis|playstation|playo|district|resort|metro|\bbmrc|\bdmrc|movie|cinema|cleartrip|goibibo|ixigo|yatra|air ?india|akasa|spicejet|abhibus|\binox\b|ksrtc|msrtc|tsrtc|apsrtc')),
+  ('Eating out and delivery', _p(r'swiggy|zomato|eternal|cafe|coffee|restau|pizza|kfc|bake|dining|dineout|food|brew|domino|\btea\b|chaayos|biriy|hotel|burger|mcdonald|starbucks|liquor|wine|\bbar\b|kabab|kebab|eatclub|faasos|behrouz|subway|haldiram|barbeque|dhaba|sweets|bakery|ice ?cream')),
+  ('Internet, rentals, subscriptions', _p(r'rentomojo|furlenco|\bjio|airtel|google|youtube|netflix|prime video|spotify|cursor|claude|anthropic|openai|godaddy|vercel|hotstar|bsnl|vodafone|\bvi (?:prepaid|postpaid)|fibernet|hathway|sony ?liv|zee5|tata ?(?:play|sky)|dish ?tv|sun direct|apple\.com|icloud|microsoft|adobe')),
+  ('Health', _p(r'hospit|superhealth|pharma|medical|apollo|clinic|optical|1mg|netmeds|diagnost|pharmeasy|medplus|practo|lal path|thyrocare|dental|\bgym\b|cult\.?fit')),
+  ('Insurance', _p(r'insur|hdfc ?ergo|acko|\blic\b|star health|niva bupa|care health|(?:tata aia|max|sbi) life|go digit|assurance|icici ?pru|\bipru|policybazaar')),
   ('Rent', _p(r'cred\.?rent|house rent')),
-  ('Shopping', _p(r'amazon|myntra|nykaa|flipkart|ajio|meesho|cred ?store|asics|h ?& ?m\b|xiaomi|fashion|croma|ikea|decathlon')),
+  ('Shopping', _p(r'amazon|myntra|nykaa|flipkart|ajio|meesho|cred ?store|asics|h ?& ?m\b|xiaomi|fashion|croma|ikea|decathlon|tata ?cliq|lifestyle|pantaloons|westside|zudio|reliance (?:digital|trends)|vijay sales|firstcry|lenskart|jewel')),
+  // These come last, so that older files keep the category they know.
+  ('Household bills', _p(r'electric|bescom|msedcl|mahavitaran|tangedco|tneb|\bbses\b|tata power|adani (?:elec|gas)|torrent power|kseb|\w+pdcl\b|\bcesc\b|vvnl\b|\bvcl\b|indane|bharat ?gas|\bhp ?gas|gas (?:agency|service)|\b[im]gl\b|water (?:board|supply|tax)|jal board|bwssb|property tax')),
+  ('Education', _p(r'school|college|universit|academy|tuition|vidyalaya|vedantu|udemy|coursera')),
+  ('Personal care', _p(r'salon|\bspa\b|parlou?r|barber|urban ?(?:company|clap)')),
+  ('Gifts and donations', _p(r'\bdonat(?:e|ions?)\b|temple|mandir|church|masjid|gurudwara|charit|ketto|milaap|give ?india|ferns n petals')),
 ];
 
 bool isLoginCode(String s) => _otp.hasMatch(s) || !_amt.hasMatch(s) && !_bare.hasMatch(s) && _codeOnly.hasMatch(s);

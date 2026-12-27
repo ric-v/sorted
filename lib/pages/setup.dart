@@ -7,6 +7,7 @@ import '../core/json.dart';
 import '../icons.dart';
 import '../look.dart';
 import '../parts.dart';
+import '../sheets/drive.dart';
 import '../sheets/others.dart';
 import '../sheets/own.dart';
 import '../sheets/payment.dart';
@@ -27,7 +28,7 @@ List<Widget> setupPage(BuildContext context) {
     if (b.through.isNotEmpty)
       Fold('Bank and card statements', right: many(b.through.length, 'account'), [
         Facts([for (final x in sorted(b.through.entries, (x, y) => '${y.value}'.compareTo('${x.value}'))) Fact(x.key, 'to ${dayMonYear('${x.value}')}')]),
-        const Note('Add the next statement of each account now and then. Payments that are here already are not added again.', line: 'When to add more'),
+        Note('${app.device.captures ? '$severalFiles ' : ''}Add the next statement of each account now and then. Payments that are here already are not added again.', line: 'When to add more'),
         Pills([Btn('Add statements', () => openStatements(context), primary: true)]),
       ]),
     Fold('Your banks and cards', right: many({for (final x in b.section('accounts')) if (x['name'] != 'Cash') str(x, 'name'), ...b.myAccounts}.length, 'account'), [
@@ -73,7 +74,7 @@ class _File extends StatelessWidget {
           Pills([
             Btn(have ? linked ? 'Change file' : 'Open a file' : 'Open finance.json', d.chooseFile, primary: !have),
             if (linked) Btn('Update now', d.sync),
-            if (have && !linked && d.linksFile) Btn('Save to a folder', () => d.chooseFile(make: true)),
+            if (have && !linked && d.linksFile) Btn('Keep it in Google Drive', () => openDrive(context), primary: true),
             if (have && !linked) Btn('Save a copy', d.saveCopy),
           ]),
           const Note('Payment alerts are read on your Android phone. This device shows the same data and can change it.', line: 'Where new payments come from'),
@@ -147,13 +148,14 @@ List<Widget> _phone(BuildContext context) {
           : cloud
           ? '${waiting ? 'Updating the file in' : 'Up to date in'} ${str(s, 'cloudWhere')}${waiting ? '' : ', ${_when(b, synced)}'}'
           : full
-          ? 'Open the menu in the file picker, choose Google Drive, then tap Save. The app makes finance.json there and keeps it up to date.'
+          ? 'It is only on this phone so far. Keep it in Google Drive as a backup and to use it on other devices.'
           : 'Start new, or open the finance.json you already have, for example from Google Drive.',
       [
         if (!cloud && !full) Btn('Start new', d.startFresh, primary: true),
-        if (!cloud && full) Btn('Save to Drive', () => d.chooseFile(make: true), primary: true),
+        if (!cloud && full) Btn('Set up Google Drive', () => openDrive(context), primary: true),
         Btn(cloud ? 'Change file' : full ? 'Use an existing file' : 'Open finance.json', d.chooseFile),
         if (cloud) Btn('Update now', d.sync),
+        if (cloud) Btn(notInCloud(b) ? 'Move to Google Drive' : 'Other devices', () => openDrive(context)),
       ],
     ),
     step(4, 'Battery', on[4] ? 'No limits on this app' : 'Set Sorted to not optimised, so your phone does not stop it.', [if (!on[4]) Btn('Open battery setting', () => d.ask('battery'))]),

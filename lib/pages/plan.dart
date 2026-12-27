@@ -248,6 +248,8 @@ class _LoanPageState extends State<LoanPage> {
     if (x == null) return page([..._nothing('Loans', 'What you owe, and when it ends', 'No loans', 'Add one to see when it ends, and what paying extra saves.'), add]);
     final id = Book.loanId(x.loan), rate = x.rate * 100, extra = moving ?? (x.isTarget ? b.extraLoan : 0.0), alone = x.run(0), r = x.run(extra);
     final (amount, date) = x.from;
+    // Someone with a large loan can pay more extra.
+    final most = max(50000.0, (max(real(x.loan, 'emi'), extra) / 50000).ceil() * 50000.0);
     // The rate in the file, and any other that its note mentions.
     final rates = {double.parse((real(x.loan, 'yearly_rate') * 100).toStringAsFixed(2)), for (final m in RegExp(r'\d+(\.\d+)?(?=%)').allMatches(str(x.loan, 'note'))) double.parse(m[0]!)};
     return page([
@@ -268,8 +270,8 @@ class _LoanPageState extends State<LoanPage> {
             SliderTheme(
               data: SliderThemeData(trackHeight: 6, thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 11, elevation: 0, pressedElevation: 0), activeTrackColor: l.primary, inactiveTrackColor: l.lift, thumbColor: l.primary, overlayColor: l.primary.withValues(alpha: .15), padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10), tickMarkShape: SliderTickMarkShape.noTickMark),
               child: Slider(
-                value: extra.clamp(0, 50000),
-                max: 50000,
+                value: extra.clamp(0, most),
+                max: most,
                 divisions: 50,
                 semanticFormatterCallback: (v) => r0(v * 100),
                 onChanged: (v) => setState(() => moving = v),
@@ -487,6 +489,8 @@ List<Widget> _shared(BuildContext context) {
         pad: true,
         child: Txt('${r0(real(x, 'amount') * 100)} a month is expected from ${monthYear(str(x, 'starts'))}. The app shows here when it arrives${context.app.device.captures ? ', and reminds you on the 7th if it has not' : ''}.'),
       ),
+    if (b.myShares.isNotEmpty) Panel(title: 'Agreed each month', child: Column(children: [for (final x in b.myShares) Line(lead: Badge(Ico.split, l.hue('pink')), title: str(x, 'name'), detail: 'Tap to change', value: r0(real(x, 'amount') * 100), onTap: () => openShare(context, x))])),
+    Padding(padding: const EdgeInsets.only(top: 14), child: Btn('Add someone who pays you monthly', () => openShare(context), icon: Ico.plus, wide: true)),
     if (b.debts.isNotEmpty) const OwedPanel() else const Panel(title: 'Splits', child: Nothing(Ico.split, 'Nobody owes you', 'Open a payment and tap Split with someone to add one.')),
   ];
 }

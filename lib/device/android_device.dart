@@ -305,7 +305,7 @@ class AndroidDevice extends LocalDevice {
     }
   }
 
-  static String _place(String app) => app.contains('google.android.apps.docs') ? 'Google Drive' : app.contains('skydrive') ? 'OneDrive' : 'this phone';
+  static String _place(String app) => app.contains('google.android.apps.docs') ? 'Google Drive' : app.contains('skydrive') ? 'OneDrive' : app.contains('dropbox') ? 'Dropbox' : app.startsWith('com.android.') || app.isEmpty ? 'this phone' : 'the app you chose';
 
   @override
   Future<void> chooseFile({bool make = false}) => _phone.invokeMethod('pick', [make ? 'make' : 'open', 'finance.json', '']);

@@ -149,22 +149,22 @@ bool weekCovered(Json? hist, Ledger l, List<Payment> rows, String from) {
   return missing * 5 <= all;
 }
 
-/// Money that someone sends each month for a shared cost. It may come from the 25th of the month before.
-List<({String who, int want, int got})> shares(Json? hist, List<Payment> rows, String month) {
+/// Money that someone sends each month for a shared cost. [own] holds those entered in the app. It may come from the 25th of the month before.
+List<({String who, int want, int got})> shares(Json? hist, List<Payment> rows, String month, [List own = const []]) {
   final from = addMonths('$month-25', -1, 25);
   return [
-    for (final x in (list(map(hist, 'more'), 'expected_money') ?? const []).cast<Json>())
-      if (yes(x, 'monthly') && str(x, 'starts').length >= 7 && month.compareTo(str(x, 'starts').substring(0, 7)) >= 0)
+    for (final x in [...?list(map(hist, 'more'), 'expected_money'), ...own].cast<Json>())
+      if (yes(x, 'monthly') && (own.contains(x) || str(x, 'starts').length >= 7 && month.compareTo(str(x, 'starts').substring(0, 7)) >= 0))
         (
           who: str(x, 'name'),
           want: roundUp(real(x, 'amount') * 100),
-          got: rows.where((r) => !r.out && r.day.compareTo(from) >= 0 && keyOf(r.payee).split(' ').contains(keyOf(str(x, 'name')))).fold(0, (t, r) => t + r.paise),
+          got: rows.where((r) => !r.out && r.day.compareTo(from) >= 0 && keyOf(str(x, 'name')).split(' ').every(keyOf(r.payee).split(' ').contains)).fold(0, (t, r) => t + r.paise),
         ),
   ];
 }
 
 /// What is still to come from someone who shares a cost, or null when nothing is.
-String? waitingFor(Json? hist, List<Payment> rows, String month) {
-  final s = shares(hist, rows, month).where((s) => s.want > s.got).firstOrNull;
+String? waitingFor(Json? hist, List<Payment> rows, String month, [List own = const []]) {
+  final s = shares(hist, rows, month, own).where((s) => s.want > s.got).firstOrNull;
   return s == null ? null : '${rupees(s.want - s.got)} from ${s.who} has not arrived yet';
 }

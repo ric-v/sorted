@@ -115,6 +115,17 @@ void main() {
       expect((historyOf(jsonDecode(mergeFile(gone, back.part, l, now + 9000)!) as Json)['rows'] as List).length, 4);
     });
 
+    test('a file without the newer categories does not get them', () {
+      final power = Statement([Row('2026-10-01', '', 'UPI/DR/609912340009/TATA POWER/HDFC', 90000, out: true)], '', card: false, from: '2026-10-01', to: '2026-10-31');
+      String of(String f) => '${(jsonDecode(importOf(f, power, 'SBI', false, l, now).part)['transactions'] as List).single['category']}';
+      final old = jsonDecode(fresh()) as Json;
+      (old['categories'] as List).removeWhere((c) => (c as Map)['name'] == 'Household bills');
+      expect((of(fresh()), of(jsonEncode(old))), ('Household bills', 'Other day-to-day'));
+      expect(l.guess('Tata Power', 'Household bills'), '');
+      l.names(historyOf(jsonDecode(fresh()) as Json));
+      expect(l.guess('Tata Power', 'Household bills'), 'Household bills');
+    });
+
     test('a payment that an alert brought is counted once', () {
       l.addManual({'payee': 'Corner Cafe', 'amount': 320, 'category': 'Eating out and delivery', 'account': 'SBI', 'note': '', 'tags': '', 'split': []}, DateTime(2026, 10, 5, 13).millisecondsSinceEpoch);
       final f = mergeFile(fresh(), importOf(fresh(), s, 'SBI', false, l, now).part, l, now)!, h = historyOf(jsonDecode(f) as Json);

@@ -23,6 +23,7 @@ Import importOf(String file, Statement s, String account, bool card, Ledger l, i
     if (t['source'] == 'statement' && t['account'] == account) kept(t) ? (here['${t['date']} ${roundUp(real(t, 'amount') * 100)}'] ??= []).add(t) : gone[str(t, 'id')] = t;
     if (kept(t) && t['account'] != account && str(t, 'ref').isNotEmpty) (byRef['${t['ref']} ${roundUp(real(t, 'amount').abs() * 100)}'] ??= []).add(t);
   }
+  final cats = {for (final c in (f['categories'] as List).cast<Json>()) c['name'], ...l.d['cats'] as List};
   final rows = <Json>[], changed = <Json>[], seen = <String, int>{}, hasCard = all.any((t) => '${t['account']}'.toLowerCase().contains('card')) || l.accounts.any((a) => a.toLowerCase().contains('card')) || card;
   var known = 0;
   for (final r in s.rows) {
@@ -33,7 +34,8 @@ Import importOf(String file, Statement s, String account, bool card, Ledger l, i
       continue;
     }
     final w = readWording(r.text, out: r.out!, card: card, names: s.names, printedRef: r.ref), n = seen[k] = (seen[k] ?? 0) + 1;
-    var c = w.category;
+    // An older file may not have every category that the app knows.
+    var c = newerCategories.contains(w.category) && !cats.contains(w.category) ? loose : w.category;
     if (!w.sure || c == loose) {
       final g = l.guess(w.payee, c);
       // What was learned from spending says nothing about money that came in.
@@ -93,7 +95,7 @@ Import importOf(String file, Statement s, String account, bool card, Ledger l, i
 String undoAt(Import r, int now) {
   final f = jsonDecode(r.undo) as Json;
   for (final t in (f['transactions'] as List).cast<Json>()) {
-    if (t['status'] == 'ignored' && stamp(str(t, 'updated_at')) <= now) t['updated_at'] = iso(now + 1000);
+    if (t['status'] == 'ignored') t['updated_at'] = iso(now + 2000);
   }
   return jsonEncode(f);
 }

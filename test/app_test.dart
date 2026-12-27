@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sorted/app.dart';
+import 'package:sorted/device/device.dart' show Picked;
 import 'package:sorted/icons.dart';
 import 'package:sorted/pages/home.dart';
 import 'package:sorted/parts.dart';
@@ -309,10 +311,18 @@ void main() {
     await t.pumpAndSettle();
   }
 
-  testWidgets('someone new starts with a locked statement, checks it and adds it', (t) async {
-    final d = FakeDevice(file: false, phone: true), app = await start(t, d);
-    Uint8List file(String n) => File('test/statements/$n').readAsBytesSync();
-    d.picked = [(name: 'sbi.pdf', bytes: file('sbi.pdf')), (name: 'card.pdf', bytes: file('hdfccard.pdf'))];
+  Picked file(String n) => (name: n, bytes: File('test/statements/$n').readAsBytesSync());
+  final reading = find.textContaining('Reading, ');
+  Future<void> settled(WidgetTester t) async {
+    for (var i = 0; i < 200 && reading.evaluate().isNotEmpty; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    await t.pumpAndSettle();
+  }
+
+  testWidgets('someone new starts with one locked statement, checks it and adds it', (t) async {
+    final d = FakeDevice(file: false, phone: true)..picked = [file('sbi.pdf')], app = await start(t, d);
     await shot(t, 'welcome');
     await t.tap(find.text('Start with a statement'));
     await settle(t, find.text('This statement has a password'));
@@ -331,16 +341,7 @@ void main() {
     expect(find.text('60 payments added'), findsOneWidget);
     expect(app.book.all.where((e) => e.account == 'SBI').length, 60);
     await shot(t, 'statement-added');
-    await tap(t, find.text('Next statement'));
-    await settle(t, find.text('Check the statement'));
-    expect(find.text('Which card is it?'), findsOneWidget);
-    await shot(t, 'statement-card');
-    await tap(t, find.text('Another'));
-    await tap(t, find.text('Axis card'));
-    await tap(t, find.text('Add payments'));
-    expect(app.book.through.keys, containsAll(['SBI', 'Axis card']));
-    await tap(t, find.text('Undo'));
-    expect(app.book.all.any((e) => e.account == 'Axis card'), false);
+    await tap(t, find.text('Done'));
     app.go(Tab.setup);
     await t.pumpAndSettle();
     await tap(t, find.text('Bank and card statements'));
@@ -348,6 +349,46 @@ void main() {
     app.go(Tab.home);
     await t.pumpAndSettle();
     await shot(t, 'home-after-statement');
+  });
+
+  testWidgets('several statements are read, checked and added together', (t) async {
+    final d = FakeDevice(file: false, phone: true), app = await start(t, d), bad = (name: 'list.csv', bytes: Uint8List.fromList('a,b\n1,2'.codeUnits));
+    // Two locked files with one password, a card of the same bank with another number, and one that is no statement.
+    d.picked = [file('sbi.pdf'), (name: 'sbi copy.pdf', bytes: Uint8List.fromList([...file('sbi.pdf').bytes, 10])), file('hdfccard.pdf'), file('hdfc.pdf'), bad, file('odd.txt')];
+    await t.tap(find.text('Start with a statement'));
+    await settle(t, find.text('Your statements'));
+    await settled(t);
+    expect(find.text('Needs its password'), findsNWidgets(2));
+    expect(find.text('Could not be read'), findsOneWidget);
+    expect(find.text('1 line to check'), findsOneWidget);
+    expect(find.text('Add all 2'), findsOneWidget);
+    await shot(t, 'statements-list');
+
+    await tap(t, find.text('sbi.pdf'));
+    await t.enterText(find.byType(TextField).last, 'ASHA1234');
+    await t.tap(find.text('Open'));
+    await settle(t, find.text('Check the statement'));
+    await tap(t, find.text('Looks right'));
+    expect(find.text('Needs its password'), findsNothing);
+    await tap(t, find.text('1 line to check'));
+    await tap(t, find.text('Looks right'));
+    await tap(t, find.text('list.csv'));
+    await tap(t, find.text('Leave it out'));
+
+    // Choosing the same file again changes nothing.
+    d.picked = [file('hdfc.pdf'), file('icici.pdf')];
+    await tap(t, find.text('More files'));
+    await settled(t);
+    await shot(t, 'statements-ready');
+    await tap(t, find.text('Add all 6'));
+    // The copy adds nothing: 60 + 35 + 70 + 40, and 4 of the odd one.
+    expect(find.text('209 payments added'), findsOneWidget);
+    expect(find.text('Already here'), findsOneWidget);
+    expect({for (final e in app.book.all) e.account}, {'SBI', 'SBI 1234', 'HDFC Bank', 'HDFC card', 'ICICI Bank'});
+    await shot(t, 'statements-added');
+    await tap(t, find.text('Undo'));
+    expect(app.book.all, isEmpty);
+    expect(app.book.through, isEmpty);
   });
 
   testWidgets('a file that is no statement says so', (t) async {
@@ -359,5 +400,51 @@ void main() {
     await shot(t, 'statement-wrong');
     await tap(t, find.text('Close'));
     expect(find.text('This one did not work'), findsNothing);
+  });
+
+  testWidgets('Google Drive is explained, and seen when it works', (t) async {
+    final d = FakeDevice(phone: true), app = await start(t, d);
+    await tap(t, find.text('Keep your data in Google Drive'));
+    expect(find.textContaining('choose Google Drive'), findsOneWidget);
+    await shot(t, 'drive-phone');
+    await tap(t, find.text('Choose the place'));
+    expect(d.asked.last, 'chooseFile');
+    d.extra.addAll({'cloud': 'content://x', 'cloudWhere': 'this phone', 'synced': 1});
+    d.show();
+    await t.pumpAndSettle();
+    expect(find.textContaining('on this phone only'), findsOneWidget);
+    d.extra['cloudWhere'] = 'Google Drive';
+    d.show();
+    await t.pumpAndSettle();
+    expect(find.text('Your file is in Google Drive'), findsOneWidget);
+    await tap(t, find.text('Use it on another device too'));
+    await shot(t, 'drive-done');
+    await tap(t, find.text('Done'));
+    expect(find.text('Keep your data in Google Drive'), findsNothing);
+    expect(app.tab, Tab.home);
+  });
+
+  testWidgets('a flatmate who pays each month counts in the plan', (t) async {
+    final d = FakeDevice(file: false, phone: true), app = await start(t, d);
+    unawaited(d.startFresh());
+    await t.pumpAndSettle(const Duration(milliseconds: 100));
+    await d.pref('inHand', 50000);
+    await t.pumpAndSettle();
+    final before = app.book.safe!.pool;
+    expect(app.book.categories, containsAll(['Household bills', 'Education']));
+    expect(app.book.categories, isNot(contains('Wedding')));
+    app.goPlan(Plan.shared);
+    await t.pumpAndSettle();
+    await tap(t, find.text('Add someone who pays you monthly'));
+    await t.enterText(find.byType(TextField).at(1), 'Ravi Kumar');
+    await t.enterText(find.byType(TextField).at(2), '9000');
+    await tap(t, find.text('Save'));
+    await shot(t, 'shared-own');
+    expect(app.book.safe!.pool - before, 900000);
+    expect(app.book.shares.single.want, 900000);
+    await shot(t, 'shared-own');
+    await tap(t, find.text('Tap to change'));
+    await tap(t, find.text('Remove'));
+    expect(app.book.shares, isEmpty);
   });
 }

@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../app.dart';
 import '../book.dart';
 import '../core/banks.dart' show banks;
@@ -35,6 +37,8 @@ Future<void> openStatements(BuildContext context) async {
   if (page.mounted) await openSheet(page, (_) => [_Statements(files)]);
 }
 
+/// Android's file picker takes one file on a tap.
+const severalFiles = 'For several files, touch and hold the first one.';
 const _privacy = 'Statements are read on this device. The file and its password are not kept or sent anywhere.';
 
 /// Says what statements are for, with the button that adds them.
@@ -48,8 +52,9 @@ class StatementsPanel extends StatelessWidget {
       children: [
         ui.Row(children: [Badge(Ico.list, context.look.primary), const SizedBox(width: 13), const Expanded(child: Txt('Add your statements', size: 19, weight: 600))]),
         const SizedBox(height: 8),
-        const Txt.quiet('Your past payments and exact totals, from the statements of your banks and credit cards. PDF, Excel and CSV work.', size: 15),
+        const Txt.quiet('Your past payments and exact totals, from the statements of your banks and credit cards. PDF, Excel and CSV work, and you can choose several files at once.', size: 15),
         Pills([Btn('Choose statements', () => openStatements(context), primary: true)]),
+        if (context.act.device.captures) const Note(severalFiles),
         const Note(_privacy, line: 'What happens with the file'),
       ],
     ),
@@ -63,23 +68,41 @@ class _Statements extends StatefulWidget {
   State<_Statements> createState() => _StatementsState();
 }
 
-class _StatementsState extends State<_Statements> {
-  final password = TextEditingController(), find = TextEditingController(), _worked = <String>[];
-  int i = 0;
-  bool busy = true, locked = false, other = false;
+/// One chosen file, on its way from the picker to your data.
+class _File {
+  _File(this.name, this.bytes);
+  final String name;
+  final Uint8List bytes;
+  bool read = false, locked = false;
+
+  /// You looked at the lines that do not fit and found them right.
+  bool seen = false;
   String wrong = '', account = '';
   Statement? s;
-  Import? done;
+  bool get toCheck => s != null && s!.doubts.isNotEmpty && !seen;
+  bool get ready => s != null && account.isNotEmpty && !toCheck;
+}
 
-  /// Alerts that were on a statement already before this one was added.
+typedef _Done = ({Statement s, String account, Import r});
+
+class _StatementsState extends State<_Statements> {
+  final password = TextEditingController(), find = TextEditingController(), _worked = <String>[];
+  late final files = [for (final f in widget.files) _File(f.name, f.bytes)];
+
+  /// The file on the screen. Null shows the list of all files.
+  _File? shown;
+  final done = <_Done>[];
+  bool other = false, reading = false, result = false;
+  String busy = '', wrong = '';
+
+  /// Alerts that were on a statement already before these were added.
   int matched = 0;
-  Picked get file => widget.files[i];
-  bool get last => i == widget.files.length - 1;
 
   @override
   void initState() {
     super.initState();
-    _read();
+    if (files.length == 1) shown = files.single;
+    _readAll();
   }
 
   @override
@@ -89,27 +112,36 @@ class _StatementsState extends State<_Statements> {
     super.dispose();
   }
 
-  void _work() => setState(() {
-    busy = true;
-    wrong = '';
-  });
+  /// Reads one file after the other, so that a phone does not hold them all in memory twice.
+  Future<void> _readAll() async {
+    if (reading) return;
+    reading = true;
+    while (mounted) {
+      final f = files.where((f) => !f.read).firstOrNull;
+      if (f == null) break;
+      await _read(f, ['', ..._worked]);
+    }
+    reading = false;
+    if (mounted) setState(() {});
+  }
 
-  Future<void> _read() async {
-    _work();
-    final today = context.act.book.today, typed = password.text;
-    // Statements of one bank mostly share a password.
+  /// Tries the passwords in turn. True when the file could be opened.
+  Future<bool> _read(_File f, List<String> passwords) async {
+    final today = context.act.book.today;
     StatementProblem? problem;
-    for (final p in locked ? [typed] : ['', ..._worked]) {
+    for (final p in passwords) {
       try {
-        final r = await readStatement(file.bytes, p, today);
-        if (!mounted) return;
+        final r = await readStatement(f.bytes, p, today);
+        if (!mounted) return false;
         if (p.isNotEmpty && !_worked.contains(p)) _worked.add(p);
         setState(() {
-          s = r;
-          busy = locked = false;
-          account = _guess(r);
+          f.s = r;
+          f.read = true;
+          f.locked = false;
+          f.wrong = '';
+          f.account = _guess(f);
         });
-        return;
+        return true;
       } on StatementProblem catch (e) {
         problem = e;
         if (!e.locked) break;
@@ -118,109 +150,213 @@ class _StatementsState extends State<_Statements> {
         break;
       }
     }
-    if (!mounted) return;
+    if (!mounted) return false;
     setState(() {
-      busy = false;
-      wrong = problem!.locked && !locked ? '' : problem.text;
-      locked = problem.locked;
+      f.read = true;
+      f.locked = problem!.locked;
+      f.wrong = problem.text;
+    });
+    return false;
+  }
+
+  /// Opens a locked file with what was typed, and then the other locked ones, because statements of one bank mostly share a password.
+  Future<void> _unlock(_File f) async {
+    final p = password.text;
+    if (p.isEmpty) return;
+    setState(() => busy = 'Reading the statement');
+    final ok = await _read(f, [p]);
+    if (ok) {
+      password.clear();
+      for (final x in files.where((x) => x.locked).toList()) {
+        if (!mounted) return;
+        await _read(x, [p]);
+        // It is not this file's password. Nobody typed it for this file, so it is no mistake.
+        if (x.locked) x.wrong = '';
+      }
+    }
+    if (mounted) setState(() => busy = '');
+  }
+
+  Future<void> _more() async {
+    List<Picked> more;
+    try {
+      more = await context.act.device.pickStatements();
+    } catch (_) {
+      more = const [];
+    }
+    if (!mounted || more.isEmpty) return;
+    setState(() {
+      for (final f in more) {
+        if (!files.any((x) => listEquals(x.bytes, f.bytes))) files.add(_File(f.name, f.bytes));
+      }
+      _toList();
+      result = false;
+    });
+    await _readAll();
+  }
+
+  void _toList() {
+    shown = null;
+    other = false;
+    wrong = '';
+    password.clear();
+    find.clear();
+  }
+
+  void _remove(_File f) {
+    if (files.length == 1) return Navigator.pop(context);
+    setState(() {
+      files.remove(f);
+      _toList();
     });
   }
 
   bool _isCard(String a) => a.toLowerCase().contains('card');
 
-  /// Your accounts of the same kind as the statement.
-  List<Json> get _known => [for (final a in context.act.book.section('accounts')) if (a['name'] != 'Cash' && _isCard(str(a, 'name')) == s!.card) a];
+  /// Your accounts of the same kind as the statement, with those of the other files.
+  List<({String name, String last4})> _known(_File f) => [
+    for (final a in context.act.book.section('accounts')) if (a['name'] != 'Cash' && _isCard(str(a, 'name')) == f.s!.card) (name: str(a, 'name'), last4: str(a, 'last4')),
+    for (final x in files) if (x != f && x.s?.card == f.s!.card && x.account.isNotEmpty) (name: x.account, last4: x.s!.last4),
+  ];
 
-  String _guess(Statement r) {
-    s = r;
-    final same = _known.where((a) => r.last4.isNotEmpty && str(a, 'last4') == r.last4).firstOrNull;
-    if (same != null) return str(same, 'name');
-    final name = r.bank == null ? '' : r.card ? r.bank!.card : r.bank!.name;
-    if (name.isEmpty) return '';
+  String _guess(_File f) {
+    final r = f.s!, known = _known(f), name = r.bank == null ? '' : r.card ? r.bank!.card : r.bank!.name;
+    // Accounts at two banks can end in the same digits.
+    final same = known.where((a) => r.last4.isNotEmpty && a.last4 == r.last4 && (r.bank == null || a.name.startsWith(name) || r.bank!.said.hasMatch(a.name))).firstOrNull;
+    if (same != null) return same.name;
     // A second account at the same bank gets its number in the name.
-    final taken = _known.where((a) => a['name'] == name && str(a, 'last4').isNotEmpty).firstOrNull;
-    return taken != null && r.last4.isNotEmpty ? '$name ${r.last4}' : name;
+    return name.isNotEmpty && r.last4.isNotEmpty && known.any((a) => a.name == name && a.last4.isNotEmpty) ? '$name ${r.last4}' : name;
   }
 
   int get _alerts => (map(context.act.device.state, 'dup') ?? const {}).length;
 
-  Future<void> _add() async {
-    final before = _alerts;
-    _work();
-    Import? r;
-    try {
-      r = await context.act.device.addStatement(s!, account, s!.card);
-    } catch (_) {
-      r = null;
+  Future<void> _add(List<_File> those) async {
+    final before = _alerts, d = context.act.device;
+    // Oldest first, as if they had been added month by month.
+    final list = sorted(those, (a, b) => a.s!.from.compareTo(b.s!.from));
+    done.clear();
+    wrong = '';
+    for (final (i, f) in list.indexed) {
+      setState(() => busy = list.length == 1 ? 'Adding the payments' : 'Adding ${i + 1} of ${list.length}');
+      Import? r;
+      try {
+        r = await d.addStatement(f.s!, f.account, f.s!.card);
+      } catch (_) {
+        r = null;
+      }
+      if (!mounted) return;
+      if (r == null) {
+        wrong = done.isEmpty ? 'That could not be saved. Nothing was added. Try again.' : '${f.name} and those after it could not be saved. Try them again.';
+        break;
+      }
+      done.add((s: f.s!, account: f.account, r: r));
+      files.remove(f);
     }
-    if (!mounted) return;
     setState(() {
-      busy = false;
-      done = r;
-      if (r == null) wrong = 'That could not be saved. Nothing was added. Try again.';
+      busy = '';
       matched = _alerts - before;
+      result = done.isNotEmpty;
+      if (result) shown = null;
     });
   }
 
-  void _next() {
-    if (last) return Navigator.pop(context);
-    i++;
-    s = null;
-    done = null;
-    account = '';
-    locked = other = false;
-    password.clear();
-    find.clear();
-    _read();
-  }
-
   Future<void> _undo() async {
-    setState(() => busy = true);
-    final ok = await context.act.device.undoStatement(done!);
+    final d = context.act.device, nav = Navigator.of(context);
+    setState(() => busy = 'Taking them out');
+    // Last one first, so that each account gets back what it had.
+    while (done.isNotEmpty) {
+      if (!await d.undoStatement(done.last.r)) break;
+      done.removeLast();
+    }
     if (!mounted) return;
-    if (ok) return _next();
+    if (done.isEmpty) return nav.pop();
     setState(() {
-      busy = false;
+      busy = '';
       wrong = 'That could not be undone. Try again.';
     });
   }
 
-  String get _above => widget.files.length > 1 ? '${i + 1} of ${widget.files.length} · ${file.name}' : file.name;
-
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      ...done != null
+  Widget build(BuildContext context) {
+    final f = shown;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: busy.isNotEmpty
+          ? _wait(busy)
+          : result
           ? _result(context)
-          : busy
-          ? [SheetTop(s == null ? 'Reading the statement' : 'Adding the payments', above: _above), const Nothing(Ico.list, 'One moment', '')]
-          : s != null
-          ? _check(context)
-          : locked
-          ? _lock(context)
-          : [SheetTop('This one did not work', above: _above), const SizedBox(height: 12), Txt(wrong, size: 15), Two(Btn(last ? 'Close' : 'Next statement', _next, wide: true), Btn('Try again', _read, wide: true))],
-    ],
-  );
+          : f == null
+          ? _list(context)
+          : !f.read
+          ? _wait('Reading the statement')
+          : f.s != null
+          ? _check(context, f)
+          : f.locked
+          ? _lock(context, f)
+          : [SheetTop('This one did not work', above: f.name), const SizedBox(height: 12), Txt(f.wrong, size: 15), Two(files.length > 1 ? Btn('Back', () => setState(_toList), wide: true) : Btn('Choose another', _more, wide: true), Btn(files.length > 1 ? 'Leave it out' : 'Close', () => _remove(f), wide: true))],
+    );
+  }
 
-  List<Widget> _lock(BuildContext context) => [
-    SheetTop('This statement has a password', above: _above),
-    Field(label: 'Password', text: password, focus: true, done: _read),
+  List<Widget> _wait(String title) => [SheetTop(title), const Nothing(Ico.list, 'One moment', '')];
+
+  /// All chosen files, each with what it still needs.
+  List<Widget> _list(BuildContext context) {
+    final l = context.look, ready = [for (final f in files) if (f.ready) f], rest = files.length - ready.length, still = files.where((f) => !f.read).length;
+    return [
+      SheetTop('Your statements', above: still > 0 ? 'Reading, $still to go' : many(files.length, 'file')),
+      Panel(
+        child: Column(
+          children: [
+            for (final f in files)
+              () {
+                final s = f.s, need = !f.read
+                    ? 'Waiting to be read'
+                    : f.locked
+                    ? 'Needs its password'
+                    : s == null
+                    ? 'Could not be read'
+                    : f.account.isEmpty
+                    ? 'Choose the account'
+                    : f.toCheck
+                    ? '${many(s.doubts.length, 'line')} to check'
+                    : '';
+                return Line(
+                  lead: Badge(need.isEmpty ? Ico.ok : f.locked ? Ico.shield : f.read ? Ico.alert : Ico.list, need.isEmpty ? l.good : f.read ? l.warn : l.quiet, size: 38),
+                  title: s == null || f.account.isEmpty ? f.name : f.account,
+                  detail: need.isNotEmpty ? need : '${dayMon(s!.from)} to ${dayMonYear(s.to)}',
+                  detailColor: need.isNotEmpty && f.read ? l.warn : null,
+                  value: need.isEmpty ? '${s!.rows.length}' : '',
+                  onTap: f.read ? () => setState(() => shown = f) : null,
+                );
+              }(),
+          ],
+        ),
+      ),
+      if (ready.isNotEmpty && rest > 0 && still == 0) Note('${many(rest, 'file')} will wait here until you look at ${rest == 1 ? 'it' : 'them'}.', inset: 4),
+      if (wrong.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Txt(wrong, size: 14, color: l.warn)),
+      Two(Btn('More files', _more, wide: true, icon: Ico.plus), Btn(ready.length > 1 ? 'Add all ${ready.length}' : 'Add payments', ready.isEmpty || still > 0 ? null : () => _add(ready), primary: true, wide: true)),
+    ];
+  }
+
+  List<Widget> _lock(BuildContext context, _File f) => [
+    SheetTop('This statement has a password', above: f.name),
+    Field(label: 'Password', text: password, focus: true, done: () => _unlock(f)),
+    if (files.where((x) => x.locked).length > 1) const Note('It is tried on the other locked files too.', inset: 4),
     const Note('The email that brought the statement says what it is. It is often part of your name with your birth date, or your customer number.', line: 'Where to find it', inset: 4),
-    if (wrong.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Txt(wrong, size: 14, color: context.look.warn)),
-    Two(Btn(last ? 'Cancel' : 'Skip', _next, wide: true), Btn('Open', _read, primary: true, wide: true)),
+    if (f.wrong.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Txt(f.wrong, size: 14, color: context.look.warn)),
+    Two(files.length > 1 ? Btn('Back', () => setState(_toList), wide: true) : Btn('Cancel', () => Navigator.pop(context), wide: true), Btn('Open', () => _unlock(f), primary: true, wide: true)),
   ];
 
-  List<Widget> _check(BuildContext context) {
-    final r = s!, l = context.look, kind = r.card ? 'card' : 'account', doubts = r.doubts, t = find.text.trim().toLowerCase();
-    final all = {for (final b in banks) r.card ? b.card : b.name}, mine = {if (account.isNotEmpty) account, for (final a in _known) str(a, 'name'), for (final a in context.app.book.myAccounts) if (_isCard(a) == r.card) a};
+  List<Widget> _check(BuildContext context, _File f) {
+    final r = f.s!, account = f.account, several = files.length > 1, l = context.look, kind = r.card ? 'card' : 'account', doubts = r.doubts, t = find.text.trim().toLowerCase();
+    final all = {for (final b in banks) r.card ? b.card : b.name}, mine = {if (account.isNotEmpty) account, for (final a in _known(f)) a.name, for (final a in context.app.book.myAccounts) if (_isCard(a) == r.card) a};
     final fits = r.checked && doubts.isEmpty;
     void pick(String a) => setState(() {
-      account = a;
+      f.account = a;
       other = false;
     });
     return [
-      SheetTop('Check the statement', above: _above),
+      SheetTop('Check the statement', above: f.name),
       const SizedBox(height: 10),
       Facts([
         Fact('Period', '${dayMon(r.from)} to ${dayMonYear(r.to)}'),
@@ -248,7 +384,7 @@ class _StatementsState extends State<_Statements> {
           ],
         ),
       ),
-      if (doubts.isNotEmpty) Panel(title: 'To check', right: const Txt.quiet('tap to switch in and out'), child: Column(children: [for (final x in doubts.take(30)) _line(context, x, () => setState(() => x.out = !x.out!))])),
+      if (doubts.isNotEmpty) Panel(title: 'To check', right: const Txt.quiet('tap to switch in and out'), child: Column(children: [for (final x in doubts.take(30)) _line(context, f, x, () => setState(() => x.out = !x.out!))])),
       Padding(padding: const EdgeInsets.only(top: 18), child: Txt('Which $kind is it?', weight: 550)),
       Pills([for (final a in mine) Pill(a, () => pick(a), on: a == account), Pill('Another', () => setState(() => other = !other), icon: Ico.search)]),
       if (other) ...[
@@ -256,27 +392,37 @@ class _StatementsState extends State<_Statements> {
         Field(text: find, hint: 'Find a bank, or type a name of your own', max: 40, changed: (_) => setState(() {})),
         Pills([
           for (final a in all.where((a) => !mine.contains(a) && a.toLowerCase().contains(t)).take(t.isEmpty ? 8 : 12)) Pill(a, () => pick(a)),
-          if (t.length > 1 && !all.any((a) => a.toLowerCase() == t)) Pill('Add “${_named(find.text.trim())}”', () => pick(_named(find.text.trim())), icon: Ico.plus),
+          if (t.length > 1 && !all.any((a) => a.toLowerCase() == t)) Pill('Add “${_named(f, find.text.trim())}”', () => pick(_named(f, find.text.trim())), icon: Ico.plus),
         ]),
       ],
       Fold('Payments read', right: '${r.rows.length}', pad: false, [
-        for (final x in r.rows.take(_most)) _line(context, x),
+        for (final x in r.rows.take(_most)) _line(context, f, x),
         if (r.rows.length > _most) Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 14), child: Txt.quiet('and ${r.rows.length - _most} more')),
       ]),
       const Note(_privacy, line: 'What happens with the file', inset: 4),
       if (wrong.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Txt(wrong, size: 14, color: l.warn)),
-      Two(Btn(last ? 'Cancel' : 'Skip', _next, wide: true), Btn('Add payments', account.isEmpty ? null : _add, primary: true, wide: true)),
+      if (several)
+        Link('Leave this file out', () => _remove(f), middle: true)
+      else
+        Pills([Btn('Add more files', _more, icon: Ico.plus)]),
+      if (several)
+        Two(Btn('Back', () => setState(_toList), wide: true), Btn('Looks right', account.isEmpty ? null : () => setState(() {
+          f.seen = true;
+          _toList();
+        }), primary: true, wide: true))
+      else
+        Two(Btn('Cancel', () => Navigator.pop(context), wide: true), Btn('Add payments', account.isEmpty ? null : () => _add([f]), primary: true, wide: true)),
     ];
   }
 
   static const _most = 40;
 
   /// Cards are told from banks by their name, so a card's own name says that it is one.
-  String _named(String a) => s!.card && !_isCard(a) ? '$a card' : a;
+  String _named(_File f, String a) => f.s!.card && !_isCard(a) ? '$a card' : a;
 
-  Widget _line(BuildContext context, Row x, [VoidCallback? tap]) => Line(
+  Widget _line(BuildContext context, _File f, Row x, [VoidCallback? tap]) => Line(
     lead: Badge(x.out! ? Ico.up : Ico.down, x.out! ? context.look.quiet : context.look.good, size: 34),
-    title: readWording(x.text, out: x.out!, card: s!.card, names: s!.names).payee,
+    title: readWording(x.text, out: x.out!, card: f.s!.card, names: f.s!.names).payee,
     detail: dayMonYear(x.day),
     value: '${x.out! ? '' : '+'}${rs(x.paise)}',
     valueColor: x.out! ? null : context.look.good,
@@ -284,26 +430,32 @@ class _StatementsState extends State<_Statements> {
   );
 
   List<Widget> _result(BuildContext context) {
-    final r = done!, b = context.app.book, d = context.act.device, l = context.look, by = <String, List<Entry>>{};
+    final b = context.app.book, d = context.act.device, l = context.look, by = <String, List<Entry>>{}, names = {for (final x in done) x.account};
     for (final e in b.all) {
-      if (e.id.startsWith('h:$statementId') && e.account == account && e.category == loose && e.counts && e.day.compareTo(s!.from) >= 0 && e.day.compareTo(s!.to) <= 0) (by[keyOf(e.was)] ??= []).add(e);
+      if (e.id.startsWith('h:$statementId') && e.category == loose && e.counts && done.any((x) => x.account == e.account && e.day.compareTo(x.s.from) >= 0 && e.day.compareTo(x.s.to) <= 0)) (by[keyOf(e.was)] ??= []).add(e);
     }
     int sum(List<Entry> x) => x.fold(0, (t, e) => t + e.mine);
     final big = sorted(by.values, (x, y) => sum(y) - sum(x)).take(5).toList();
+    final added = done.fold(0, (t, x) => t + x.r.added), known = done.fold(0, (t, x) => t + x.r.known), pay = sorted([for (final x in done) if (x.r.pay > 0) x], (x, y) => y.s.to.compareTo(x.s.to)).firstOrNull?.r.pay ?? 0;
     return [
-      SheetTop(r.added == 0 ? 'Nothing new in it' : '${many(r.added, 'payment')} added', above: account, lead: Badge(Ico.ok, l.good)),
+      SheetTop(added == 0 ? 'Nothing new in ${done.length == 1 ? 'it' : 'them'}' : '${many(added, 'payment')} added', above: done.length == 1 ? done.single.account : 'From ${done.length} statements', lead: Badge(Ico.ok, l.good)),
       const SizedBox(height: 10),
       Facts([
-        Fact('Statements are in up to', dayMonYear('${b.through[account] ?? s!.to}')),
-        if (r.known > 0) Fact('Already here', '${r.known}', detail: 'Not added a second time'),
+        for (final a in names) Fact(names.length == 1 ? 'Statements are in up to' : a, '${names.length == 1 ? '' : 'to '}${dayMonYear('${b.through[a] ?? done.lastWhere((x) => x.account == a).s.to}')}'),
+        if (known > 0) Fact('Already here', '$known', detail: 'Not added a second time'),
         if (matched > 0) Fact('Seen in alerts before', '$matched', detail: 'Counted once, with your categories'),
       ]),
-      if (r.pay > 0 && b.inHand == 0)
+      if (files.isNotEmpty)
+        Panel(
+          pad: true,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Txt('${many(files.length, 'file')} not added yet', weight: 550), Pills([Btn('Show ${files.length == 1 ? 'it' : 'them'}', () => setState(() => result = false))])]),
+        ),
+      if (pay > 0 && b.inHand == 0)
         Panel(
           pad: true,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [Txt('Is ${r0(r.pay * 100)} your take-home pay?', weight: 550), const Txt.quiet('It came in as salary. With it the app can plan your month.'), Pills([Btn('Yes, use it', () => d.pref('inHand', plain(r.pay)), primary: true)])],
+            children: [Txt('Is ${r0(pay * 100)} your take-home pay?', weight: 550), const Txt.quiet('It came in as salary. With it the app can plan your month.'), Pills([Btn('Yes, use it', () => d.pref('inHand', plain(pay)), primary: true)])],
           ),
         ),
       if (big.isNotEmpty)
@@ -312,7 +464,8 @@ class _StatementsState extends State<_Statements> {
           child: Column(children: [for (final x in big) Line(lead: Badge(null, l.primary, letter: x.first.payee.isEmpty ? '?' : x.first.payee[0].toUpperCase()), title: x.first.payee, detail: many(x.length, 'payment'), value: r0(sum(x)), onTap: () => openPayment(context, x.first))]),
         ),
       if (wrong.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Txt(wrong, size: 14, color: l.warn)),
-      if (busy) const Txt.quiet('One moment') else Two(r.added == 0 ? const SizedBox() : Btn('Undo', _undo, wide: true), Btn(last ? 'Done' : 'Next statement', _next, primary: true, wide: true)),
+      Pills([Btn('Add more files', _more, icon: Ico.plus), if (added > 0) Btn('Undo', _undo)]),
+      Padding(padding: const EdgeInsets.only(top: 12), child: Btn('Done', () => Navigator.pop(context), primary: true, wide: true)),
     ];
   }
 }

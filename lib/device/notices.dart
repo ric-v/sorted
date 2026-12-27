@@ -133,7 +133,7 @@ Notice? morning(Json? hist, Ledger l, List<Payment> rows, String today) {
     page = 'week';
     title = 'Your week';
   }
-  final late = dayOfMonth >= 7 && dayOfMonth <= 10 && wants(l, 'shared') ? waitingFor(hist, rows, today.substring(0, 7)) : null;
+  final late = dayOfMonth >= 7 && dayOfMonth <= 10 && wants(l, 'shared') ? waitingFor(hist, rows, today.substring(0, 7), l.prefOf('shares') is List ? l.prefOf('shares') as List : const []) : null;
   if (late != null && first('shared', today.substring(0, 7))) {
     say.add(late);
     kinds++;

@@ -138,6 +138,7 @@ class Ledger {
 
   /// What you chose for this payee before wins over the built-in guess.
   String guess(String payee, String builtin) {
+    if (newerCategories.contains(builtin) && ![..._names(d['fileCats']), ..._names(d['cats'])].contains(builtin)) builtin = '';
     final k = keyOf(payee);
     if (k.isEmpty) return builtin;
     for (final m in ['payees', 'learn']) {
@@ -290,8 +291,11 @@ class Ledger {
     }
   }
 
-  /// Keeps the account names of the file, for the alerts that come in next.
-  void names(Json h) => d['accounts'] = [for (final a in list(map(h, 'more'), 'accounts') ?? const []) str(a as Json, 'name')];
+  /// Keeps the account and category names of the file, for the alerts that come in next.
+  void names(Json h) {
+    d['accounts'] = [for (final a in list(map(h, 'more'), 'accounts') ?? const []) str(a as Json, 'name')];
+    d['fileCats'] = _names(h['cats']);
+  }
 
   static bool needs(Json e) => switch (e['status']) {
     'ignored' => false,

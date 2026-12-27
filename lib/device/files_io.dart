@@ -51,7 +51,10 @@ class Files {
     if (await File(path).readAsString() != text) throw const FileSystemException('differs');
   }
 
-  static String placeOf(String path) => path.toLowerCase().contains('google') || path.toLowerCase().contains('drive') ? 'Google Drive' : path.toLowerCase().contains('onedrive') ? 'OneDrive' : File(path).parent.path;
+  static String placeOf(String path) {
+    final p = path.toLowerCase();
+    return p.contains('onedrive') ? 'OneDrive' : p.contains('dropbox') ? 'Dropbox' : p.contains('mobile documents') || p.contains('icloud') ? 'iCloud Drive' : p.contains('google') || p.contains('drive') ? 'Google Drive' : File(path).parent.path;
+  }
 
   static const _json = XTypeGroup(label: 'finance.json', extensions: ['json'], mimeTypes: ['application/json'], uniformTypeIdentifiers: ['public.json']);
   static Future<({String text, String path})?> pick() async {

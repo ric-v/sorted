@@ -35,7 +35,7 @@ class Welcome extends StatelessWidget {
             Btn('Start with a statement', () => openStatements(context)),
             Btn('I have a finance.json', d.chooseFile),
           ]),
-          const Note('A bank or credit card statement brings your past payments in at once. You can also add statements later. Choose the last one if you already use Sorted on another device.', line: 'Which one to choose'),
+          Note('A bank or credit card statement brings your past payments in at once. You can also add statements later. ${d.captures ? '$severalFiles ' : ''}Choose the last one if you already use Sorted on another device.', line: 'Which one to choose'),
         ],
       ),
     );
@@ -159,6 +159,27 @@ void openAsset(BuildContext context, [Json? own]) => openSheet(context, (c) {
         final w = amountOf(v[1]);
         if (v[0].isEmpty || w == null || w <= 0) return 'Fill in a name and what it is worth.';
         return await d.pref('assets', _with(list, {'id': own?['id'] ?? newId(), 'name': v[0], 'value': plain(w), 'as_of': b.today})) ? null : _full;
+      },
+    ),
+  ];
+});
+
+// ---- Shared costs ----
+
+/// Someone who pays you a fixed sum each month, such as a flatmate for the rent.
+void openShare(BuildContext context, [Json? share]) => openSheet(context, (c) {
+  final d = c.act.device, list = c.act.book.pref('shares');
+  return [
+    _Form(
+      title: share == null ? 'Who shares a cost?' : str(share, 'name'),
+      above: 'Such as a flatmate for the rent',
+      fields: [_f('Name, as your bank shows it', str(share, 'name'), hint: 'Asha'), _f('Pays you each month', share == null ? '' : numberText(real(share, 'amount')), hint: '₹0', number: true)],
+      note: 'It is added to what you can spend. The app shows when the money has arrived.',
+      remove: share == null ? null : () => d.pref('shares', _with(list, share, gone: true)),
+      save: (v) async {
+        final w = amountOf(v[1]);
+        if (v[0].isEmpty || w == null || w <= 0) return 'Fill in a name and an amount.';
+        return await d.pref('shares', _with(list, {'id': share?['id'] ?? newId(), 'name': v[0], 'amount': plain(w), 'monthly': true})) ? null : _full;
       },
     ),
   ];

@@ -201,7 +201,7 @@ class Book {
   late final List<String> categories = allCategories.where((c) => c == loose || !hidden.contains(c)).toList();
   late final Set<String> hidden = {for (final c in pref('hiddenCats') is List ? pref('hiddenCats') as List : const []) '$c'};
   late final List<String> allCategories = [
-    ...builtIn,
+    ...builtIn.where((c) => !eventCategories.contains(c) || (list(hist, 'cats') ?? const []).contains(c)),
     ...{for (final c in [...?list(hist, 'cats'), ...?list(s, 'cats')]) '$c'}.where((c) => !builtIn.contains(c) && c != noDetails && !_oneOffs.contains(c) && !_in.contains(c) && !_investing.contains(c) && !_moves.contains(c) && !isFamily(c)),
   ];
   late final String sentToFamily = [for (final c in section('categories')) str(c, 'name')].where((c) => isFamily(c) && c.startsWith('Sent')).firstOrNull ?? 'Sent to family';
@@ -348,6 +348,10 @@ class Book {
       costs += emi - kept0;
       lines.add(('Loan EMIs', kept0 - emi, ''));
     }
+    if (_shared > 0) {
+      costs -= _shared;
+      lines.add(('Shared costs you get back', _shared, myShares.map((x) => x['name']).join(', ')));
+    }
     final ex = extraPay(m);
     if (ex != 0) lines.add(('Extra loan payment', -ex, ''));
     lines.add(('Savings and investing', -goal, ''));
@@ -428,8 +432,8 @@ class Book {
       if (goal - safety > 0) Step('invest', 'Invest', goal - safety, 'Mutual funds and stocks'),
       if (home > 0) Step('rent', 'Rent, home costs and insurance', home, share > 0 ? afterShare(r0(share)) : ''),
     ];
-    final int rest = inHand - out.fold<int>(0, (t, x) => t + x.paise);
-    out.add(Step('spend', 'Everyday spending${mainAccount.isEmpty ? '' : ' in $mainAccount'}', rest, rest > 0 ? 'About ${r0(rest / daysIn(m))} a day' : 'Your plan is more than your pay'));
+    final int rest = inHand + _shared - out.fold<int>(0, (t, x) => t + x.paise);
+    out.add(Step('spend', 'Everyday spending${mainAccount.isEmpty ? '' : ' in $mainAccount'}', rest, rest > 0 ? 'About ${r0(rest / daysIn(m))} a day${_shared > 0 ? ', with ${r0(_shared)} from others' : ''}' : 'Your plan is more than your pay'));
     return Steps(m, out, {for (final x in out) if (pref('pay:$m:${x.id}') != null) x.id});
   }
 
@@ -537,13 +541,17 @@ class Book {
 
   // ---- Shared money ----
   /// Money someone else sends each month. It may come from the 25th of the month before.
-  late final List<Json> expected = section('expected_money').where((x) => yes(x, 'monthly') && real(x, 'amount') > 0).toList();
+  late final List<Json> expected = [...section('expected_money').where((x) => yes(x, 'monthly') && real(x, 'amount') > 0), ...myShares];
+
+  /// What others pay you each month, as entered in the app.
+  late final List<Json> myShares = [for (final x in pref('shares') is List ? pref('shares') as List : const []) if (x is Map) x.cast<String, dynamic>()];
+  late final int _shared = myShares.fold(0, (t, x) => t + (real(x, 'amount') * 100).round());
   bool _started(Json x) => str(x, 'starts').length < 7 || thisMonth.compareTo(str(x, 'starts').substring(0, 7)) >= 0;
   late final List<Json> laterShares = expected.where((x) => !_started(x)).toList();
   late final List<Share> shares = [
     for (final x in expected.where(_started))
       () {
-        final from = '${addMonth(thisMonth, -1)}-25', who = keyOf(str(x, 'name')), l = all.where((e) => !e.out && e.isOk && e.day.compareTo(from) >= 0 && keyOf(e.payee).split(' ').contains(who)).toList();
+        final from = '${addMonth(thisMonth, -1)}-25', who = keyOf(str(x, 'name')).split(' '), l = all.where((e) => !e.out && e.isOk && e.day.compareTo(from) >= 0 && who.every(keyOf(e.payee).split(' ').contains)).toList();
         return Share(str(x, 'name'), (real(x, 'amount') * 100).round(), l);
       }(),
   ];
