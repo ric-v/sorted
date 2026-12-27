@@ -404,7 +404,7 @@ void main() {
 
   testWidgets('Google Drive is explained, and seen when it works', (t) async {
     final d = FakeDevice(phone: true), app = await start(t, d);
-    await tap(t, find.text('Keep your data in Google Drive'));
+    await tap(t, find.text('Back up to Google Drive'));
     expect(find.textContaining('choose Google Drive'), findsOneWidget);
     await shot(t, 'drive-phone');
     await tap(t, find.text('Choose the place'));
@@ -420,7 +420,7 @@ void main() {
     await tap(t, find.text('Use it on another device too'));
     await shot(t, 'drive-done');
     await tap(t, find.text('Done'));
-    expect(find.text('Keep your data in Google Drive'), findsNothing);
+    expect(find.text('Back up to Google Drive'), findsNothing);
     expect(app.tab, Tab.home);
   });
 

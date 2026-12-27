@@ -68,7 +68,7 @@ void openDrive(BuildContext context) => openSheet(context, (c) {
           ('Save finance.json there', 'Sorted keeps it up to date, and Drive uploads it.'),
         ];
   return [
-    const SheetTop('Keep your file in Google Drive', above: 'A backup, and the same data on all devices'),
+    const SheetTop('Keep your file in Google Drive', above: 'A backup for all your devices'),
     const SizedBox(height: 12),
     if (error.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 10), child: Txt(error, size: 15, color: l.warn))
     else if (linked) Padding(padding: const EdgeInsets.only(bottom: 10), child: Txt('The file is on this phone only. Save it to Google Drive instead, and it is safe when you lose the phone.', size: 15, color: l.warn)),
