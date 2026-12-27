@@ -305,7 +305,7 @@ class _GuideState extends State<Guide> {
       [
         ..._title('Let your bank’s SMS fill it in', 'Sorted reads the SMS your bank sends about payments, and lists them for you. It also reads new ones while it is closed.'),
         const SizedBox(height: 6),
-        for (final (icon, text) in const [(Ico.msg, 'Only messages from banks are opened. Your chats are not.'), (Ico.shield, 'Login codes are dropped.'), (Ico.phone, 'Everything stays on this phone. Nothing is uploaded.')])
+        for (final (icon, text) in const [(Ico.msg, 'Only messages from banks and the provident fund (EPFO) are opened. Your chats are not.'), (Ico.shield, 'Login codes are dropped.'), (Ico.phone, 'Everything stays on this phone. Nothing is uploaded.')])
           Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Row(children: [Badge(icon, l.good), const SizedBox(width: 14), Expanded(child: Txt(text))])),
         if (refused)
           Panel(

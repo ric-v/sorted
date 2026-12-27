@@ -5,6 +5,7 @@ import 'core/categories.dart';
 import 'core/fund_values.dart';
 import 'core/json.dart';
 import 'core/ledger.dart' show keyOf;
+import 'core/own_things.dart';
 import 'core/rows.dart' show lineCategories, others;
 import 'words.dart';
 
@@ -158,7 +159,18 @@ class Book {
   List<Json> section(String k) => (list(more, k) ?? const []).cast<Json>();
 
   /// What you hold, at the newest values. Fund values from AMFI are kept apart from the file, which has what the reports said.
-  late final List<Json> holdings = [for (final h in section('holdings')) atValue(h, map(map(s, 'funds'), 'values'))];
+  late final List<Json> holdings = () {
+    final f = map(s, 'funds'), l = [for (final h in section('holdings')) atCoinPrice(atValue(h, map(f, 'values')), map(f, 'coins'))], books = [for (final h in l) if (h['source'] == 'EPF') h], told = pfTold;
+    // EPFO's message is newer than the passbook. With several employers it is not clear whose it is.
+    if (books.length == 1 && told != null && told.day.compareTo(str(books.single, 'as_of')) > 0) l[l.indexOf(books.single)] = {...books.single, 'value': plain(told.paise / 100), 'cost_known': false, 'valued_on': told.day};
+    return l;
+  }();
+
+  /// The provident fund balance that EPFO sent by SMS, when all its messages are about one account.
+  late final ({int paise, String day})? pfTold = () {
+    final l = [for (final x in (map(s, 'prefs') ?? const {}).entries) if (x.key.startsWith('epf:')) ?map(x.value as Json?, 'value')];
+    return l.length != 1 ? null : (paise: whole(l.single, 'paise'), day: dayAt(whole(l.single, 'at')));
+  }();
 
   void _build() {
     final he = map(s, 'hedits') ?? {}, hr = map(s, 'hrules') ?? {}, ha = map(s, 'hruleAt') ?? {}, dup = map(s, 'dup') ?? {}, by = <String, Entry>{}, rows = <Entry>[];
@@ -534,12 +546,66 @@ class Book {
     int sumOf(List<Json> l, String k) => l.fold(0.0, (t, x) => t + real(x, k) * 100).round();
     final groups = sorted([for (final g in by.entries) HoldingGroup(g.key, g.value, sumOf(g.value, 'value'), sumOf(g.value, 'invested'), sumOf(g.value, 'pledged_value'))], (a, b) => b.value.compareTo(a.value));
     final banks = [for (final b in balances.entries) if (!isCard(b.key)) (b.key, b.value.paise, b.value.at)], hist = sorted(section('net_worth_history'), (a, b) => str(a, 'date').compareTo(str(b, 'date')));
-    final missing = [for (final n in list(hist.lastOrNull, 'missing') ?? const []) if (!balances.containsKey(n) && !cardDues.containsKey(n)) '$n'], own = [...section('other_assets'), ...myAssets];
-    return Worth(groups: groups, banks: banks, history: hist, missing: missing, own: own, things: own.fold(0, (t, x) => t + (real(x, 'value') * 100).round()), loan: loans.fold(0.0, (t, x) => t + x.balance * 100).round(), cards: cardDues.values.fold(0, (a, b) => a + b));
+    final missing = [for (final n in list(hist.lastOrNull, 'missing') ?? const []) if (!balances.containsKey(n) && !cardDues.containsKey(n)) '$n'], own = [for (final x in section('other_assets')) Owned(x, kindOf(x), (real(x, 'value') * 100).round(), str(x, 'as_of')), ...myThings];
+    return Worth(groups: groups, banks: banks, history: hist, missing: missing, own: own, things: own.fold(0, (t, x) => t + x.paise), loan: loans.fold(0.0, (t, x) => t + x.balance * 100).round(), cards: cardDues.values.fold(0, (a, b) => a + b));
   }();
-  /// What you own and entered in the app.
-  late final List<Json> myAssets = [for (final x in pref('assets') is List ? pref('assets') as List : const []) if (x is Map) x.cast<String, dynamic>()];
-  static String holdingGroup(Json x) => str(x, 'group').replaceFirst(RegExp(r'\s*\(.*\)'), '');
+
+  /// What you own and entered in the app. Each is a choice of its own, so that two devices can add at once. Older versions kept one list.
+  late final List<Json> myAssets = [
+    for (final x in pref('assets') is List ? pref('assets') as List : const []) if (x is Map) x.cast<String, dynamic>(),
+    for (final x in (map(s, 'prefs') ?? const {}).entries)
+      if (x.key.startsWith('own:') && x.value is Map && (x.value as Map)['value'] is Map) {...((x.value as Map)['value'] as Map).cast<String, dynamic>(), 'id': x.key},
+  ];
+  Prices get prices => (metals: map(map(s, 'funds'), 'metals'), coins: map(map(s, 'funds'), 'coins'));
+
+  /// The same, at what it is worth today, with the provident fund that EPFO told about.
+  late final List<Owned> myThings = () {
+    final kinds = [for (final x in myAssets) kindOf(x).id], told = pfTold, out = <Owned>[];
+    var used = section('holdings').any((h) => h['source'] == 'EPF');
+    for (final (i, x) in myAssets.indexed) {
+      final k = kindOf(x), only = kinds.where((o) => o == k.id).length == 1, as = str(x, 'as_of');
+      if (k.id == 'epf' && only && !used && told != null) {
+        used = true;
+        if (told.day.compareTo(as) >= 0) {
+          out.add(Owned(x, k, told.paise, told.day, from: 'EPFO'));
+          continue;
+        }
+      }
+      // What you pay into a scheme shows in your payments, so it can be added by itself.
+      final since = only && const {'ppf', 'ssy', 'nps'}.contains(kinds[i]) && real(x, 'monthly') <= 0 ? [for (final e in intoThings[k.id] ?? const <Entry>[]) if (e.day.compareTo(as) > 0) e] : const <Entry>[];
+      final w = worthOf(x, today, prices, paid: since.fold(0, (t, e) => t + (e.out ? e.paise : -e.paise)) / 100);
+      out.add(Owned(x, k, (w.value * 100).round(), w.day, priced: w.priced, added: since.length));
+    }
+    if (!used && !kinds.contains('epf') && told != null) out.add(Owned(const {'name': 'EPF', 'kind': 'epf'}, ownKinds.firstWhere((k) => k.id == 'epf'), told.paise, told.day, from: 'EPFO'));
+    return out;
+  }();
+
+  /// Payments into savings schemes, gold, coins and deposits, by kind.
+  late final Map<String, List<Entry>> intoThings = () {
+    final o = <String, List<Entry>>{};
+    for (final e in all) {
+      final k = !e.isOk || e.group == Group.spending && e.byHand ? '' : paidInto('${e.payee} ${e.text}');
+      if (k.isNotEmpty) (o[k] ??= []).add(e);
+    }
+    return o;
+  }();
+
+  /// Things that your payments and loans speak of, and that are not on the list yet.
+  late final List<({OwnKind kind, int paise, int count, String from})> notListed = () {
+    final have = {for (final x in worth.own) x.kind.id, for (final h in holdings) ...switch (h['asset']) { 'crypto' => const ['coin'], 'retirement' => [str(h, 'source').toLowerCase() == 'sukanya' ? 'ssy' : str(h, 'source').toLowerCase()], _ => isMetal(h) ? const ['gold'] : const <String>[] }}, no = pref('notMine') is List ? pref('notMine') as List : const [];
+    OwnKind kind(String id) => ownKinds.firstWhere((k) => k.id == id);
+    bool open(String id) => !have.contains(id) && !no.contains(id);
+    return [
+      for (final MapEntry(key: id, value: l) in intoThings.entries)
+        if (open(id) && l.any((e) => e.out)) (kind: kind(id), paise: max(0, l.fold(0, (t, e) => t + (e.out ? e.paise : -e.paise))), count: l.where((e) => e.out).length, from: l.map((e) => e.day).reduce((a, b) => a.compareTo(b) < 0 ? a : b)),
+      for (final (id, word) in const [('vehicle', r'\b(?:car|bike|vehicle|auto|two.?wheeler|scooter)\b'), ('home', r'\b(?:home|house|housing)\b')])
+        if (open(id) && loans.any((x) => RegExp(word, caseSensitive: false).hasMatch(str(x.loan, 'name')))) (kind: kind(id), paise: 0, count: 0, from: ''),
+    ];
+  }();
+
+  /// Schemes that stand here from a report and typed in as well, so that they count twice.
+  late final List<String> doubled = [for (final (id, source) in const [('epf', 'EPF'), ('ppf', 'PPF'), ('nps', 'NPS'), ('ssy', 'Sukanya')]) if (myAssets.any((x) => kindOf(x).id == id) && section('holdings').any((h) => h['source'] == source)) source];
+  static String holdingGroup(Json x) => switch (str(x, 'group').replaceFirst(RegExp(r'\s*\(.*\)'), '')) { 'EPF and NPS' => 'EPF, PPF and NPS', final g => g };
 
   /// Profit booked by selling, after charges, by kind for each financial year. Newest year first.
   late final List<(String, Map<String, int>)> booked = () {
@@ -764,14 +830,30 @@ class HoldingGroup {
   final int value, invested, pledged;
 }
 
+/// One thing you own, at its worth today. [day] is that of the figure or price, and [added] how many payments since were added.
+class Owned {
+  Owned(this.x, this.kind, this.paise, this.day, {this.priced = false, this.added = 0, this.from = ''});
+  final Json x;
+  final OwnKind kind;
+  final int paise, added;
+  final String day, from;
+  final bool priced;
+  String get name => str(x, 'name');
+  bool get estimate => yes(x, 'estimate');
+}
+
 class Worth {
   Worth({required this.groups, required this.banks, required this.history, required this.missing, required this.own, required this.things, required this.loan, required this.cards});
   final List<HoldingGroup> groups;
   final List<(String, int, int)> banks;
-  final List<Json> history, own;
+  final List<Json> history;
+  final List<Owned> own;
   final List<String> missing;
   final int things, loan, cards;
   late final int invested = groups.fold(0, (t, g) => t + g.value), gain = groups.fold(0, (t, g) => t + g.value - g.invested), inBanks = banks.fold(0, (t, b) => t + b.$2);
+
+  /// Savings that you typed in, or that messages told of. The rest of [things] is what you use, such as a car.
+  late final int saved = own.fold(0, (t, x) => t + (x.kind.saving ? x.paise : 0));
   int get net => invested + inBanks + things - loan - cards;
 }
 

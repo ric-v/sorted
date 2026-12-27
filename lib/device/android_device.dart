@@ -9,6 +9,7 @@ import '../core/categories.dart';
 import '../core/intake.dart';
 import '../core/json.dart';
 import '../core/ledger.dart';
+import '../core/own_things.dart' show pfSender;
 import '../core/parser.dart' show bankSender;
 import '../say.dart';
 import 'files.dart';
@@ -123,6 +124,9 @@ class AndroidDevice extends LocalDevice {
     await _catchUp();
   }
 
+  /// Whose messages are opened: your banks and the provident fund (EPFO).
+  bool _opens(String from) => bankSender(from, ledger.senders) || pfSender(from);
+
   /// What the phone tells. The answer goes back to it.
   Future<Object?> _event(String what, List<dynamic> a) async {
     switch (what) {
@@ -131,7 +135,7 @@ class AndroidDevice extends LocalDevice {
       case 'alert':
         await _alert(a[0] as String, a[1] as String, a[2] as String, a[3] as int);
       case 'isBank':
-        return !yes(ledger.box('sms'), 'off') && bankSender(a[0] as String, ledger.senders);
+        return !yes(ledger.box('sms'), 'off') && _opens(a[0] as String);
       case 'evening':
         if (wants(ledger, 'on')) await _tell(evening(ledger, now));
         await _wake();
@@ -285,7 +289,7 @@ class AndroidDevice extends LocalDevice {
     }
     final all = await _phone.invokeListMethod<List<Object?>>('smsList', [from]);
     if (all == null) return;
-    final banks = [for (final m in all) if (bankSender(m[1] as String? ?? '', ledger.senders)) m], texts = <String?>[], new_ = _unknown(all);
+    final banks = [for (final m in all) if (_opens(m[1] as String? ?? '')) m], texts = <String?>[], new_ = _unknown(all);
     for (final m in banks) {
       texts.add(await _phone.invokeMethod<String>('smsBody', [m[0]]));
     }

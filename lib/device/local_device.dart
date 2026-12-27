@@ -6,9 +6,11 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import '../core/bills.dart';
 import '../core/finance_file.dart';
+import '../book.dart' show Book;
 import '../core/fund_values.dart';
 import '../core/imports.dart';
 import '../core/json.dart';
+import '../core/own_things.dart';
 import '../core/ledger.dart';
 import '../core/rows.dart';
 import '../core/similar.dart';
@@ -69,7 +71,7 @@ class LocalDevice extends Device {
   /// Something here has not been merged with the shared file yet.
   bool _waiting = false;
 
-  /// Fund values: {"daily": true, "at": when they were fetched, "values": {isin: [value, day]}}
+  /// Prices: {"daily": true, "withCoins": true, "at": when they were fetched, "values": {isin: [value, day]}, "metals": {"gold": [a gram, day]}, "coins": {"BTC": [price, day]}}
   Json _funds = {};
   bool _fetching = false;
 
@@ -163,11 +165,13 @@ class LocalDevice extends Device {
     notifyListeners();
   }
 
-  // ---- Fund values ----
+  // ---- Prices ----
   @override
   bool get canFetch => net.canFetch;
   @protected
   Future<String> fundList() => net.fetchFundList();
+  @protected
+  Future<String> coinList() => net.fetchCoinList();
 
   @override
   Future<void> fetchDaily(bool on) async {
@@ -177,6 +181,14 @@ class LocalDevice extends Device {
     if (on) await daily();
   }
 
+  @override
+  Future<void> fetchCoins(bool on) async {
+    _funds = {..._funds, 'withCoins': on};
+    if (!on) _funds.remove('coins');
+    await Files.write('funds.json', jsonEncode(_funds));
+    show();
+  }
+
   /// Once a day, where that is switched on.
   @protected
   Future<void> daily() async {
@@ -184,20 +196,37 @@ class LocalDevice extends Device {
   }
 
   @override
-  Future<String> fetchValues() async {
-    final held = fundsIn((list(history?['more'] as Json?, 'holdings') ?? const []).whereType<Json>());
-    if (held.isEmpty || _fetching) return held.isEmpty ? 'There are no funds here whose values could be fetched.' : '';
+  Future<String> fetchValues({bool metals = false, String coin = ''}) async {
+    // Only what the button that you tapped is about.
+    final b = Book(state, history), one = metals || coin.isNotEmpty, held = one ? const <String>{} : fundsIn(b.holdings), coins = coin.isNotEmpty ? {coin} : one || !yes(_funds, 'withCoins') ? const <String>{} : coinsIn(b.holdings, b.myAssets), gold = metals || !one && b.myAssets.any((x) => kindOf(x).how == Worthy.weight);
+    if (held.isEmpty && coins.isEmpty && !gold) return 'There is nothing here whose price could be fetched.';
+    if (_fetching) return '';
     _fetching = true;
+    var wrong = '';
     try {
-      final got = await compute<(String, Set<String>), Json>((x) => fundValues(x.$1, x.$2), (await fundList(), held));
-      if (got.isEmpty) return 'AMFI’s list does not have the funds you hold.';
-      _funds = {..._funds, 'at': now, 'values': got};
+      if (held.isNotEmpty || gold) {
+        try {
+          final (values, prices) = await compute<(String, Set<String>), (Json, Json)>((x) => (fundValues(x.$1, x.$2), metalPrices(x.$1)), (await fundList(), held));
+          if (held.isNotEmpty && values.isEmpty) wrong = 'AMFI’s list does not have the funds you hold.';
+          _funds = {..._funds, if (!one) 'at': now, if (values.isNotEmpty) 'values': values, if (prices.isNotEmpty) 'metals': prices};
+        } catch (e) {
+          debugPrint('no fund values: ${e.runtimeType}');
+          wrong = 'The values could not be fetched. Check the connection and try again.';
+        }
+      }
+      if (coins.isNotEmpty) {
+        try {
+          final got = await compute<(String, Set<String>, String), Json>((x) => coinPrices(jsonDecode(x.$1), x.$2, x.$3), (await coinList(), coins, dayAt(now)));
+          if (got.isEmpty && wrong.isEmpty) wrong = 'CoinDCX’s list does not have your coins.';
+          _funds = {..._funds, if (!one) 'at': now, 'coins': {...?map(_funds, 'coins'), ...got}};
+        } catch (e) {
+          debugPrint('no coin prices: ${e.runtimeType}');
+          if (wrong.isEmpty) wrong = 'The crypto prices could not be fetched. Check the connection and try again.';
+        }
+      }
       await Files.write('funds.json', jsonEncode(_funds));
       show();
-      return '';
-    } catch (e) {
-      debugPrint('no fund values: ${e.runtimeType}');
-      return 'The values could not be fetched. Check the connection and try again.';
+      return wrong;
     } finally {
       _fetching = false;
     }

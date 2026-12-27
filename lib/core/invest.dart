@@ -13,11 +13,11 @@ const shares = 'indian_equity', funds = 'mutual_fund', usShares = 'us_equity', r
 const cas = 'CAS', fundCas = 'Fund CAS';
 
 /// The passbook of the provident fund, the pension statement, and the tax office's list of income.
-const epf = 'EPF', nps = 'NPS', ais = 'AIS';
+const epf = 'EPF', nps = 'NPS', ppf = 'PPF', ssy = 'Sukanya', ais = 'AIS';
 
 /// One thing you own, in rupees. [invested] is null where the report does not say what you paid.
 class Holding {
-  Holding(this.name, {this.isin = '', this.type = '', this.asset = '', required this.units, this.invested, required this.value, this.price, this.pledged = 0});
+  Holding(this.name, {this.isin = '', this.type = '', this.asset = '', required this.units, this.invested, required this.value, this.price, this.pledged = 0, this.pension = 0});
   final String name, isin, type;
 
   /// One of the kinds that the app knows, or empty for bonds and others.
@@ -25,6 +25,9 @@ class Holding {
 
   /// 0 when the report does not say it.
   double units, value, pledged;
+
+  /// What went into the pension fund (EPS). It is no savings of yours, so it is not part of [value].
+  double pension;
   double? invested, price;
 }
 
@@ -94,7 +97,7 @@ class Report {
   }
 
   /// It says itself whose it is.
-  bool get named => isCas || source == epf || source == nps || source == ais;
+  bool get named => isCas || const {epf, nps, ppf, ssy, ais}.contains(source);
   bool get isCas => source == cas || source == fundCas;
   double get value => holdings.fold(0, (t, h) => t + h.value);
 }

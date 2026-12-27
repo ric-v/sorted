@@ -62,14 +62,19 @@ abstract class Device extends ChangeNotifier {
   Future<Import?> addReport(Report r, String source, {String year = ''});
   Future<bool> undoStatement(Import r);
 
-  // ---- Fund values from the internet, only when asked for ----
+  // ---- Prices from the internet, only when asked for ----
   bool get canFetch => false;
 
-  /// Gets today's values of the funds you hold. Returns what went wrong, or empty.
-  Future<String> fetchValues() async => '';
+  /// Gets today's values of the funds you hold and the prices of gold and silver, and of coins where that is on. Returns what went wrong, or empty.
+  ///
+  /// [metals] and [coin] ask for the price of something you are about to add.
+  Future<String> fetchValues({bool metals = false, String coin = ''}) async => '';
 
   /// Whether that happens by itself once a day while the app is used. Kept on this device alone.
   Future<void> fetchDaily(bool on) async {}
+
+  /// Whether the prices of coins are fetched too. They come from another place, so this is a choice of its own.
+  Future<void> fetchCoins(bool on) async {}
 
   /// Saves all data as a separate file, or an earlier version when a name is given.
   Future<void> saveCopy([String name = '']);

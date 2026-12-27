@@ -412,7 +412,11 @@ class Wells extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                   decoration: BoxDecoration(color: l.lift.withValues(alpha: .6), borderRadius: BorderRadius.circular(14)),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Txt.quiet(name, size: 13), FittedBox(fit: BoxFit.scaleDown, child: Txt(value, size: 16.5, weight: 600, color: color))]),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    // One long word gets a little smaller instead of breaking in the middle.
+                    if (name.contains(' ')) Txt.quiet(name, size: 13) else FittedBox(fit: BoxFit.scaleDown, child: Txt.quiet(name, size: 13)),
+                    FittedBox(fit: BoxFit.scaleDown, child: Txt(value, size: 16.5, weight: 600, color: color)),
+                  ]),
                 ),
               ),
             ],

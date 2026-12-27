@@ -1,4 +1,5 @@
 import 'json.dart';
+import 'own_things.dart' show coinOf, listDay;
 
 // Values of mutual funds and ETFs from the list that AMFI, the association of the fund houses, publishes each day.
 
@@ -16,21 +17,13 @@ Json fundValues(String list, Set<String> isins) {
       continue;
     }
     String at(int i) => c.elementAtOrNull(i < 0 ? c.length + i : i) ?? '';
-    final v = double.tryParse(at(price)), d = _day(at(date));
+    final v = double.tryParse(at(price)), d = listDay(at(date));
     if (v == null || v <= 0 || d.isEmpty) continue;
     for (final k in [at(first), at(second)]) {
       if (isins.contains(k)) o[k] = [v, d];
     }
   }
   return o;
-}
-
-const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/// 24-Dec-2026
-String _day(String s) {
-  final p = s.split('-'), m = p.length == 3 ? _months.indexOf(p[1]) : -1;
-  return m < 0 ? '' : '${p[2]}-${two(m + 1)}-${p[0].padLeft(2, '0')}';
 }
 
 /// The ISINs of funds and ETFs that are held.
@@ -42,4 +35,14 @@ Json atValue(Json h, Json? values) {
   if (v is! List || v.length != 2 || v[0] is! num || real(h, 'units') <= 0 || '${v[1]}'.compareTo(str(h, 'as_of')) <= 0) return h;
   final value = double.parse((real(h, 'units') * (v[0] as num)).toStringAsFixed(2)), was = real(h, 'value');
   return {...h, 'value': plain(value), 'latest_price': v[0], 'valued_on': v[1], if (real(h, 'pledged_value') > 0 && was > 0) 'pledged_value': plain(double.parse((real(h, 'pledged_value') * value / was).toStringAsFixed(2)))};
+}
+
+/// The coins in reports and those you typed in.
+Set<String> coinsIn(Iterable<Json> holdings, Iterable<Json> mine) => {for (final h in holdings) if (h['asset'] == 'crypto' && real(h, 'units') > 0) coinOf(str(h, 'name')), for (final x in mine) str(x, 'coin')}..remove('');
+
+/// Coins that a report of an exchange lists, at the newest price.
+Json atCoinPrice(Json h, Json? coins) {
+  final v = h['asset'] == 'crypto' && real(h, 'units') > 0 ? (coins ?? const {})[coinOf(str(h, 'name'))] : null;
+  if (v is! List || v.length != 2 || v[0] is! num || '${v[1]}'.compareTo(str(h, 'as_of')) < 0) return h;
+  return {...h, 'value': plain(double.parse((real(h, 'units') * (v[0] as num)).toStringAsFixed(2))), 'latest_price': v[0], 'valued_on': v[1]};
 }

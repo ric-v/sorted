@@ -38,10 +38,16 @@ class FakeDevice extends MemoryDevice {
   @override
   bool get canFetch => true;
   @override
-  Future<String> fetchValues() async {
-    extra['funds'] = {...?extra['funds'] as Json?, 'at': _now, 'values': values};
+  Future<String> fetchValues({bool metals = false, String coin = ''}) async {
+    extra['funds'] = {...?extra['funds'] as Json?, 'at': _now, 'values': values, 'metals': {'gold': [12000, '2026-12-24'], 'silver': [150, '2026-12-24']}, if (coin.isNotEmpty) 'coins': {coin: [8000000, '2026-12-26']}};
     show();
     return '';
+  }
+
+  @override
+  Future<void> fetchCoins(bool on) async {
+    extra['funds'] = {...?extra['funds'] as Json?, 'withCoins': on};
+    show();
   }
 
   @override

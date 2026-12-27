@@ -635,7 +635,7 @@
    },
    "other_assets": {
     "type": "array",
-    "description": "Things you own that are not accounts or investments, such as the car",
+    "description": "Things you own that are not accounts or investments, such as the car. What someone types into the app is in settings, under names that start with own:, with kind, value and as_of, and where they matter rate (% a year), monthly, until, amount (grams or coins), purity and coin",
     "items": {
      "type": "object",
      "required": [

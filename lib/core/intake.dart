@@ -1,6 +1,7 @@
 import 'bills.dart';
 import 'json.dart';
 import 'ledger.dart';
+import 'own_things.dart';
 import 'parser.dart';
 
 enum Took { nothing, payment, other }
@@ -9,6 +10,7 @@ enum Took { nothing, payment, other }
 ///
 /// [through] is the last statement day of each account, to leave out older messages when past SMS are read. It is null for a new message.
 Took takeIn(Ledger l, String pkg, bool bank, String label, String title, String body, int when, [Json? through]) {
+  if (!bank && pfSender(title)) return _provident(l, body, when);
   final r = parse(bank, label, title, body, l.accounts, l.senders);
   // Only counts are kept for what is dropped, never the text.
   void count(String k) => l.box('stats')[k] = whole(l.box('stats'), k) + 1;
@@ -45,4 +47,14 @@ Took takeIn(Ledger l, String pkg, bool bank, String label, String title, String 
   if (got != Took.nothing && r.kind == Kind.drop) l.numbered(named, no);
   if (got == Took.nothing && r.kind == Kind.drop && through == null) count('skipped');
   return got;
+}
+
+/// The balance that EPFO tells each month, and when you ask it by a missed call. Nothing else of its messages is kept.
+Took _provident(Ledger l, String body, int when) {
+  final b = isLoginCode(body) ? null : pfBalance(body);
+  if (b == null) return Took.nothing;
+  final id = 'epf:${b.id}', had = map(map(l.box('prefs'), id), 'value');
+  if (had != null && whole(had, 'at') >= when) return Took.nothing;
+  l.pref(id, {'paise': b.paise, 'at': when}, when);
+  return Took.other;
 }

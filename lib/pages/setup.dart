@@ -147,7 +147,7 @@ List<Widget> _phone(BuildContext context) {
     step(
       2,
       'Bank SMS',
-      sms ? 'On. Only messages from bank senders are opened, and login codes are dropped.${found > 0 ? ' $found past payments found.' : ''}' : 'Let the app read bank alerts in your SMS. It opens messages from bank senders only.',
+      sms ? 'On. Only messages from banks and the provident fund (EPFO) are opened, and login codes are dropped.${found > 0 ? ' $found past payments found.' : ''}' : 'Let the app read bank alerts in your SMS. It opens only messages from banks and the provident fund (EPFO).',
       [Btn(sms ? 'Turn off' : 'Turn on', () => d.ask('sms', [!sms]), primary: !sms), if (!yes(s, 'smsAllowed')) Btn('Android blocks it', () => openBlocked(context, sms: true))],
     ),
     step(

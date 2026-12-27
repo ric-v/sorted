@@ -32,7 +32,7 @@ What is ready, what to enter, and what only the owner of the developer account c
 
 - **Core functionality:** SMS-based money management. Google's policy lists it as an exception, for apps that track and manage a budget: https://support.google.com/googleplay/android-developer/answer/10208820
 - **Permissions:** `READ_SMS`, `RECEIVE_SMS`
-- **Why:** "Sorted lists a person's payments from the messages their bank sends, to show spending, bills and what is safe to spend. This is the main feature. Only messages from bank senders are opened, login codes are dropped, and nothing leaves the device: the app only goes online to load a public list of fund values, if the person asks for it. The app asks on a screen of its own that says what is read and why, before Android's dialog, and works without it."
+- **Why:** "Sorted lists a person's payments from the messages their bank sends, to show spending, bills and what is safe to spend. This is the main feature. Only messages from banks and the provident fund (EPFO) are opened, login codes are dropped, and nothing leaves the device: the app only goes online to load public lists of fund values and coin prices, if the person asks for it. The app asks on a screen of its own that says what is read and why, before Android's dialog, and works without it."
 - **Video:** record the first setup up to the screen that says how many payments were found.
 
 ## Data safety

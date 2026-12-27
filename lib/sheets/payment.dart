@@ -348,9 +348,13 @@ class _ReceiptState extends State<_Receipt> {
 
 /// A day, picked from a calendar.
 class DayField extends StatelessWidget {
-  const DayField({super.key, required this.label, required this.value, required this.set, this.last});
-  final String label, value;
+  const DayField({super.key, required this.label, required this.value, required this.set, this.last, this.first = 2020});
+  final String label;
+
+  /// Can be empty, when no day is chosen yet.
+  final String value;
   final String? last;
+  final int first;
   final ValueChanged<String> set;
   @override
   Widget build(BuildContext context) {
@@ -364,12 +368,12 @@ class DayField extends StatelessWidget {
           const SizedBox(height: 6),
           Press(
             scale: 1,
-            label: '$label, ${dayMonthYear(value)}',
+            label: value.isEmpty ? label : '$label, ${dayMonthYear(value)}',
             onTap: () async {
-              final d = await showDatePicker(context: context, initialDate: DateTime.parse(value), firstDate: DateTime(2020), lastDate: last == null ? DateTime(2040) : DateTime.parse(last!));
+              final d = await showDatePicker(context: context, initialDate: DateTime.parse(value.isEmpty ? context.act.book.today : value), firstDate: DateTime(first), lastDate: last == null ? DateTime(2040) : DateTime.parse(last!));
               if (d != null) set('${d.year}-${two(d.month)}-${two(d.day)}');
             },
-            child: Container(height: 50, padding: const EdgeInsets.symmetric(horizontal: 14), alignment: Alignment.centerLeft, decoration: BoxDecoration(color: l.lift, borderRadius: BorderRadius.circular(14)), child: Txt(dayMonYear(value), lines: 1)),
+            child: Container(height: 50, padding: const EdgeInsets.symmetric(horizontal: 14), alignment: Alignment.centerLeft, decoration: BoxDecoration(color: l.lift, borderRadius: BorderRadius.circular(14)), child: value.isEmpty ? const Txt.quiet('Choose a day') : Txt(dayMonYear(value), lines: 1)),
           ),
         ],
       ),

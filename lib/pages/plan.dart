@@ -2,12 +2,14 @@ import 'dart:math';
 
 import '../app.dart';
 import '../book.dart';
-import '../core/fund_values.dart' show fundsIn;
+import '../core/own_things.dart';
+import '../core/fund_values.dart' show coinsIn, fundsIn;
 import '../core/json.dart';
 import '../icons.dart';
 import '../look.dart';
 import '../parts.dart';
 import '../sheets/others.dart';
+import '../sheets/things.dart';
 import '../sheets/own.dart';
 import '../sheets/payment.dart';
 import '../sheets/sheet.dart';
@@ -319,29 +321,52 @@ List<Widget> _wealth(BuildContext context) {
   final want = b.prefOr('investShare', (real(b.planned, 'investment_target_share', .3) * 100).round()), target = b.inHand * want / 100, most = [target, 1.0, for (final v in put) v.toDouble()].reduce(max), scores = sorted(b.section('credit_scores'), (x, y) => str(y, 'date').compareTo(str(x, 'date'))), owed = w.loan + w.cards;
   int group(String start) => w.groups.where((g) => g.name.startsWith(start)).fold(0, (t, g) => t + g.value);
   String pct(Json x) => real(x, 'invested') <= 0 ? '' : '${real(x, 'value') >= real(x, 'invested') ? '+' : '−'}${((real(x, 'value') / real(x, 'invested') - 1) * 100).abs().toStringAsFixed(1)}% · ';
-  final about = w.own.any((x) => yes(x, 'estimate')) ? 'about ' : '';
+  final metal = b.holdings.where(isMetal).fold(0, (t, h) => t + (real(h, 'value') * 100).round()), parts = {for (final g in ownGroups) g: [for (final x in w.own) if (x.kind.group == g) x]}, pensions = [for (final h in b.holdings) if (real(h, 'pension_paid') > 0) h];
+  int own(String g) => parts[g]!.fold(0, (t, x) => t + x.paise);
+  // Gold and silver ETFs stand among the shares and funds in reports, so they are taken out there.
+  int metalIn(String start) => b.holdings.where((h) => isMetal(h) && Book.holdingGroup(h).startsWith(start)).fold(0, (t, h) => t + (real(h, 'value') * 100).round());
   return [
     ..._head('Net worth', 'What you own and owe'),
     _Hero(w.missing.isNotEmpty ? 'Net worth, incomplete' : 'Net worth', w.net, color: w.net < 0 ? l.bad : null, [
-      Wells([('Investments', r0(w.invested), null), ('Other assets', w.banks.isNotEmpty || w.own.isNotEmpty ? r0(w.inBanks + w.things) : 'Not known', null), ('Owed', r0(owed), null)]),
+      Wells([('Investments', r0(w.invested + w.saved), null), ('Other assets', w.banks.isNotEmpty || w.own.isNotEmpty ? r0(w.inBanks + w.things - w.saved) : 'Not known', null), ('Owed', r0(owed), null)]),
     ]),
     if (w.missing.isNotEmpty) Note('Not known yet: ${w.missing.join(', ')}. Bank balances fill in as alerts mention them. Owed is the loan and unpaid card bills.', line: 'Some balances are missing', inset: 4),
     if (w.invested + w.inBanks + w.things > 0)
       Panel(
         title: 'What you own',
         pad: true,
-        child: Strip([('Funds', l.primary, group('Mutual')), ('US', l.violet, group('US')), ('India', l.hue('teal'), group('Indian')), ('Banks', l.hue('sand'), w.inBanks), ('Things', l.hue('grey'), w.things), ('Other', l.hue('indigo'), max(0, w.invested - group('Mutual') - group('US') - group('Indian')))]),
+        child: () {
+          final funds = group('Mutual') - metalIn('Mutual'), us = group('US') - metalIn('US'), india = group('Indian') - metalIn('Indian'), later = group('EPF') + own(retirementGroup), coins = group('Crypto') + own(digitalGroup), gold = metal + own(metalGroup);
+          final other = w.invested + w.things - funds - us - india - later - coins - gold - own(depositGroup) - own(thingGroup);
+          return Strip(names: 10, [('Funds', l.primary, funds), ('US', l.violet, us), ('India', l.hue('teal'), india), ('Retirement', l.hue('green'), later), ('Deposits', l.hue('cyan'), own(depositGroup)), ('Gold', l.hue('amber'), gold), ('Crypto', l.hue('indigo'), coins), ('Banks', l.hue('sand'), w.inBanks), ('Property', l.hue('grey'), own(thingGroup)), ('Other', l.hue('mauve'), max(0, other))]);
+        }(),
       ),
     if (w.banks.isNotEmpty) Fold('Bank balances', right: r0(w.inBanks), [Facts([for (final (n, v, at) in w.banks) Fact(n, r0(v), detail: 'on ${dayMon(dayAt(at))}')])]),
     if (owed > 0)
       Fold('What you owe', right: r0(owed), [
         Facts([if (w.loan > 0) Fact(b.loans.length > 1 ? 'Loans' : _loanName(b), r0(w.loan)), for (final x in b.cardDues.entries) if (x.value != 0) Fact(x.key, r0(x.value), detail: 'Last bill, not paid yet')]),
       ]),
-    if (w.own.length > b.myAssets.length)
-      Fold('Things you own', right: '$about${r0(w.things - b.myAssets.fold(0, (t, x) => t + (real(x, 'value') * 100).round()))}', [
-        Facts([for (final x in w.own) if (!b.myAssets.contains(x)) Fact(str(x, 'name'), '${yes(x, 'estimate') ? 'about ' : ''}${r0(real(x, 'value') * 100)}', detail: yes(x, 'estimate') ? 'An estimate, not a quote' : str(x, 'as_of').isEmpty ? '' : 'on ${dayMon(str(x, 'as_of'))}')]),
-      ]),
-    if (b.myAssets.isNotEmpty) Panel(title: 'Added by you', child: Column(children: [for (final x in b.myAssets) Line(lead: Badge(Ico.star, l.hue('sand')), title: str(x, 'name'), detail: 'on ${dayMon(str(x, 'as_of'))}', value: r0(real(x, 'value') * 100), onTap: () => openAsset(context, x))])),
+    if (b.notListed.isNotEmpty) _hints(context),
+    for (final MapEntry(key: g, value: l_) in parts.entries)
+      if (l_.isNotEmpty)
+        Fold(g, right: '${l_.any((x) => x.estimate) ? 'about ' : ''}${r0(own(g))}', pad: false, [
+          for (final x in l_)
+            () {
+              final (icon, color) = lookOf(x.kind, l);
+              final mine = str(x.x, 'id').isNotEmpty && b.myAssets.any((a) => a['id'] == x.x['id']);
+              return Line(
+                lead: Badge(icon, color),
+                title: x.name,
+                detail: _about(b, x),
+                value: x.kind.how == Worthy.pension ? switch (pensionOf(x.x, b.today)) { null => '', final p => '${r0(p * 100)} a month' } : r0(x.paise),
+                onTap: mine ? () => openAsset(context, own: x.x, worth: x.kind.how == Worthy.value ? x.paise : 0) : null,
+                arrow: mine,
+                wrap: true,
+              );
+            }(),
+        ]),
+    if (pensions.isNotEmpty) Note('Your employer has paid ${r0(pensions.fold(0, (t, h) => t + (real(h, 'pension_paid') * 100).round()))} into the pension fund (EPS). It is not in your net worth, because it only pays a monthly pension. Add EPS to see about how much.', line: 'Where the EPS part is', inset: 4),
+    for (final n in b.doubled) Note('$n stands here from a report and as something you typed in, so it counts twice. Remove the one you typed in.', inset: 4),
     Padding(padding: const EdgeInsets.only(top: 14), child: Btn('Add something you own', () => openAsset(context), icon: Ico.plus, wide: true)),
     if (w.history.length > 1) Fold('Net worth over time', [Facts([for (final x in w.history.reversed.take(12)) Fact(dayMonYear(str(x, 'date')), r0(real(x, 'total') * 100), detail: (list(x, 'missing') ?? const []).isNotEmpty ? 'incomplete' : '')])]),
     for (final g in w.groups)
@@ -359,7 +384,7 @@ List<Widget> _wealth(BuildContext context) {
           Facts([for (final x in by.entries) if (x.value != 0) Fact(x.key, _signed(x.value), color: x.value < 0 ? l.bad : null)]),
         ],
       ]),
-    if (app.device.canFetch && fundsIn(b.holdings).isNotEmpty) _FundValues(fundsIn(b.holdings).length),
+    if (app.device.canFetch && (fundsIn(b.holdings).isNotEmpty || coinsIn(b.holdings, b.myAssets).isNotEmpty || b.myAssets.any((x) => kindOf(x).how == Worthy.weight))) const _FundValues(),
     _importPanel(context, w.groups.isEmpty),
     if (str(b.more, 'holdings_as_of').isNotEmpty) Note('Holdings as of ${_date(str(b.more, 'holdings_as_of'))}', line: 'How recent this is', inset: 4),
     Panel(
@@ -380,10 +405,51 @@ List<Widget> _wealth(BuildContext context) {
   ];
 }
 
+/// Where the figure of one thing comes from.
+String _about(Book b, Owned x) => x.estimate
+    ? 'An estimate, not a quote'
+    : x.from.isNotEmpty
+    ? 'From EPFO’s message of ${dayMon(x.day)}'
+    : x.kind.how == Worthy.pension
+    ? 'A pension, not in the total'
+    : x.priced
+    ? '${numberText(real(x.x, 'amount'))}${x.kind.how == Worthy.weight ? ' g' : ' ${str(x.x, 'coin')}'}, price of ${dayMon(x.day)}'
+    : x.added > 0
+    ? 'With ${many(x.added, 'payment')} since ${dayMon(x.day)}'
+    : real(x.x, 'rate') != 0
+    ? '${numberText(real(x.x, 'rate'))}% a year, from ${dayMon(x.day)}'
+    : x.day.isEmpty ? '' : 'on ${dayMon(x.day)}';
+
+/// Things that your payments speak of. One tap adds them, with what you paid in.
+Widget _hints(BuildContext context) {
+  final b = context.app.book, d = context.app.device, l = context.look;
+  return Panel(
+    title: 'Do you own these?',
+    child: Column(
+      children: [
+        for (final h in b.notListed.take(4))
+          () {
+            final (icon, color) = lookOf(h.kind, l);
+            return Line(
+              lead: Badge(icon, color),
+              title: h.kind.name,
+              detail: h.count == 0 ? 'You have a loan for one' : '${many(h.count, 'payment')} since ${dayMonYear(h.from)}',
+              value: h.paise > 0 ? r0(h.paise) : '',
+              onTap: () => openAsset(context, kind: h.kind, worth: h.kind.how == Worthy.value ? h.paise : 0),
+            );
+          }(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+          child: Link('Do not ask about these', () => d.pref('notMine', {...(b.pref('notMine') is List ? b.pref('notMine') as List : const []), for (final h in b.notListed) h.kind.id}.toList())),
+        ),
+      ],
+    ),
+  );
+}
+
 /// Today's fund values, only when you ask for them.
 class _FundValues extends StatefulWidget {
-  const _FundValues(this.count);
-  final int count;
+  const _FundValues();
   @override
   State<_FundValues> createState() => _FundValuesState();
 }
@@ -404,23 +470,29 @@ class _FundValuesState extends State<_FundValues> {
 
   @override
   Widget build(BuildContext context) {
-    final b = context.app.book, d = context.app.device, l = context.look, f = map(b.s, 'funds'), days = [for (final v in (map(f, 'values') ?? const {}).values) if (v is List && v.length == 2) '${v[1]}'], last = days.fold('', (a, x) => x.compareTo(a) > 0 ? x : a);
+    final b = context.app.book, d = context.app.device, l = context.look, f = map(b.s, 'funds'), coins = coinsIn(b.holdings, b.myAssets).isNotEmpty, funds = fundsIn(b.holdings).isNotEmpty, metals = b.myAssets.any((x) => kindOf(x).how == Worthy.weight);
+    final days = [for (final k in ['values', 'metals', 'coins']) for (final v in (map(f, k) ?? const {}).values) if (v is List && v.length == 2) '${v[1]}'], last = days.fold('', (a, x) => x.compareTo(a) > 0 ? x : a), gold = map(f, 'metals');
     return Panel(
       pad: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [Badge(Ico.swap, l.primary), const SizedBox(width: 13), const Expanded(child: Txt('Newest fund values', size: 19, weight: 600))]),
+          Row(children: [Badge(Ico.swap, l.primary), const SizedBox(width: 13), const Expanded(child: Txt('Newest prices', size: 19, weight: 600))]),
           const SizedBox(height: 8),
-          Txt.quiet(last.isEmpty ? 'Your report has the values of its own day. AMFI publishes new ones every working day.' : 'Values of ${dayMonYear(last)}, from AMFI.', size: 15),
-          Pills([Btn(busy ? 'One moment' : last.isEmpty ? 'Get fund values' : 'Update now', busy ? null : () => _get(d.fetchValues))]),
+          Txt.quiet(last.isEmpty ? 'For your funds, gold and silver. AMFI publishes new values every working day.' : 'Prices of ${dayMonYear(last)}.', size: 15),
+          if (metals && gold != null) Facts([for (final (k, n) in const [('gold', 'Gold, 24 carat'), ('silver', 'Silver')]) if (gold[k] case [final num v, _]) Fact(n, 'about ${r0(v * 100)} a gram')]),
+          if (funds || metals || yes(f, 'withCoins')) Pills([Btn(busy ? 'One moment' : last.isEmpty ? 'Get the prices' : 'Update now', busy ? null : () => _get(d.fetchValues))]),
           if (wrong.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Txt(wrong, size: 14, color: l.warn)),
           const SizedBox(height: 6),
-          SwitchLine('Every day, when I open Sorted', yes(f, 'daily'), (on) => _get(() async {
+          if (coins) SwitchLine('Crypto prices too, from CoinDCX', yes(f, 'withCoins'), (on) => _get(() async {
+            await d.fetchCoins(on);
+            return on ? d.fetchValues() : '';
+          })),
+          if (funds || metals || yes(f, 'withCoins')) SwitchLine('Every day, when I open Sorted', yes(f, 'daily'), (on) => _get(() async {
             await d.fetchDaily(on);
             return '';
           })),
-          const Note('Sorted loads AMFI’s price list, which is the same for everyone, and looks up your funds on this device. Nothing about you is sent. It is the only thing Sorted uses the internet for, and only when you tap the button or turn this on.', line: 'What goes over the internet'),
+          const Note('Sorted loads AMFI’s list of fund values, and works out the price of gold and silver from the gold and silver funds in it. If you turn on crypto prices, it also loads CoinDCX’s list of all coins. Both lists are the same for everyone, and what you own is looked up on this device. Nothing about you is sent. These are the only things Sorted uses the internet for, and only when you tap a button for it or turn this on.', line: 'What goes over the internet'),
         ],
       ),
     );

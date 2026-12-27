@@ -7,7 +7,7 @@ import 'json.dart';
 // Puts an investment report into finance.json, so that nothing counts twice.
 
 /// What the groups of holdings are called, by kind.
-const groupNames = {shares: 'Indian shares and ETFs', funds: 'Mutual funds', usShares: 'US shares', retirement: 'EPF and NPS', crypto: 'Crypto', '': 'Bonds and others'};
+const groupNames = {shares: 'Indian shares and ETFs', funds: 'Mutual funds', usShares: 'US shares', retirement: 'EPF, PPF and NPS', crypto: 'Crypto', '': 'Bonds and others'};
 double _r2(double v) => (v * 100).roundToDouble() / 100;
 num _money(double v) => plain(_r2(v));
 
@@ -15,7 +15,7 @@ num _money(double v) => plain(_r2(v));
 String _from(Json h) => str(h, 'source').isNotEmpty ? str(h, 'source') : RegExp(r'\((?:held in )?(.+)\)').firstMatch(str(h, 'group'))?[1] ?? '';
 
 /// What one report replaces: everything of a kind. Passbooks of the provident fund are kept by employer.
-String _slot(String source, String asset, String name) => source == epf ? '$asset $name' : asset;
+String _slot(String source, String asset, String name) => source == epf || source == ppf || source == ssy ? '$asset $name' : asset;
 bool _isCas(Json h) => h['source'] == cas || h['source'] == fundCas;
 
 /// Works out what [r] changes in [file]. [source] is the broker you chose, and [year] the financial year when the report does not say it.
@@ -54,7 +54,7 @@ void _own(Json f, Report r, List<Holding> held, String source) {
     final p = paid[h.isin], cost = h.invested ?? (p != null && (p.$1 - h.units).abs() < .002 ? p.$2 : null);
     return {
       'group': '${groupNames[h.asset]} ($source)', 'name': h.name, 'type': h.type, if (h.units > 0) 'units': plain(h.units), if (cost != null && h.units > 0) 'average_price': _money(cost / h.units), if (h.price != null) 'latest_price': plain(h.price!),
-      'invested': _money(cost ?? h.value), if (cost == null) 'cost_known': false, 'value': _money(h.value), if (h.pledged > 0) 'pledged_value': _money(h.pledged), if (h.asset.isNotEmpty) 'asset': h.asset, if (h.isin.isNotEmpty) 'isin': h.isin,
+      'invested': _money(cost ?? h.value), if (cost == null) 'cost_known': false, 'value': _money(h.value), if (h.pledged > 0) 'pledged_value': _money(h.pledged), if (h.pension > 0) 'pension_paid': _money(h.pension), if (h.asset.isNotEmpty) 'asset': h.asset, if (h.isin.isNotEmpty) 'isin': h.isin,
       'as_of': r.day, 'source': source,
     };
   }

@@ -9,6 +9,15 @@ RegExp _p(String s) => RegExp(s, caseSensitive: false);
 final _number = RegExp(r'(?<![\w/.:,-])-?\d[\d,]*(?:\.\d+)?(?![\w/:%-]|,\d|\.\d)');
 List<double> _numbers(String s) => [for (final m in _number.allMatches(s)) double.parse(m[0]!.replaceAll(',', ''))];
 
+/// The statement of a PPF or Sukanya account is a balance that you own, and not spending.
+Report? asSavings(Statement? s, String today) {
+  final m = s == null || s.card || (s.closing ?? 0) <= 0 ? null : _p(r'public provident fund|\bppf\b|sukanya|\bssy\b').firstMatch(s.head);
+  // A line about another account, such as in an ad, stands with other kinds.
+  if (m == null || _p(r'\b(?:savings|current) (?:a/?c|account|bank)').hasMatch(s!.head)) return null;
+  final girl = _p('sukanya|ssy').hasMatch(m[0]!), name = girl ? 'Sukanya Samriddhi' : 'PPF', at = [name, ?s.bank?.name, if (s.last4.isNotEmpty) s.last4].join(' ');
+  return Report(source: girl ? ssy : ppf, day: s.to.isEmpty ? today : s.to, holdings: [Holding(at, type: 'Savings scheme', asset: retirement, units: 0, value: s.closing! / 100)], checked: s.checked);
+}
+
 /// Null when the pages are something else.
 Report? fromSavings(List<TextLine> lines, String today) {
   final head = lines.where((l) => l.page == 1).map((l) => l.text).join('\n');
@@ -28,6 +37,7 @@ String _day(String s, String today) {
 Report? _epf(List<TextLine> lines, String today) {
   final ends = <(String, double)>[];
   double? open, added, back;
+  var pension = 0.0;
   var who = '', last = '', fits = false;
   for (final l in lines) {
     final t = l.text, n = _numbers(t), two = n.length > 1 ? n[n.length > 2 ? n.length - 3 : 0] + n[n.length > 2 ? n.length - 2 : 1] : null;
@@ -38,20 +48,23 @@ Report? _epf(List<TextLine> lines, String today) {
     if (two == null) continue;
     if (_p('closing balance').hasMatch(t)) {
       ends.add((d, two));
+      if (n.length > 2) pension = n.last;
       fits = open != null && (open + (added ?? 0) - (back ?? 0) - two).abs() < 2;
     } else if (_p(r'^\W*(ob int|opening balance)').hasMatch(t)) {
       (open, added, back) = (two, 0, 0);
+      pension = n.length > 2 ? n.last : 0;
     } else if (_p('total withdrawal').hasMatch(t)) {
       back = (back ?? 0) + two;
     } else if (_p(r'total (contribution|transfer)|^\W*int\. ?updated').hasMatch(t)) {
       added = (added ?? 0) + two;
+      if (n.length > 2) pension += n.last;
     }
   }
   // A year that still runs has no closing line yet.
   final end = ends.isEmpty ? null : ends.reduce((a, b) => b.$1.compareTo(a.$1) >= 0 ? b : a), value = end?.$2 ?? (open == null ? added : open + (added ?? 0) - (back ?? 0));
   if (value == null || value <= 0) return null;
   final day = end != null && end.$1.isNotEmpty ? end.$1 : last;
-  return Report(source: epf, day: day.isEmpty ? today : day, holdings: [Holding(who.isEmpty ? 'EPF' : 'EPF, $who', type: 'Provident fund', asset: retirement, units: 0, value: value)], checked: end != null && fits);
+  return Report(source: epf, day: day.isEmpty ? today : day, holdings: [Holding(who.isEmpty ? 'EPF' : 'EPF, $who', type: 'Provident fund', asset: retirement, units: 0, value: value, pension: pension)], checked: end != null && fits);
 }
 
 /// Units times price of each scheme, and what was paid in where a row of the summary proves it.

@@ -142,26 +142,6 @@ void openLoan(BuildContext context, [Json? loan]) => openSheet(context, (c) {
   ];
 });
 
-// ---- Things you own ----
-
-void openAsset(BuildContext context, [Json? own]) => openSheet(context, (c) {
-  final d = c.act.device, b = c.act.book, list = b.pref('assets');
-  return [
-    _Form(
-      title: own == null ? 'Add something you own' : str(own, 'name'),
-      above: 'For your net worth',
-      fields: [_f('Name', str(own, 'name'), hint: 'Mutual funds, PPF, gold, car'), _f('Worth today', own == null ? '' : numberText(real(own, 'value')), hint: '₹0', number: true)],
-      note: 'It keeps this value until you change it.',
-      remove: own == null ? null : () => d.pref('assets', _with(list, own, gone: true)),
-      save: (v) async {
-        final w = amountOf(v[1]);
-        if (v[0].isEmpty || w == null || w <= 0) return 'Fill in a name and what it is worth.';
-        return await d.pref('assets', _with(list, {'id': own?['id'] ?? newId(), 'name': v[0], 'value': plain(w), 'as_of': b.today})) ? null : _full;
-      },
-    ),
-  ];
-});
-
 // ---- Shared costs ----
 
 /// Someone who pays you a fixed sum each month, such as a flatmate for the rent.

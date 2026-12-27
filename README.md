@@ -28,7 +28,8 @@ The app speaks English and Hindi. Everything else works everywhere: search, tagg
 - **Shows your money on one page:** the balance of each bank account, and what each card is due and when.
 - **Reads statements** of bank accounts and credit cards, as PDF or Excel (with a password too) or CSV. On Android it also reads scans and photos, on the phone itself. It checks the payments against the balances or totals on the statement, shows you what it read before it adds anything, and does not add a payment twice. You can choose several files at once, from different banks. If the app does not understand a table, you say which column is which, and it remembers that for the next file. The browser version reads Excel and CSV only.
 - **Asks for a tag** when it does not know a payment, and passes the tag on to payments that look alike.
-- **Reads investments**: the consolidated account statement (CAS) of CDSL, NSDL, CAMS or KFintech as PDF, and the holdings, P&L and capital gains reports of Indian brokers as Excel or CSV. Columns are found by their headings and checked against the totals in the report. What stands in several reports counts once. It also reads EPF passbooks, NPS statements, the AIS, crypto reports and reports in dollars. If you ask for it, the app gets the newest fund values from AMFI.
+- **Reads investments**: the consolidated account statement (CAS) of CDSL, NSDL, CAMS or KFintech as PDF, and the holdings, P&L and capital gains reports of Indian brokers as Excel or CSV. Columns are found by their headings and checked against the totals in the report. What stands in several reports counts once. It also reads EPF passbooks, NPS statements, the AIS, crypto reports and reports in dollars. PPF and Sukanya statements count as savings, not spending.
+- **Everything else you own**: PPF, EPF, EPS, NPS, deposits, insurance, gold and silver by weight, crypto, property, vehicles and other things. Savings grow by their interest, and payments into PPF, Sukanya and NPS are added. The EPF balance comes from EPFO's SMS. If you ask for it, the app gets the newest prices of funds, gold, silver and coins.
 - **Plans**: safe to spend today, budget, payday steps, loans, investments and net worth, subscriptions, weekly summary, shared costs, F&O results and an Indian tax estimate. You can type in your take-home pay, limits, loans, what you own and your yearly salary.
 - **Reminds** you of bills, budgets that are nearly used, and loose ends at the end of the day.
 
@@ -45,9 +46,9 @@ The Hindi was written by an AI and needs a check by someone who speaks it. Corre
 The full text is in [docs/privacy.md](docs/privacy.md). What Google Play needs is in [docs/play-store.md](docs/play-store.md).
 
 
-- The app uploads nothing. It writes to the file you picked, and Drive or another app does the syncing. The only thing it can load from the internet is AMFI's public list of fund values, and only when you tap the button for it or switch on the daily update. The list is the same for everyone and is looked up on the device, so nobody learns what you hold. The code is `lib/device/fetch_io.dart`.
+- The app uploads nothing. It writes to the file you picked, and Drive or another app does the syncing. It can load two public lists from the internet: AMFI's fund values, which also tell the price of gold and silver, and CoinDCX's coin prices. Each is loaded only when you tap a button for it or switch on the daily update, and coin prices have a switch of their own. The lists are the same for everyone and are looked up on the device, so nobody learns what you hold. The code is `lib/device/fetch_io.dart`.
 - Login codes are dropped before anything is stored. Only their count is kept.
-- On Android, SMS reading is off until you switch it on. Only messages from bank senders are opened.
+- On Android, SMS reading is off until you switch it on. Only messages from banks and the provident fund (EPFO) are opened.
 - Statements are read on the device. The file and its password are not kept.
 - Long numbers in alert and statement texts are masked.
 - `finance.json` holds your finances in plain text, so keep it in a private folder.

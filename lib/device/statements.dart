@@ -39,7 +39,12 @@ Future<List<List<String>>> readRows(Uint8List b, String password) => compute<(Ui
 
 Found _fromSheet((Uint8List, String, String, String, List<ColumnMap>) x) {
   final rows = withColumns(readTable(x.$1, sheets: true, password: x.$4), x.$5), r = fromRows(rows, x.$2, file: x.$3);
-  return (statement: r != null ? null : fromTable([for (final r in rows) if (r.firstOrNull != sheetMark) r], x.$2), report: r, scanned: false);
+  return _sorted(r, r != null ? null : fromTable([for (final r in rows) if (r.firstOrNull != sheetMark) r], x.$2), x.$2, false);
+}
+
+Found _sorted(Report? r, Statement? s, String today, bool scanned) {
+  final saved = r ?? asSavings(s, today);
+  return (statement: saved != null ? null : s, report: saved, scanned: scanned);
 }
 
 /// A long scan takes some seconds for each page.
@@ -57,5 +62,5 @@ Future<List<TextLine>> _scan(Uint8List b, String password) async {
 
 Found _fromLines((List<TextLine>, String, bool) x) {
   final r = fromCas(x.$1, x.$2) ?? fromSavings(x.$1, x.$2);
-  return (statement: r != null ? null : fromPages(x.$1, x.$2), report: r, scanned: x.$3);
+  return _sorted(r, r != null ? null : fromPages(x.$1, x.$2), x.$2, x.$3);
 }
