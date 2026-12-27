@@ -37,6 +37,9 @@ class AndroidDevice extends LocalDevice {
   late final Future<void> _opened = _start();
   String _outside = '', _times = '';
   Json _rights = {};
+
+  /// True once Android has said no to reading SMS, by itself or for you.
+  bool _smsRefused = false;
   Future<void>? _reading;
 
   @override
@@ -50,7 +53,7 @@ class AndroidDevice extends LocalDevice {
   @override
   bool get watched => hasListeners;
   @override
-  Json get about => {..._rights, 'smsOn': _smsOn};
+  Json get about => {..._rights, 'smsOn': _smsOn, 'smsRefused': _smsRefused};
   bool get _smsOn => yes(_rights, 'smsAllowed') && !yes(ledger.box('sms'), 'off');
 
   @override
@@ -141,6 +144,7 @@ class AndroidDevice extends LocalDevice {
         show();
       case 'smsAsked':
         await _look();
+        _smsRefused = !yes(_rights, 'smsAllowed');
         await _sms(true);
       case 'clock':
         await _remind({'on': true, 'h': a[0], 'm': a[1]});

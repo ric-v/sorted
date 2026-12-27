@@ -32,7 +32,7 @@ class _GuideState extends State<Guide> {
 
   /// Banks whose apps are on this phone.
   List<String> found = const [];
-  bool asked = false, picked = false, busy = false;
+  bool picked = false, busy = false;
   bool payShown = false, wrong = false;
   int count = 0;
 
@@ -174,7 +174,7 @@ class _GuideState extends State<Guide> {
         const SizedBox(height: 12),
         Center(child: Ring([(l.hue('orange'), .34), (l.hue('green'), .2), (l.violet, .16), (l.hue('sky'), .12)], size: 132, width: 12, child: Sign(Ico.ok, size: 40, color: l.primary))),
         const SizedBox(height: 30),
-        const Center(child: Heading('See where your money goes')),
+        const Center(child: Heading('See where your money goes', align: TextAlign.center)),
         const SizedBox(height: 26),
         for (final (icon, title, text) in [
           (Ico.msg, phone ? 'It fills itself' : 'Bring your statements', phone ? 'Payments come from your bank’s SMS.' : 'It reads the PDF or Excel files of your bank.'),
@@ -200,7 +200,7 @@ class _GuideState extends State<Guide> {
           const SizedBox(height: 40),
           Center(child: Badge(Ico.ok, l.good, size: 72)),
           const SizedBox(height: 22),
-          Center(child: Heading(n > 0 ? 'Welcome back' : 'Your file is open')),
+          Center(child: Heading(n > 0 ? 'Welcome back' : 'Your file is open', align: TextAlign.center)),
           const SizedBox(height: 10),
           Txt(n > 0 ? '${many(n, 'payment')} found, the latest from ${dayMonYear(b.all.first.day)}.' : 'It has no payments yet.', align: TextAlign.center),
         ],
@@ -265,12 +265,12 @@ class _GuideState extends State<Guide> {
           const SizedBox(height: 40),
           Center(child: Badge(Ico.ok, l.good, size: 72)),
           const SizedBox(height: 22),
-          Center(child: Heading('${many(n, 'payment')} found')),
+          Center(child: Heading('${many(n, 'payment')} found', align: TextAlign.center)),
           const SizedBox(height: 10),
           Txt('${accounts > 0 ? 'From ${many(accounts, 'account')}, back to ${dayMonYear(b.all.last.day)}.' : 'Back to ${dayMonYear(b.all.last.day)}.'}${on ? ' New ones add themselves from now on.' : ''}', align: TextAlign.center),
           const SizedBox(height: 18),
           Panel(child: Column(children: [for (final e in b.all.take(3)) Line(lead: Badge(l.signOf(e).$1, l.signOf(e).$2), title: e.payee.isEmpty ? (e.out ? 'Unknown payee' : 'Money received') : plainName(e.payee), detail: dayMonth(e.day), value: rs(e.paise, e.out ? '' : '+'))])),
-          if (!on && d.captures) ...[const SizedBox(height: 14), Btn('Turn on bank SMS too', () => _askSms(d.ask), wide: true)],
+          if (!on && d.captures) ...[const SizedBox(height: 14), Btn('Turn on bank SMS too', () => d.ask('sms', [true]), wide: true)],
           Link('Add a statement for older payments', () => openStatements(context), middle: true),
         ],
         [_next('Next', _afterReading)],
@@ -296,7 +296,7 @@ class _GuideState extends State<Guide> {
         _afterReading,
       );
     }
-    final refused = asked && !yes(s, 'smsAllowed');
+    final refused = yes(s, 'smsRefused') && !yes(s, 'smsAllowed');
     return (
       [
         ..._title('Let your bank’s SMS fill it in', 'Sorted reads the SMS your bank sends about payments, and lists them for you. It also reads new ones while it is closed.'),
@@ -309,14 +309,9 @@ class _GuideState extends State<Guide> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Txt('Android did not allow it', weight: 550), const Txt.quiet('If you did not say no yourself, Android blocked it. It takes a minute to change.'), Pills([Btn('Show me how', () => openBlocked(context, sms: true), primary: true)])]),
           ),
       ],
-      [_next(refused ? 'Try again' : 'Turn on bank SMS', () => _askSms(d.ask)), Btn('Add a bank statement instead', () => openStatements(context), wide: true)],
+      [_next(refused ? 'Try again' : 'Turn on bank SMS', () => d.ask('sms', [true])), Btn('Add a bank statement instead', () => openStatements(context), wide: true)],
       _afterReading,
     );
-  }
-
-  Future<void> _askSms(Future<dynamic> Function(String, [List<Object?>]) ask) async {
-    await ask('sms', [true]);
-    if (mounted) setState(() => asked = true);
   }
 
   (List<Widget>, List<Widget>, VoidCallback?) _sort(BuildContext context) {
@@ -330,9 +325,9 @@ class _GuideState extends State<Guide> {
           const SizedBox(height: 40),
           Center(child: Badge(Ico.ok, l.good, size: 72)),
           const SizedBox(height: 22),
-          const Center(child: Heading('That is how it works')),
+          const Center(child: Heading('That is how it works', align: TextAlign.center)),
           const SizedBox(height: 10),
-          Txt('Sorted remembers these places.${left > 0 ? ' ${many(left, 'payment')} more wait under Review, for when you have a minute.' : ''}', align: TextAlign.center),
+          Txt('Sorted remembers these places.${left > 0 ? ' ${left == 1 ? '1 more waits' : '$left more wait'} under Review, for when you have a minute.' : ''}', align: TextAlign.center),
         ],
         [_next('Next', next)],
         null,
@@ -445,7 +440,7 @@ class _GuideState extends State<Guide> {
         const SizedBox(height: 30),
         Center(child: Badge(Ico.ok, l.good, size: 72)),
         const SizedBox(height: 22),
-        const Center(child: Heading('You are ready')),
+        const Center(child: Heading('You are ready', align: TextAlign.center)),
         const SizedBox(height: 14),
         Panel(
           pad: true,

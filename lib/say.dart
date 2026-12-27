@@ -33,7 +33,13 @@ class _Pattern {
     final b = StringBuffer('^');
     for (final (i, p) in parts.indexed) {
       b.write(RegExp.escape(p));
-      if (i < gaps.length) b.write(gaps[i] == '{n}' ? r'([₹−-]?\d[\d.,LkCr]*)' : '(.*?)');
+      if (i == gaps.length) break;
+      // Two gaps in a row are read as one, and parted later.
+      if (i > 0 && p.isEmpty) {
+        pair = i - 1;
+      } else {
+        b.write(gaps[i] == '{n}' ? r'([₹−-]?\d[\d.,LkCr]*)' : '(.*?)');
+      }
     }
     find = RegExp('$b\$', caseSensitive: false, dotAll: true);
     longest = parts.reduce((a, b) => b.length > a.length ? b : a).toLowerCase();
@@ -45,6 +51,9 @@ class _Pattern {
   late final RegExp find;
   late final String longest;
   late final int weight, gapless;
+
+  /// The first of two gaps with nothing between them. The second is often empty, or something like " from Asha".
+  int? pair;
 }
 
 class _Words {
@@ -88,7 +97,9 @@ class _Words {
       if (!low.contains(p.longest)) continue;
       final m = p.find.firstMatch(t);
       if (m == null) continue;
-      final got = [for (var i = 1; i <= m.groupCount; i++) m[i]!], own = [for (final g in got) _letters.hasMatch(g) ? _find(g) : g];
+      final got = [for (var i = 1; i <= m.groupCount; i++) m[i]!];
+      if (p.pair case final at?) got.replaceRange(at, at + 1, _part(got[at]));
+      final own = [for (final g in got) _letters.hasMatch(g) ? _find(g) : g];
       // A short one such as "{} of {}" is also in many names, so it needs parts that the app knows.
       if (p.weight < 4 && own.contains(null)) continue;
       var next = 0;
@@ -98,6 +109,17 @@ class _Words {
       });
     }
     return null;
+  }
+
+  /// Parts a text in two where the app knows both. The first is as long as it can be.
+  List<String> _part(String s) {
+    bool known(String x) => !_letters.hasMatch(x) || _find(x) != null;
+    if (known(s)) return [s, ''];
+    for (final m in RegExp(r'[ ,]').allMatches(s).toList().reversed) {
+      final a = s.substring(0, m.start), b = s.substring(m.start);
+      if (a.isNotEmpty && known(a) && known(b)) return [a, b];
+    }
+    return [s, ''];
   }
 
   /// Several texts in one, such as "3 Dec · Groceries".

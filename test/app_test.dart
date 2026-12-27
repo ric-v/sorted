@@ -699,7 +699,13 @@ void main() {
     await tap(t, find.text('Get started'));
     await tap(t, find.text('Skip'));
     expect(d.notes['guide'], 'read');
-    // Nothing is switched on, because Android said no.
+    // Nothing shows until Android has answered.
+    await tap(t, find.text('Turn on bank SMS'));
+    expect(find.text('Android did not allow it'), findsNothing);
+    d.onSms = () {
+      d.extra['smsRefused'] = true;
+      d.show();
+    };
     await tap(t, find.text('Turn on bank SMS'));
     expect(find.text('Android did not allow it'), findsOneWidget);
     await tap(t, find.text('Show me how'));

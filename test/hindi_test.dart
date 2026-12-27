@@ -24,6 +24,9 @@ void main() {
     expect(say('84 payments found'), '84 पेमेंट मिले');
     expect(say('Groceries · 3 Dec'), 'राशन · 3 दिस॰');
     expect(say('₹1,200'), '₹1,200');
+    expect(say('₹65,000 came in on 1 December. Change it if that is not your pay.'), '1 दिसंबर को ₹65,000 आए। अगर यह तनख्वाह नहीं है तो बदल दें।');
+    expect(say('₹65,000 came in on 1 December from Acme Ltd. Change it if that is not your pay.'), '1 दिसंबर को ₹65,000 आए Acme Ltd से। अगर यह तनख्वाह नहीं है तो बदल दें।');
+    expect(say('Last week you spent ₹900, about as usual'), 'पिछले हफ़्ते आपने ₹900 खर्च किए, लगभग हमेशा जितना');
   });
 
   test('leaves names alone', () {

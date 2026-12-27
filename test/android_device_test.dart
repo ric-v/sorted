@@ -224,6 +224,9 @@ void main() {
       await phone.tell('rights');
       await d.ask('sms', [true]);
       expect(phone.calls.last, 'askSms');
+      expect(d.about['smsRefused'], false);
+      await phone.tell('smsAsked');
+      expect(d.about['smsRefused'], true);
       phone.rights['smsAllowed'] = true;
       await phone.tell('smsAsked');
       expect(await phone.tell('isBank', [kotak]), true);

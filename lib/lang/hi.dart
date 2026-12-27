@@ -70,7 +70,6 @@ const hindi = {
   'Turn on bank SMS': 'बैंक SMS चालू करें',
   'Add a bank statement instead': 'इसकी जगह बैंक स्टेटमेंट जोड़ें',
   'That is how it works': 'बस इतना ही',
-  '{} more wait under Review, for when you have a minute.': '{} और, समीक्षा में हैं, जब भी आपको समय मिले।',
   'Sorted remembers these places.{}': 'Sorted इन जगहों को याद रखेगा।{}',
   'What are these?': 'ये किस चीज़ के हैं?',
   'Say it once, and payments like it are sorted too.': 'एक बार बताएँ, ऐसे बाकी पेमेंट भी छँट जाएँगे।',
@@ -1220,4 +1219,6 @@ const hindi = {
   'Everyday spending in {}': '{} में रोज़ का खर्च',
   'Mutual funds': 'म्यूचुअल फ़ंड',
   'about': 'लगभग',
+  '{n} more wait under Review, for when you have a minute.': '{} और समीक्षा में हैं, जब भी आपको समय मिले।',
+  '1 more waits under Review, for when you have a minute.': '1 और समीक्षा में है, जब भी आपको समय मिले।',
 };

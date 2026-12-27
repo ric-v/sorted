@@ -30,11 +30,12 @@ class Txt extends StatelessWidget {
 }
 
 class Heading extends StatelessWidget {
-  const Heading(this.text, {super.key, this.size = 28});
+  const Heading(this.text, {super.key, this.size = 28, this.align});
+  final TextAlign? align;
   final String text;
   final double size;
   @override
-  Widget build(BuildContext context) => Semantics(header: true, child: Txt(text, size: size, weight: size > 24 ? 650 : 600, height: 1.2, spacing: -.02));
+  Widget build(BuildContext context) => Semantics(header: true, child: Txt(text, size: size, weight: size > 24 ? 650 : 600, height: 1.2, spacing: -.02, align: align));
 }
 
 class Big extends StatelessWidget {
