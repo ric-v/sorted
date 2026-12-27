@@ -89,6 +89,7 @@ void main() {
         expect((bankSender('VM-$s-S'), bankOfSender('VM-$s-S')?.name), (true, name), reason: s);
         expect(sms('VM-$s-S', 'Your A/c X1234 is debited for Rs.250.00 on 26-12-26 to CORNER CAFE. Avl Bal Rs.1,000.00').account, name, reason: s);
       });
+      expect([for (final s in ['VKSBIUPI', 'SBIUPI', 'VMHDFCBK', 'BANDHNBK', '98765432', 'VMAIRTEL', 'VKSBILIF']) bankOfSender(s)?.name], ['SBI', 'SBI', 'HDFC Bank', 'Bandhan Bank', null, null, null]);
       for (final s in ['VM-SBILIF-S', 'VM-AIRTEL-S', 'VM-SWIGGY-S', 'VM-INDIGO-S', 'VM-UNIQLO-S', 'VM-AXISMF-P']) {
         expect(bankSender(s), false, reason: s);
       }

@@ -77,9 +77,9 @@ final anyBank = _p(bankWords);
 
 final _operator = RegExp(r'^[A-Z0-9]{2}-', caseSensitive: false), _oldNames = _p(r'kotak|hdfc|icici|idfc|yesbnk|scapia|fedbnk');
 
-/// The bank behind an SMS sender such as VM-HDFCBK-S, or null.
+/// The bank behind an SMS sender such as VM-HDFCBK-S, or VMHDFCBK as some phones show it, or null.
 Bank? bankOfSender(String from) {
-  final core = from.trim().replaceFirst(_operator, '');
-  if (core.contains(' ')) return null;
+  final whole = from.trim(), core = whole.length == 8 && !whole.contains('-') && !banks.any((b) => b._from.hasMatch(whole)) ? whole.substring(2) : whole.replaceFirst(_operator, '');
+  if (whole.contains(' ')) return null;
   return banks.where((b) => b._from.hasMatch(core)).firstOrNull ?? (_oldNames.hasMatch(core) ? banks.where((b) => b.said.hasMatch(core)).firstOrNull : null);
 }
