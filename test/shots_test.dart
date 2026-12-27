@@ -25,7 +25,8 @@ Future<void> shot(WidgetTester t, String name) async {
   if (out != null) await expectLater(find.byType(MaterialApp), matchesGoldenFile('$out/$name.png'));
 }
 
-Future<App> start(WidgetTester t, FakeDevice d, {Size size = const Size(390, 844), bool dark = true}) async {
+Future<App> start(WidgetTester t, FakeDevice d, {Size size = const Size(390, 844), bool dark = true, bool guide = false}) async {
+  if (!guide) d.notes['guide'] = 'over';
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);

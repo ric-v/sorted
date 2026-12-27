@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
 import 'book.dart';
 import 'core/categories.dart' show groupOf;
 import 'device/device.dart';
+import 'device/memory_device.dart' show SampleDevice;
 import 'words.dart';
 
 enum Tab { home, find, payments, plan, review, setup }
@@ -20,12 +22,19 @@ class Filter {
   Filter copy({String? show, String? month, String? account, String? category, String? tag, String? words}) => Filter(show: show ?? this.show, month: month ?? this.month, account: account ?? this.account, category: category ?? this.category, tag: tag ?? this.tag, words: words ?? this.words);
 }
 
+/// The screens of the first setup, in order.
+enum Stage { start, restore, banks, read, sort, pay, plan, done }
+
 /// The open page and the data behind it.
 class App extends ChangeNotifier {
-  App(this.device) {
+  App(this._own) {
     device.addListener(_changed);
   }
-  final Device device;
+
+  /// This device, and the one the pages use: the same, or the sample data.
+  final Device _own;
+  late Device device = _own;
+  bool get sample => !identical(device, _own);
   Book? _book;
   bool opened = false;
   Tab tab = Tab.home, _from = Tab.home;
@@ -48,7 +57,9 @@ class App extends ChangeNotifier {
 
   Future<void> open() async {
     dark = await device.note('mode') != 'light';
-    await device.open();
+    await _own.open();
+    final at = await _own.note('guide');
+    guide = Stage.values.asNameMap()[at] ?? (at == null && book.isNew ? Stage.start : null);
     month = book.thisMonth;
     opened = true;
     notifyListeners();
@@ -57,7 +68,7 @@ class App extends ChangeNotifier {
 
   Future<void> resumed() async {
     if (!opened) return;
-    await device.resumed();
+    await _own.resumed();
     _changed();
     await _wanted();
   }
@@ -67,10 +78,43 @@ class App extends ChangeNotifier {
     if (opened) notifyListeners();
   }
 
+  // ---- The first setup ----
+  /// The screen of the first setup that shows, or null. It is remembered, because Android may close the app while you are in its settings.
+  Stage? guide;
+  void setGuide(Stage? s) {
+    guide = s;
+    _own.setNote('guide', s?.name ?? 'over');
+    if (s == null) {
+      tab = Tab.home;
+      month = book.thisMonth;
+      visit++;
+    }
+    hideToast();
+    notifyListeners();
+  }
+
+  /// Shows made-up data. Nothing of yours changes.
+  Future<void> trySample() async => _use(SampleDevice(await rootBundle.loadString('docs/format.json')));
+  void leaveSample() {
+    if (sample) _use(_own);
+  }
+
+  void _use(Device d) {
+    device.removeListener(_changed);
+    if (sample) device.dispose();
+    device = d..addListener(_changed);
+    _book = null;
+    tab = Tab.home;
+    filter = const Filter();
+    month = book.thisMonth;
+    _turn(0);
+  }
+
   /// The payment a notification asked for, or "add" for a new one. The shell opens it.
   final ask = ValueNotifier<String>('');
   Future<void> _wanted() async {
-    final p = await device.wanted();
+    final p = await _own.wanted();
+    if (p.isNotEmpty) leaveSample();
     switch (p) {
       case '':
         return;
@@ -159,8 +203,8 @@ class App extends ChangeNotifier {
 
   void setDark(bool on) {
     dark = on;
-    device.setNote('mode', on ? 'dark' : 'light');
-    device.ask('theme', [!on]);
+    _own.setNote('mode', on ? 'dark' : 'light');
+    _own.ask('theme', [!on]);
     notifyListeners();
   }
 

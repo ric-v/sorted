@@ -19,7 +19,7 @@ bool notInCloud(Book b) => b.hist != null && (str(b.s, 'cloud').isEmpty || str(b
 void openDrive(BuildContext context) => openSheet(context, (c) {
   final app = c.app, d = app.device, b = app.book, l = c.look, where = str(b.s, 'cloudWhere'), linked = str(b.s, 'cloud').isNotEmpty, error = str(b.s, 'syncError'), working = linked && (yes(b.s, 'pending') || whole(b.s, 'synced') == 0);
   final other = Fold('Use it on another device too', [
-    const _Way('Android phone', 'Install Sorted there, tap “I have a finance.json” and choose the same file in Google Drive.'),
+    const _Way('Android phone', 'Install Sorted there, tap “I already use Sorted” and choose the same file in Google Drive.'),
     const _Way('Windows or Mac', 'Install Google Drive for desktop from google.com/drive/download and sign in. Then open finance.json from the Google Drive folder in Sorted.'),
     const _Way('Linux, iPhone or browser', 'Download finance.json from Drive and open it in Sorted. These do not sync by themselves.'),
     const Txt.quiet('When two devices change the file, both changes are kept.'),

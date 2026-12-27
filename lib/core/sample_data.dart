@@ -1,0 +1,59 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'finance_file.dart';
+import 'json.dart';
+
+// Five months of made-up payments, so that someone can look around before giving the app anything of their own.
+
+/// A finance.json with sample data up to [today]. [format] is docs/format.json.
+String sampleFile(String format, String today) {
+  final f = jsonDecode(newFile(format)) as Json, rows = <Json>[], dice = Random(11);
+  void add(String day, String account, String payee, num amount, String category) {
+    if (day.compareTo(today) > 0) return;
+    final n = '${rows.length}'.padLeft(5, '0');
+    rows.add({'id': 'sample$n', 'date': day, 'account': account, 'payee': payee, 'amount': amount, 'category': category, 'source': 'statement', 'text': 'SAMPLE/${payee.toUpperCase()}'});
+  }
+
+  const bank = 'HDFC Bank', card = 'HDFC card';
+  const often = [
+    ('Corner Cafe', 'Eating out and delivery', 120, 420, 3), ('Spice Route', 'Eating out and delivery', 350, 1100, 7), ('Swiggy', 'Eating out and delivery', 220, 640, 4),
+    ('Fresh Basket', 'Groceries', 380, 1500, 5), ('Daily Mart', 'Groceries', 90, 450, 6), ('Metro Card', 'Travel and entertainment', 100, 200, 9),
+    ('City Fuels', 'Fuel and car', 800, 2000, 11), ('Myntra', 'Shopping', 700, 2600, 13), ('Green Cross Pharmacy', 'Health', 150, 700, 17), ('Star Cinemas', 'Travel and entertainment', 400, 900, 19),
+  ];
+  final first = addMonths('${today.substring(0, 7)}-01', -4, 1);
+  for (var m = 0; m < 5; m++) {
+    String on(int d) => addMonths(first, m, 1).substring(0, 8) + two(d);
+    add(on(1), bank, 'Bright Path Technologies', 78000, 'Salary');
+    add(on(2), bank, 'Palm Grove Apartments', -18000, 'Rent');
+    add(on(3), bank, 'Mutual fund SIP', -10000, 'Investment');
+    add(on(5), bank, 'City Power', -(1100 + dice.nextInt(600)), 'Household bills');
+    add(on(6), bank, 'Home Broadband', -799, 'Internet, rentals, subscriptions');
+    add(on(8), card, 'Netflix', -649, 'Internet, rentals, subscriptions');
+    add(on(12), card, 'Spotify', -139, 'Internet, rentals, subscriptions');
+    add(on(15), bank, 'Sent to parents', -5000, 'Sent to family');
+  }
+  for (var d = 0, day = first; day.compareTo(today) <= 0; d++, day = dayOf(dayNumber(first) + d)) {
+    for (final (i, (name, category, low, high, every)) in often.indexed) {
+      if ((d + i * 2) % every == 0) add(day, i.isEven ? card : bank, name, -(low + dice.nextInt(high - low)), category);
+    }
+  }
+  f['transactions'] = sorted(rows, (a, b) => str(a, 'date').compareTo(str(b, 'date')));
+  f['accounts'] = [
+    ...(f['accounts'] as List),
+    {'name': bank, 'type': 'bank', 'balance': 64250, 'balance_as_of': '${today}T00:00:00+05:30', 'statements_from': first, 'statements_through': today},
+    {'name': card, 'type': 'credit_card', 'statements_from': first, 'statements_through': today},
+  ];
+  f['last_full_month'] = addMonths('${today.substring(0, 7)}-01', -1, 1).substring(0, 7);
+  return jsonEncode(f);
+}
+
+/// What the sample person typed in the app.
+Map<String, dynamic> samplePrefs(String today) => {
+  'inHand': 78000,
+  'accounts': ['HDFC Bank', 'HDFC card'],
+  'loans': [{'id': 'sample', 'name': 'Bike loan', 'original_amount': 90000, 'balance': 52000, 'balance_as_of': today, 'emi': 3400, 'emi_day': 7, 'yearly_rate': .105}],
+  'assets': [{'id': 'sample', 'name': 'Scooter', 'value': 55000, 'as_of': today}],
+  'owe:sample': {'name': 'Meera', 'amount': 320, 'note': 'Movie night', 'upi': 'meera@bank', 'day': dayOf(dayNumber(today) - 2)},
+};
+const sampleLimits = {'Eating out and delivery': 9000, 'Groceries': 8000, 'Shopping': 5000, 'Fuel and car': 5000, 'Travel and entertainment': 4000};

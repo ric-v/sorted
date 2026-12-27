@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -11,6 +12,7 @@ import 'package:sorted/look.dart';
 import 'package:sorted/pages/home.dart';
 import 'package:sorted/parts.dart';
 import 'package:sorted/sheets/categories.dart';
+import 'package:sorted/sheets/help.dart';
 import 'package:sorted/sheets/others.dart';
 import 'package:sorted/sheets/pay.dart';
 import 'package:sorted/sheets/payment.dart';
@@ -206,8 +208,8 @@ void main() {
     }
     app.go(Tab.home);
     await t.pumpAndSettle();
-    await tap(t, find.text('I have a finance.json'));
-    expect(d.asked, ['chooseFile']);
+    await tap(t, find.text('I already use Sorted'));
+    expect(app.guide, Stage.restore);
   });
 
   testWidgets('someone new types everything in', (t) async {
@@ -230,8 +232,10 @@ void main() {
       await t.pumpAndSettle();
     }
 
-    await tap(t, find.text('Start new'));
-    expect((d.asked.contains('startFresh'), app.tab), (true, Tab.setup));
+    unawaited(d.startFresh());
+    await t.pumpAndSettle(const Duration(milliseconds: 100));
+    app.go(Tab.setup);
+    await t.pumpAndSettle();
     await through(t, 'new-setup');
     app.go(Tab.home);
     await t.pumpAndSettle();
@@ -627,5 +631,167 @@ void main() {
     await tap(t, find.text('Settled'));
     expect(app.book.owing, isEmpty);
     expect(app.book.all.firstWhere((e) => e.payee == 'MEERA TESTER').note, 'Movie night');
+  });
+
+  /// Bank messages of three months, as a phone finds them.
+  void inbox(FakeDevice d) {
+    d.onSms = () {
+      d.extra.addAll({'smsOn': true, 'smsAllowed': true});
+      void pay(String day, String payee, num amount, {bool out = true}) => d.ledger.addManual({'payee': payee, 'amount': amount, 'category': '', 'account': 'HDFC Bank', 'note': '', 'tags': '', 'split': [], 'at': DateTime.parse('$day 12:00').millisecondsSinceEpoch}, d.now);
+      for (final m in ['2026-10', '2026-11', '2026-12']) {
+        pay('$m-02', 'Palm Grove Rent', 15000);
+        pay('$m-05', 'Home Broadband', 799);
+        for (final day in ['01', '08', '15', '22']) {
+          pay('$m-$day', 'Moss Lane Stores', 900);
+        }
+      }
+      pay('2026-09-28', 'Moss Lane Stores', 900);
+      d.ledger.box('sms').addAll({'upto': d.now, 'found': 19});
+      d.show();
+    };
+  }
+
+  testWidgets('the first setup goes from nothing to a plan', (t) async {
+    final d = FakeDevice(file: false, phone: true), app = await start(t, d, guide: true);
+    inbox(d);
+    await shot(t, 'guide-0-start');
+    await tap(t, find.text('Get started'));
+    expect(find.text('Which banks and cards do you use?'), findsOneWidget);
+    await shot(t, 'guide-1-banks');
+    await tap(t, find.text('Next'));
+    expect(app.book.myAccounts, containsAll(['Kotak', 'HDFC Bank']));
+    await shot(t, 'guide-2-sms');
+    await tap(t, find.text('Turn on bank SMS'));
+    expect(find.text('19 payments found'), findsOneWidget);
+    await shot(t, 'guide-3-found');
+    await tap(t, find.text('Next'));
+    expect(find.text('Moss Lane Stores'), findsOneWidget);
+    await shot(t, 'guide-4-sort');
+    await tap(t, find.text('Groceries'));
+    expect(app.book.all.where((e) => e.payee == 'Moss Lane Stores' && e.category != 'Groceries'), isEmpty);
+    await tap(t, find.text('I am not sure'));
+    await tap(t, find.text('I am not sure'));
+    expect(find.text('That is how it works'), findsOneWidget);
+    await tap(t, find.text('Next'));
+    await tap(t, find.text('Next'));
+    expect(find.text('Enter an amount, or skip this.'), findsOneWidget);
+    await t.enterText(find.byType(TextField), '60,000');
+    await shot(t, 'guide-5-pay');
+    await tap(t, find.text('Next'));
+    expect(app.book.inHand, 6000000);
+    expect(find.text('A plan from your own payments'), findsOneWidget);
+    await shot(t, 'guide-6-plan');
+    await tap(t, find.text('Home Broadband'));
+    await tap(t, find.text('Use these'));
+    expect((d.ledger.d['myBills'] as List).map((b) => (b as Map)['name']), ['Palm Grove Rent']);
+    expect(app.book.budget('2026-12').firstWhere((r) => r.name == 'Groceries').limit, 400000);
+    await shot(t, 'guide-7-done');
+    await tap(t, find.text('Open Sorted'));
+    expect((app.guide, d.notes['guide'], app.tab), (null, 'over', Tab.home));
+    await through(t, 'guide-8-home');
+    app.go(Tab.setup);
+    await t.pumpAndSettle();
+    await through(t, 'guide-9-setup');
+  });
+
+  testWidgets('the first setup can be skipped, goes back, and is picked up again', (t) async {
+    final d = FakeDevice(file: false, phone: true, extra: {'maker': 'samsung'}), app = await start(t, d, guide: true);
+    await tap(t, find.text('Get started'));
+    await tap(t, find.text('Skip'));
+    expect(d.notes['guide'], 'read');
+    // Nothing is switched on, because Android said no.
+    await tap(t, find.text('Turn on bank SMS'));
+    expect(find.text('Android did not allow it'), findsOneWidget);
+    await tap(t, find.text('Show me how'));
+    await shot(t, 'guide-blocked');
+    await tap(t, find.bySemanticsLabel('Close'));
+    await tap(t, find.bySemanticsLabel('Back'));
+    expect(app.guide, Stage.banks);
+    await tap(t, find.text('Next'));
+    await tap(t, find.text('Skip'));
+    expect(app.guide, Stage.pay);
+    await tap(t, find.text('Skip'));
+    expect(app.guide, Stage.done);
+    await tap(t, find.text('Open Sorted'));
+    expect(find.text('Turn on bank SMS'), findsOneWidget);
+
+    // Android closed the app while it was in the settings.
+    await t.pumpWidget(const SizedBox());
+    final again = FakeDevice(phone: true)..notes['guide'] = 'pay';
+    final b = await start(t, again, guide: true);
+    expect(b.guide, Stage.pay);
+  });
+
+  testWidgets('your data comes back on a new phone', (t) async {
+    final d = FakeDevice(file: false, phone: true), app = await start(t, d, guide: true);
+    await tap(t, find.text('I already use Sorted'));
+    await shot(t, 'guide-restore');
+    await tap(t, find.text('Choose the file'));
+    expect(d.asked, contains('chooseFile'));
+    d.take(jsonEncode(sample()));
+    d.show();
+    await t.pumpAndSettle();
+    expect(find.text('Welcome back'), findsOneWidget);
+    await shot(t, 'guide-restored');
+    d.extra['smsOn'] = true;
+    d.show();
+    await tap(t, find.text('Continue'));
+    expect((app.guide, app.tab), (null, Tab.home));
+  });
+
+  testWidgets('sample data can be tried without changing anything', (t) async {
+    final d = FakeDevice(file: false, phone: true), app = await start(t, d, guide: true);
+    await t.runAsync(app.trySample);
+    await t.pumpAndSettle();
+    expect((app.sample, app.book.isNew), (true, false));
+    expect(app.book.safe, isNotNull);
+    await through(t, 'sample-home');
+    for (final p in Plan.values) {
+      app.goPlan(p);
+      await t.pumpAndSettle();
+    }
+    app.goPlan(Plan.overview);
+    await t.pumpAndSettle();
+    await shot(t, 'sample-plan');
+    app.go(Tab.setup);
+    await t.pumpAndSettle();
+    await shot(t, 'sample-setup');
+    await tap(t, find.text('Use my own').first);
+    expect((app.sample, app.guide, app.book.isNew), (false, Stage.start, true));
+    expect(d.ledger.entries, isEmpty);
+  });
+
+  testWidgets('extras are offered one at a time, from the second day', (t) async {
+    final d = FakeDevice(phone: true, extra: {'smsOn': true, 'maker': 'Xiaomi'}), app = await start(t, d);
+    await d.pref('startDay', app.book.today);
+    await t.pumpAndSettle();
+    expect(nextExtra(app.book, true), null);
+    await d.pref('startDay', '2026-12-20');
+    expect(nextExtra(app.book, true), Extra.alerts);
+    openExtra(at(t), Extra.alerts);
+    await t.pumpAndSettle();
+    await shot(t, 'extra-alerts');
+    await tap(t, find.text('Turn on'));
+    expect(d.asked.last, 'askNotifications');
+    d.extra['allowed'] = true;
+    d.show();
+    await t.pumpAndSettle();
+    expect(find.text('That is on'), findsOneWidget);
+    await tap(t, find.text('Done'));
+    openExtra(at(t), nextExtra(app.book, true)!);
+    await t.pumpAndSettle();
+    await tap(t, find.text('Not now'));
+    expect(nextExtra(app.book, true), Extra.battery);
+    openExtra(at(t), Extra.battery);
+    await t.pumpAndSettle();
+    await shot(t, 'extra-battery');
+    await tap(t, find.text('Open settings'));
+    expect(d.asked.last, 'appInfo');
+    await tap(t, find.text('Not now'));
+    d.extra['smsOn'] = false;
+    d.show();
+    openHidden(at(t));
+    await t.pumpAndSettle();
+    await shot(t, 'extra-hidden');
   });
 }

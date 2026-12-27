@@ -40,6 +40,8 @@ class Phone {
         return [dir.path, outside.path];
       case 'rights':
         return rights;
+      case 'apps':
+        return [['com.hdfc', 'HDFC Bank'], ['com.upi', 'Google Pay'], ['com.game', 'Chess']];
       case 'watch':
         watching = a;
       case 'alarms':
@@ -226,6 +228,22 @@ void main() {
       await phone.tell('smsAsked');
       expect(await phone.tell('isBank', [kotak]), true);
     });
+  });
+
+  test('bank and UPI apps start switched on once alerts are allowed, and only then', () async {
+    phone.rights['allowed'] = false;
+    await start();
+    await d.ask('askNotifications');
+    await d.resumed();
+    expect((ledger()['sources'] as Map), isEmpty);
+    phone.rights['allowed'] = true;
+    await d.resumed();
+    expect((ledger()['sources'] as Map).keys, ['com.hdfc', 'com.upi']);
+    expect(phone.watching, ['com.hdfc', 'com.upi']);
+    await d.ask('source', ['com.hdfc', 'HDFC Bank', true, false]);
+    await d.ask('source', ['com.upi', 'Google Pay', true, false]);
+    await d.resumed();
+    expect((ledger()['sources'] as Map), isEmpty);
   });
 
   group('reminders', () {

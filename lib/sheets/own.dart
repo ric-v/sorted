@@ -28,14 +28,11 @@ class Welcome extends StatelessWidget {
           const SizedBox(height: 6),
           Txt.quiet('${d.captures ? 'It finds your payments in bank alerts and sorts them. ' : 'It sorts your payments and plans your month. '}Everything stays in one file that you own.', size: 15),
           Pills([
-            Btn('Start new', () async {
-              await d.startFresh();
-              app.go(d.captures ? Tab.setup : Tab.home);
-            }, primary: true),
+            Btn('Set it up', () => app.setGuide(Stage.start), primary: true),
             Btn('Start with a statement', () => openStatements(context)),
-            Btn('I have a finance.json', d.chooseFile),
+            Btn('I already use Sorted', () => app.setGuide(Stage.restore)),
           ]),
-          Note('A bank or credit card statement brings your past payments in at once. You can also add statements later. ${d.captures ? '$severalFiles ' : ''}Choose the last one if you already use Sorted on another device.', line: 'Which one to choose'),
+          Note('A bank or credit card statement brings your past payments in at once. You can also add statements later. ${d.captures ? '$severalFiles ' : ''}', line: 'Which one to choose'),
         ],
       ),
     );
@@ -265,15 +262,45 @@ class _AccountsState extends State<_Accounts> {
   }
 
   @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const SheetTop('Your banks and cards', above: 'Tap the ones you use'),
+      const SizedBox(height: 14),
+      BankPicker(mine: context.app.book.myAccounts, set: (l) => context.act.device.pref('accounts', l)),
+      const Note('A name with “card” in it counts as a credit card. Banks also add themselves when their first alert arrives.', line: 'Good to know', inset: 4),
+      const SizedBox(height: 14),
+      Btn('Done', () => Navigator.pop(context), primary: true, wide: true),
+    ],
+  );
+}
+
+/// The banks and cards to tap on. [first] come before the others.
+class BankPicker extends StatefulWidget {
+  const BankPicker({super.key, required this.mine, required this.set, this.first = const []});
+  final List<String> mine, first;
+  final ValueChanged<List<String>> set;
+  @override
+  State<BankPicker> createState() => _BankPickerState();
+}
+
+class _BankPickerState extends State<BankPicker> {
+  final text = TextEditingController();
+  @override
+  void dispose() {
+    text.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final app = context.app, b = app.book, t = text.text.trim().toLowerCase(), mine = b.myAccounts, file = {for (final a in b.section('accounts')) str(a, 'name')};
-    final all = {...mine, for (final x in banks) ...[x.name, x.card]}, shown = [for (final a in all) if (!file.contains(a) || mine.contains(a)) if (t.isEmpty ? mine.contains(a) || _common.contains(a) : a.toLowerCase().contains(t)) a];
-    void set(String a) => app.device.pref('accounts', mine.contains(a) ? ([...mine]..remove(a)) : [...mine, a]);
+    final t = text.text.trim().toLowerCase(), mine = widget.mine, file = {for (final a in context.app.book.section('accounts')) str(a, 'name')};
+    final all = {...widget.first, ...mine, for (final x in banks) ...[x.name, x.card]}, shown = [for (final a in all) if (!file.contains(a) || mine.contains(a)) if (t.isEmpty ? mine.contains(a) || widget.first.contains(a) || _common.contains(a) : a.toLowerCase().contains(t)) a];
+    void set(String a) => widget.set(mine.contains(a) ? ([...mine]..remove(a)) : [...mine, a]);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SheetTop('Your banks and cards', above: 'Tap the ones you use'),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         Field(text: text, hint: 'Find a bank, or type a name of your own', changed: (_) => setState(() {}), max: 40),
         Pills([
           for (final a in shown) Pill(a, () => set(a), on: mine.contains(a)),
@@ -282,9 +309,6 @@ class _AccountsState extends State<_Accounts> {
             text.clear();
           }, icon: Ico.plus),
         ]),
-        const Note('A name with “card” in it counts as a credit card. Banks also add themselves when their first alert arrives.', line: 'Good to know', inset: 4),
-        const SizedBox(height: 14),
-        Btn('Done', () => Navigator.pop(context), primary: true, wide: true),
       ],
     );
   }

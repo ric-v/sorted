@@ -87,6 +87,9 @@ const ifsc = {
 final bankWords = banks.map((b) => b.said.pattern).join('|');
 final anyBank = _p(bankWords);
 
+/// Names of apps that tell about payments: banks, cards and UPI.
+final payingApps = _p('$bankWords' r'|imobile|\biris\b|canara|pnb|\bbob\b|axis|indus|vyom|\bau \b|fi money|\bjupiter\b|slice|\bkiwi\b|gpay|google pay|phonepe|paytm|\bcred\b|bhim|amazon pay|supermoney|navi');
+
 final _operator = RegExp(r'^[A-Z0-9]{2}-', caseSensitive: false), _oldNames = _p(r'kotak|hdfc|icici|idfc|yesbnk|scapia|fedbnk');
 
 /// The bank behind an SMS sender such as VM-HDFCBK-S, or VMHDFCBK as some phones show it, or null.

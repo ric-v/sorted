@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../core/banks.dart' show payingApps;
 import '../core/categories.dart';
 import '../core/intake.dart';
 import '../core/json.dart';
@@ -87,10 +88,25 @@ class AndroidDevice extends LocalDevice {
   Future<void> resumed() async {
     await _opened;
     await _look();
+    await _switchOn();
     show();
     await _pickUp();
     if (link.isNotEmpty) queue();
     await _wake();
+  }
+
+  /// Once app alerts are allowed, the bank and UPI apps on this phone start switched on.
+  Future<void> _switchOn() async {
+    if (!yes(ledger.d, 'wantsApps') || !yes(_rights, 'allowed')) return;
+    final l = await _phone.invokeListMethod<List<Object?>>('apps') ?? const [];
+    await put((x) {
+      x.d.remove('wantsApps');
+      if (x.box('sources').isNotEmpty) return;
+      for (final a in l) {
+        if (payingApps.hasMatch('${a[1]}')) x.box('sources')['${a[0]}'] = <String, dynamic>{'label': a[1], 'bank': true};
+      }
+    }, file: false);
+    await _watch();
   }
 
   Future<void> _look() async => _rights = (await _phone.invokeMapMethod<String, dynamic>('rights')) ?? {};
@@ -374,6 +390,9 @@ class AndroidDevice extends LocalDevice {
       case 'apps' || 'upiApps':
         final l = await _phone.invokeListMethod<List<Object?>>(what) ?? const [];
         return jsonEncode([for (final a in l) {'pkg': a[0], 'label': a[1]}]);
+      case 'askNotifications':
+        if (ledger.box('sources').isEmpty) await put((l) => l.d['wantsApps'] = true, file: false);
+        return _phone.invokeMethod(what);
       case 'source':
         final app = args[0] as String;
         await put((l) {

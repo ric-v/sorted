@@ -10,6 +10,7 @@ import '../look.dart';
 import '../parts.dart';
 import '../sheets/drive.dart';
 import '../sheets/others.dart';
+import '../sheets/help.dart';
 import '../sheets/own.dart';
 import '../sheets/payment.dart';
 import '../sheets/sheet.dart';
@@ -138,13 +139,11 @@ class _NeedsYou extends StatelessWidget {
   const _NeedsYou();
   @override
   Widget build(BuildContext context) {
-    final app = context.app, b = app.book, l = context.look, ready = b.ready, lines = <Widget>[], error = str(b.s, 'syncError').isNotEmpty;
+    final app = context.app, b = app.book, l = context.look, lines = <Widget>[], error = str(b.s, 'syncError').isNotEmpty;
     if (app.device.captures && !b.isNew) {
-      if (ready.contains(false)) {
-        final what = ['Allow notification access', 'Choose apps to read', 'Let the app read bank SMS', error ? 'Check your data file' : 'Choose your data file', 'Turn off the battery limit', 'Allow the daily reminder'];
-        lines.add(Line(lead: Mini(ready.where((x) => x).length / Book.stepCount, color: l.warn), title: 'Finish setting up', detail: what[ready.indexOf(false)], onTap: () => app.go(Tab.setup)));
-      }
-      if ((map(b.s, 'hidden') ?? const {}).isNotEmpty) lines.add(Line(lead: Badge(Ico.alert, l.warn), title: 'Android is hiding some alerts', detail: 'See which apps', onTap: () => app.go(Tab.setup)));
+      if (!b.reads) lines.add(Line(lead: Badge(Ico.msg, l.warn), title: 'Turn on bank SMS', detail: 'So that payments add themselves', onTap: () => app.go(Tab.setup)));
+      if (error) lines.add(Line(lead: Badge(Ico.alert, l.warn), title: 'Check your data file', detail: str(b.s, 'syncError'), onTap: () => app.go(Tab.setup)));
+      if ((map(b.s, 'hidden') ?? const {}).isNotEmpty) lines.add(Line(lead: Badge(Ico.alert, l.warn), title: 'Android is hiding some alerts', detail: 'See how to fix it', onTap: () => openHidden(context)));
     } else if (error) {
       lines.add(Line(lead: Badge(Ico.alert, l.warn), title: 'Check your data file', detail: str(b.s, 'syncError'), onTap: () => app.go(Tab.setup)));
     }
@@ -166,6 +165,7 @@ class _NeedsYou extends StatelessWidget {
     }
     final n = b.toReview.length;
     if (n > 0) lines.add(Line(lead: Badge(Ico.tag, l.violet), title: '${many(n, 'payment')} to sort', detail: 'A tap each', onTap: () => app.go(Tab.review)));
+    if (nextExtra(b, app.device.captures) case final x?) lines.add(Line(lead: Badge(x.icon, l.primary), title: x.title, detail: x.short, onTap: () => openExtra(context, x)));
     return lines.isEmpty ? const SizedBox() : Panel(child: Column(children: lines.take(3).toList()));
   }
 }

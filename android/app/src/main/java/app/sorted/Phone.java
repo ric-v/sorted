@@ -61,6 +61,7 @@ final class Phone {
         Map<String, Object> m = new HashMap<String, Object>();
         String on = Settings.Secure.getString(c.getContentResolver(), "enabled_notification_listeners");
         m.put("allowed", on != null && (":" + on + ":").contains(":" + new ComponentName(c, Listener.class).flattenToString() + ":"));
+        m.put("maker", Build.MANUFACTURER);
         m.put("smsAllowed", Sms.allowed(c));
         m.put("notify", manager(c).areNotificationsEnabled());
         m.put("battery", ((PowerManager) c.getSystemService(Context.POWER_SERVICE)).isIgnoringBatteryOptimizations(c.getPackageName()));

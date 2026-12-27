@@ -72,12 +72,12 @@ keyAlias=app
 
 ## Set up
 
-1. Open the app and tap **Start new**, or **Start with a statement** to bring in past payments at once. If you already use Sorted on another device, open that `finance.json` instead.
-2. Follow the steps in Setup, under the icon next to the search. On Android they are notification access, the apps to read, bank SMS and where to save. When bank SMS is on, the app also reads the bank messages of the last 90 days.
-3. Pick your banks and cards in Setup, and add your take-home pay under Plan, Payday. Limits, loans, tax and what you own are optional.
+1. Open the app and tap **Get started**. It asks one question at a time: your banks, bank SMS, what the most common shops are, your take-home pay, and a plan made from your own payments. Every question can be skipped.
+2. Not sure yet? Tap **Look around with sample data**. Nothing in it is kept.
+3. If you already use Sorted on another device, tap **I already use Sorted** and open your `finance.json`.
 4. Tap **Set up Google Drive** in Setup to keep `finance.json` in your own Drive, as a backup and for your other devices. The app shows the steps for each kind of device. Sorted itself never signs in to Google.
 5. Add your bank and card statements in Setup, now or later. Tested are made-up statements in the PDF layouts of SBI, HDFC, ICICI, Axis, Kotak and Yes Bank, and of HDFC, IDFC, ICICI and SBI cards. Others often work too: the check screen shows if something does not fit.
-6. On Android, if Setup says that Android hides some alerts, Android has taken them for login codes. This lets the app see them, login codes included, which it still drops:
+6. On Android, if the app says that Android hides some alerts, Android has taken them for login codes. Turn on bank SMS, or turn off Enhanced notifications in Android's settings. With a computer, this also lets the app see them, login codes included, which it still drops:
 
    ```sh
    adb shell appops set app.sorted RECEIVE_SENSITIVE_NOTIFICATIONS allow

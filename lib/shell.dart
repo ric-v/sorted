@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 
 import 'app.dart';
 import 'book.dart';
+import 'guide.dart';
 import 'hello.dart';
 import 'icons.dart';
 import 'look.dart';
@@ -127,6 +128,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                   Column(
                     children: [
                       _Top(words, box, _set),
+                      if (a.sample) const _SampleBar(),
                       Expanded(child: _Page(wide: wide, set: _set)),
                     ],
                   ),
@@ -145,26 +147,45 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         const SingleActivator(LogicalKeyboardKey.escape): a.back,
       },
       child: PopScope(
-        canPop: a.tab == Tab.home,
+        canPop: a.tab == Tab.home && !(a.guide != null && !a.sample),
         onPopInvokedWithResult: (gone, _) {
-          if (!gone) a.back();
+          if (!gone && (a.guide == null || a.sample)) a.back();
         },
         child: Stack(
           children: [
-            Focus(autofocus: true, child: frame),
+            Focus(autofocus: true, child: a.opened && a.guide != null && !a.sample ? const Guide() : frame),
             if (hello)
               Positioned.fill(
                 child: Hello(
                   load: () async {
                     await app.open();
                     await WidgetsBinding.instance.endOfFrame;
-                    return app.tab == Tab.home && app.ask.value.isEmpty;
+                    return app.guide == null && app.tab == Tab.home && app.ask.value.isEmpty;
                   },
                   done: () => setState(() => hello = false),
                 ),
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Says that nothing here is real, with the way out.
+class _SampleBar extends StatelessWidget {
+  const _SampleBar();
+  @override
+  Widget build(BuildContext context) {
+    final l = context.look;
+    return Center(
+      heightFactor: 1,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 688),
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+        padding: const EdgeInsets.only(left: 14, right: 12),
+        decoration: BoxDecoration(color: l.primary.withValues(alpha: .13), borderRadius: BorderRadius.circular(14)),
+        child: Row(children: [const Expanded(child: Txt('Sample data', size: 15, weight: 500)), Link('Use my own', context.act.leaveSample)]),
       ),
     );
   }
@@ -177,7 +198,7 @@ class _Top extends StatelessWidget {
   final ValueChanged<String> set;
   @override
   Widget build(BuildContext context) {
-    final app = context.app, l = context.look, find = app.tab == Tab.find, s = app.book.ready, due = app.device.captures && (!s[0] || !s[1]) || app.book.s['syncError'] is String && app.book.s['syncError'] != '';
+    final app = context.app, l = context.look, find = app.tab == Tab.find, due = app.device.captures && !app.book.reads || app.book.s['syncError'] is String && app.book.s['syncError'] != '';
     return Center(
       heightFactor: 1,
       child: ConstrainedBox(

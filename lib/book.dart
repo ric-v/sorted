@@ -603,8 +603,11 @@ class Book {
   }();
 
   // ---- Setup ----
-  static const stepCount = 6;
   bool get _apps => (map(s, 'sources') ?? const {}).isNotEmpty;
+
+  /// The app finds payments by itself: from bank SMS, or from the alerts of apps. One of them is enough.
+  bool get reads => yes(s, 'smsOn') || yes(s, 'allowed') && _apps;
+  /// Alerts of apps, which apps, bank SMS, the file in a cloud, battery, notifications.
   List<bool> get ready => [yes(s, 'allowed'), _apps, yes(s, 'smsOn'), str(s, 'cloud').isNotEmpty && str(s, 'syncError').isEmpty, yes(s, 'battery'), yes(s, 'notify') || !yes(map(s, 'remind'), 'on')];
 }
 

@@ -2,13 +2,14 @@ import 'dart:convert';
 
 import '../app.dart';
 import '../book.dart';
-import '../core/banks.dart' show bankWords;
+import '../core/banks.dart' show payingApps;
 import '../core/json.dart';
 import '../icons.dart';
 import '../look.dart';
 import '../parts.dart';
 import '../sheets/categories.dart';
 import '../sheets/drive.dart';
+import '../sheets/help.dart';
 import '../sheets/own.dart';
 import '../sheets/payment.dart';
 import '../sheets/sheet.dart';
@@ -22,6 +23,10 @@ List<Widget> setupPage(BuildContext context) {
   final app = context.app, b = app.book, added = [for (final c in b.allCategories) if (!builtIn.contains(c)) c];
   return [
     const Heading('Setup'),
+    if (app.sample) ...[
+      Panel(pad: true, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Txt('You are looking at sample data', size: 19, weight: 600), const Txt.quiet('Try anything. Nothing here is kept, and nothing of yours is changed.', size: 15), Pills([Btn('Use my own', app.leaveSample, primary: true)])])),
+      Panel(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: SwitchLine('Dark look', app.dark, app.setDark))),
+    ] else ...[
     if (b.isNew) const Welcome(),
     if (!b.isNew && b.through.isEmpty) const StatementsPanel(),
     ...app.device.captures ? _phone(context) : [if (!b.isNew) _File()],
@@ -44,7 +49,11 @@ List<Widget> setupPage(BuildContext context) {
       const _Apps(),
       Fold('What the app ignored', [Facts([Fact('Login codes dropped', '${whole(map(b.s, 'stats'), 'codes')}'), Fact('Other alerts ignored', '${whole(map(b.s, 'stats'), 'skipped')}')])]),
     ],
+    Fold('Privacy', [
+      for (final (q, a) in privacy(app.device.captures)) ...[Txt(q, weight: 550), Txt.quiet(a), const SizedBox(height: 10)],
+    ]),
     Panel(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: SwitchLine('Dark look', app.dark, app.setDark))),
+    ],
   ];
 }
 
@@ -126,18 +135,17 @@ Future<void> _openCopies(BuildContext context) async {
 // ---- The phone that reads the alerts ----
 
 List<Widget> _phone(BuildContext context) {
-  final app = context.app, b = app.book, s = b.s, l = context.look, d = app.device, on = b.ready, done = on.where((x) => x).length, rest = Book.stepCount - done, apps = (map(s, 'sources') ?? const {}).length, hidden = map(s, 'hidden') ?? const {}, sms = yes(s, 'smsOn'), cloud = str(s, 'cloud').isNotEmpty, full = yes(s, 'full');
+  final app = context.app, b = app.book, s = b.s, l = context.look, d = app.device, on = b.ready, apps = (map(s, 'sources') ?? const {}).length, hidden = map(s, 'hidden') ?? const {}, sms = yes(s, 'smsOn'), cloud = str(s, 'cloud').isNotEmpty, full = yes(s, 'full');
   final remind = map(s, 'remind') ?? const <String, dynamic>{}, daily = yes(remind, 'on'), at = clock(whole(remind, 'h', 22), whole(remind, 'm')), notify = yes(s, 'notify'), last = whole(map(s, 'stats'), 'last'), found = whole(map(s, 'sms'), 'found'), error = str(s, 'syncError'), synced = whole(s, 'synced'), waiting = yes(s, 'pending') || synced == 0;
-  const blocked = 'open App info, tap the three dots and choose Allow restricted settings.';
-  Widget step(int i, String title, String text, List<Widget> buttons) => _Step(i + 1, on[i], title, text, buttons);
+  Widget step(int i, String title, String text, List<Widget> buttons) => _Step(const [Ico.bell, Ico.phone, Ico.msg, Ico.wallet, Ico.bolt, Ico.tag][i], on[i], title, text, buttons);
   final steps = [
-    step(0, 'Notification access', on[0] ? 'On' : 'Turn on Sorted in the list. If it is greyed out, $blocked', [if (!on[0]) ...[Btn('Open setting', () => d.ask('askNotifications'), primary: true), Btn('App info', () => d.ask('appInfo'))]]),
+    step(0, 'App alerts', on[0] ? 'On' : 'For payments that your bank does not text. Turn on Sorted in the list that opens.', [if (!on[0]) ...[Btn('Open setting', () => d.ask('askNotifications')), Btn('It is greyed out', () => openBlocked(context, sms: false))]]),
     step(1, 'Apps to read', apps > 0 ? '${many(apps, 'app')} on' : 'Switch on your bank apps, Messages and Gmail below.', const []),
     step(
       2,
       'Bank SMS',
-      sms ? 'On. Only messages from bank senders are opened, and login codes are dropped.${found > 0 ? ' $found past payments found.' : ''}' : 'Let the app read bank alerts in your SMS. It opens messages from bank senders only. If Android blocks it, $blocked',
-      [Btn(sms ? 'Turn off' : 'Turn on', () => d.ask('sms', [!sms]), primary: !sms), if (!yes(s, 'smsAllowed')) Btn('App info', () => d.ask('appInfo'))],
+      sms ? 'On. Only messages from bank senders are opened, and login codes are dropped.${found > 0 ? ' $found past payments found.' : ''}' : 'Let the app read bank alerts in your SMS. It opens messages from bank senders only.',
+      [Btn(sms ? 'Turn off' : 'Turn on', () => d.ask('sms', [!sms]), primary: !sms), if (!yes(s, 'smsAllowed')) Btn('Android blocks it', () => openBlocked(context, sms: true))],
     ),
     step(
       3,
@@ -148,16 +156,16 @@ List<Widget> _phone(BuildContext context) {
           ? '${waiting ? 'Updating the file in' : 'Up to date in'} ${str(s, 'cloudWhere')}${waiting ? '' : ', ${_when(b, synced)}'}'
           : full
           ? 'It is only on this phone so far. Keep it in Google Drive as a backup and to use it on other devices.'
-          : 'Start new, or open the finance.json you already have, for example from Google Drive.',
+          : 'Set up Sorted, or open the finance.json you already have.',
       [
-        if (!cloud && !full) Btn('Start new', d.startFresh, primary: true),
+        if (!cloud && !full) Btn('Set it up', () => app.setGuide(Stage.start), primary: true),
         if (!cloud && full) Btn('Set up Google Drive', () => openDrive(context), primary: true),
         Btn(cloud ? 'Change file' : full ? 'Use an existing file' : 'Open finance.json', d.chooseFile),
         if (cloud) Btn('Update now', d.sync),
         if (cloud) Btn(notInCloud(b) ? 'Move to Google Drive' : 'Other devices', () => openDrive(context)),
       ],
     ),
-    step(4, 'Battery', on[4] ? 'No limits on this app' : 'Set Sorted to not optimised, so your phone does not stop it.', [if (!on[4]) Btn('Open battery setting', () => d.ask('battery'))]),
+    step(4, 'Battery', on[4] ? 'No limits on this app' : batteryHelp(str(s, 'maker')).text, [if (!on[4]) Btn('Open battery setting', () => d.ask(batteryIn(str(s, 'maker'))))]),
     step(5, 'Daily reminder', !daily ? 'Off' : notify ? 'Every day at $at, to add missed payments and sort the day’s loose ones' : 'Set for $at. Allow notifications so it can show.', [
       if (daily && !notify) Btn('Allow notifications', () => d.ask('askPost'), primary: true),
       if (daily) Btn('Change time', () => d.ask('remindAt')),
@@ -166,35 +174,38 @@ List<Widget> _phone(BuildContext context) {
     ]),
   ];
   const notices = {'ask': 'Ask what a payment was for', 'limits': 'Warn when a budget is nearly used', 'newBill': 'Tell me when a card bill arrives', 'bills': 'Remind me of bills at 9 am', 'week': 'Weekly summary on Monday', 'payday': 'Tell me when my salary arrives', 'shared': 'Remind me if a shared cost has not come in'};
+  // Bank SMS is all it takes. The rest is worth having, the file first. Which apps matters only with their alerts.
+  final off = [for (final i in const [3, 2, 0, 1, 4, 5]) if (!on[i] && !(i == 2 && !b.reads) && !(i == 1 && !on[0]) && !(i == 4 && !on[0])) i];
   return [
     Panel(
       pad: true,
       child: Row(
         children: [
-          Ring([(rest == 0 ? l.good : l.primary, done / Book.stepCount)], size: 60, width: 8, child: Txt('$done/${Book.stepCount}', size: 14, weight: 600)),
+          Badge(b.reads ? Ico.ok : Ico.alert, b.reads ? l.good : l.warn, size: 52),
           const SizedBox(width: 16),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Txt(rest == 0 ? 'Everything is on' : '${many(rest, 'step')} left', size: 19, weight: 600), Txt.quiet(last > 0 ? 'Last alert read ${_when(b, last)}' : 'No alerts read yet')])),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Txt(b.reads ? 'Payments add themselves' : 'Payments do not add themselves yet', size: 19, weight: 600), Txt.quiet(last > 0 ? 'Last alert read ${_when(b, last)}' : 'No alerts read yet')])),
         ],
       ),
     ),
-    if (rest > 0) Panel(child: Column(children: [for (final (i, x) in steps.indexed) if (!on[i]) x])),
-    Fold('Steps that are on', right: '$done', pad: false, [for (final (i, x) in steps.indexed) if (on[i]) x]),
+    if (!on[2] && !b.reads) Panel(child: steps[2]),
+    if (off.isNotEmpty) Panel(title: 'Worth adding', child: Column(children: [for (final i in off) steps[i]])),
+    if (on.contains(true)) Fold('What is on', right: '${on.where((x) => x).length}', pad: false, [for (final (i, x) in steps.indexed) if (on[i]) x]),
     Fold('Notifications', right: notify ? null : 'not allowed yet', rightColor: l.warn, [for (final x in notices.entries) SwitchLine(x.value, yes(remind, x.key), (v) => d.ask('option', [x.key, v]))]),
     if (hidden.isNotEmpty)
       Panel(
         child: Line(
           lead: Badge(Ico.alert, l.warn),
           title: 'Android is hiding some alerts',
-          detail: 'From ${hidden.keys.map((p) => str(map(map(s, 'sources'), p), 'label', p)).join(', ')}. Android took them for login codes. The README has the one-time fix.',
-          wrap: true,
+          detail: 'See how to fix it',
+          onTap: () => openHidden(context),
         ),
       ),
   ];
 }
 
 class _Step extends StatelessWidget {
-  const _Step(this.number, this.done, this.title, this.text, this.buttons);
-  final int number;
+  const _Step(this.icon, this.done, this.title, this.text, this.buttons);
+  final Ico icon;
   final bool done;
   final String title, text;
   final List<Widget> buttons;
@@ -204,7 +215,7 @@ class _Step extends StatelessWidget {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Badge(done ? Ico.ok : null, done ? context.look.good : context.look.primary, letter: '$number', size: 34),
+        Badge(done ? Ico.ok : icon, done ? context.look.good : context.look.primary, size: 36),
         const SizedBox(width: 13),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Txt(title, weight: 550), Txt.quiet(text), if (buttons.isNotEmpty) Pills(buttons)])),
       ],
@@ -220,7 +231,7 @@ class _Apps extends StatefulWidget {
 }
 
 class _AppsState extends State<_Apps> {
-  static final _banks = RegExp('$bankWords' r'|imobile|\biris\b|canara|pnb|\bbob\b|axis|indus|vyom|\bau \b|fi money|\bjupiter\b|slice|\bkiwi\b|gpay|google pay|phonepe|paytm|\bcred\b|bhim|amazon pay|supermoney|navi', caseSensitive: false), _shared = RegExp(r'^(messages|messaging|sms|gmail|outlook|email|mail|truecaller)$', caseSensitive: false);
+  static final _shared = RegExp(r'^(messages|messaging|sms|gmail|outlook|email|mail|truecaller)$', caseSensitive: false);
   final text = TextEditingController();
   List<Json> apps = const [];
   @override
@@ -240,7 +251,7 @@ class _AppsState extends State<_Apps> {
   @override
   Widget build(BuildContext context) {
     final app = context.app, s = app.book.s, l = context.look, on = map(s, 'sources') ?? const {}, hidden = map(s, 'hidden') ?? const {}, t = text.text.toLowerCase();
-    int rank(Json a) => on.containsKey(a['pkg']) ? 0 : _banks.hasMatch(str(a, 'label')) ? 1 : _shared.hasMatch(str(a, 'label')) ? 2 : 3;
+    int rank(Json a) => on.containsKey(a['pkg']) ? 0 : payingApps.hasMatch(str(a, 'label')) ? 1 : _shared.hasMatch(str(a, 'label')) ? 2 : 3;
     final shown = sorted([for (final a in apps) if (t.isEmpty ? rank(a) < 3 : str(a, 'label').toLowerCase().contains(t)) a], (a, b) {
       final x = rank(a) - rank(b);
       return x != 0 ? x : str(a, 'label').toLowerCase().compareTo(str(b, 'label').toLowerCase());
@@ -253,7 +264,7 @@ class _AppsState extends State<_Apps> {
       if (shown.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Txt.quiet(t.isEmpty ? 'No bank apps found. Search for one above.' : 'No app with that name.')),
       for (final a in shown)
         () {
-          final pkg = str(a, 'pkg'), name = str(a, 'label'), bank = _banks.hasMatch(name), yes = on.containsKey(pkg), hid = hidden.containsKey(pkg);
+          final pkg = str(a, 'pkg'), name = str(a, 'label'), bank = payingApps.hasMatch(name), yes = on.containsKey(pkg), hid = hidden.containsKey(pkg);
           return Press(
             onTap: () => app.device.ask('source', [pkg, name, bank, !yes]),
             toggled: yes,
