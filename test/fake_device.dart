@@ -34,6 +34,7 @@ class FakeDevice extends Device {
   bool get linksFile => true;
   @override
   bool get hasReceipts => phone;
+  List<Json> upi = [{'pkg': 'pay.one', 'label': 'Bharat Pay'}, {'pkg': 'pay.two', 'label': 'Quick UPI'}, {'pkg': 'gone', 'label': 'Old Pay'}];
   String? text;
   void _file(String s) {
     text = s;
@@ -124,6 +125,8 @@ class FakeDevice extends Device {
   @override
   Future<dynamic> ask(String what, [List<Object?> args = const []]) async {
     asked.add(what);
+    if (what == 'openApp') return args.first != 'gone';
+    if (what == 'upiApps') return jsonEncode(upi);
     return what == 'apps' ? jsonEncode([for (final (p, n) in [('com.kotak', 'Kotak811'), ('com.hdfc', 'HDFC Bank'), ('com.msg', 'Messages'), ('com.game', 'Chess')]) {'pkg': p, 'label': n}]) : null;
   }
 }

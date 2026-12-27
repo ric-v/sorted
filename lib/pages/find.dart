@@ -11,6 +11,7 @@ import '../search.dart';
 import '../sheets/categories.dart';
 import '../sheets/drive.dart';
 import '../sheets/others.dart';
+import '../sheets/pay.dart';
 import '../sheets/payment.dart';
 import '../sheets/statements.dart';
 import '../ui.dart';
@@ -41,6 +42,7 @@ List<_Page> _pages(BuildContext c) {
     ('Tax', '80c regime itr capital gains deductions', Ico.shield, () => app.goPlan(Plan.tax)),
     ('Payments to sort', 'review category tag uncategorised', Ico.tag, () => app.go(Tab.review)),
     ('Add an expense', 'cash missing', Ico.plus, () => openPayment(c, null)),
+    if (c.act.device.captures) ('Pay with UPI', 'gpay google pay phonepe paytm bhim scan qr send money', Ico.phone, () => openPay(c)),
     ('Add a bill', 'due reminder', Ico.plus, () => openBill(c, null)),
     ('One-off payments', 'wedding house', Ico.star, () => app.openList(Filter(show: Group.oneOff.name))),
     ('Family', 'sent received', Ico.heart, () => app.openList(Filter(show: Group.family.name))),

@@ -371,8 +371,8 @@ class AndroidDevice extends LocalDevice {
   Future<dynamic> ask(String what, [List<Object?> args = const []]) async {
     bool on(int i) => args[i] == true;
     switch (what) {
-      case 'apps':
-        final l = await _phone.invokeListMethod<List<Object?>>('apps') ?? const [];
+      case 'apps' || 'upiApps':
+        final l = await _phone.invokeListMethod<List<Object?>>(what) ?? const [];
         return jsonEncode([for (final a in l) {'pkg': a[0], 'label': a[1]}]);
       case 'source':
         final app = args[0] as String;

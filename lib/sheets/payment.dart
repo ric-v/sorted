@@ -10,6 +10,7 @@ import '../look.dart';
 import '../parts.dart';
 import '../words.dart';
 import 'categories.dart';
+import 'pay.dart';
 import 'sheet.dart';
 
 /// A payment in a list.
@@ -185,6 +186,14 @@ class _PaymentState extends State<_Payment> {
         ),
         if (e != null && e.text.isNotEmpty)
           Container(margin: const EdgeInsets.only(top: 14), padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11), decoration: BoxDecoration(color: l.lift.withValues(alpha: .6), borderRadius: BorderRadius.circular(14)), child: Txt(e.text, size: 14, color: l.text2)),
+        if (e == null && context.act.device.captures)
+          Pills([
+            Btn('Pay with UPI', () {
+              final page = Navigator.of(context).context;
+              Navigator.pop(context);
+              openPay(page);
+            }, icon: Ico.phone),
+          ]),
         if (e == null) Field(label: 'Amount', text: amount, node: amountNode, hint: '₹0', number: true, big: true, focus: true, changed: (_) => setState(() {})),
         Field(label: e != null && !e.out ? 'From' : 'Paid to', text: payee, max: 80),
         const SizedBox(height: 14),

@@ -33,7 +33,10 @@ final class Phone {
             case "smsBody": return smsBody(number(a, 0));
             case "readFile": return readFile(Uri.parse(text(a, 0)), yes(a, 1));
             case "writeFile": writeFile(Uri.parse(text(a, 0)), (byte[]) a.get(1), yes(a, 2)); return null;
-            case "apps": return apps();
+            case "apps": return apps(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER));
+            // Apps that can pay by UPI. They are only opened: no payment is handed to them.
+            case "upiApps": return apps(new Intent(Intent.ACTION_VIEW, Uri.parse("upi://pay")));
+            case "openApp": return openApp(text(a, 0));
             case "receipt": return Receipts.read(c, text(a, 0));
             case "dropReceipt": Receipts.remove(c, text(a, 0)); return null;
             case "note": return note(text(a, 0));
@@ -137,9 +140,14 @@ final class Phone {
     }
 
     /** The apps with an icon on this phone, to choose from. */
-    private List<Object> apps() {
+    private boolean openApp(String app) {
+        Intent i = c.getPackageManager().getLaunchIntentForPackage(app);
+        if (i == null) return false;
+        try { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; } catch (RuntimeException e) { return false; }
+    }
+    private List<Object> apps(Intent which) {
         List<Object> out = new ArrayList<Object>(); PackageManager pm = c.getPackageManager(); Set<String> seen = new HashSet<String>();
-        for (ResolveInfo r : pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)) {
+        for (ResolveInfo r : pm.queryIntentActivities(which, 0)) {
             String p = r.activityInfo.packageName;
             if (!p.equals(c.getPackageName()) && seen.add(p)) out.add(Arrays.asList(p, String.valueOf(r.activityInfo.applicationInfo.loadLabel(pm))));
         }

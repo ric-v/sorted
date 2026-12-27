@@ -12,6 +12,7 @@ import 'package:sorted/pages/home.dart';
 import 'package:sorted/parts.dart';
 import 'package:sorted/sheets/categories.dart';
 import 'package:sorted/sheets/others.dart';
+import 'package:sorted/sheets/pay.dart';
 import 'package:sorted/sheets/payment.dart';
 import 'package:sorted/sheets/statements.dart';
 import 'package:sorted/shell.dart';
@@ -541,5 +542,34 @@ void main() {
     await tap(t, find.text('September 2026'));
     await tap(t, find.text('This month'));
     expect(app.month, now);
+  });
+
+  testWidgets('paying opens the UPI app and shows the payment afterwards', (t) async {
+    final d = FakeDevice(phone: true, extra: {'smsOn': true});
+    await start(t, d);
+    openPayment(at(t), null);
+    await t.pumpAndSettle();
+    await shot(t, 'add-expense');
+    await tap(t, find.text('Pay with UPI'));
+    await shot(t, 'pay-apps');
+    await tap(t, find.text('Old Pay'));
+    expect(find.text('Old Pay could not be opened.'), findsOneWidget);
+    await tap(t, find.text('Quick UPI'));
+    expect((d.asked.last, d.notes['upiApp']), ('openApp', 'pay.two'));
+    await shot(t, 'pay-waiting');
+    await d.add({'payee': 'Corner Tea', 'amount': 40, 'category': '', 'account': 'Kotak', 'note': '', 'tags': '', 'split': []});
+    await t.pumpAndSettle();
+    expect(find.text('Recorded'), findsOneWidget);
+    expect(find.text('Corner Tea'), findsWidgets);
+    await shot(t, 'pay-recorded');
+    await tap(t, find.text('Pay again'));
+    expect(find.text('Used last'), findsOneWidget);
+
+    Navigator.of(at(t)).popUntil((r) => r.isFirst);
+    await t.pumpAndSettle();
+    d.upi = [];
+    openPay(at(t));
+    await t.pumpAndSettle();
+    expect(find.text('No UPI app found'), findsOneWidget);
   });
 }
