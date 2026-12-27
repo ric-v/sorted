@@ -14,6 +14,7 @@ import '../core/statement.dart' show Statement, Row;
 import '../core/tables.dart' show StatementProblem, isPdf;
 import '../core/wording.dart' show readWording;
 import '../device/device.dart' show Picked;
+import '../device/ocr.dart' show isPicture;
 import '../device/statements.dart';
 import '../icons.dart';
 import '../look.dart';
@@ -58,7 +59,7 @@ class StatementsPanel extends StatelessWidget {
       children: [
         ui.Row(children: [Badge(Ico.list, context.look.primary), const SizedBox(width: 13), const Expanded(child: Txt('Add your statements', size: 19, weight: 600))]),
         const SizedBox(height: 8),
-        const Txt.quiet('Your past payments and exact totals, from the statements of your banks and credit cards. PDF, Excel and CSV work, and you can choose several files at once. Reports of your investments go in here too.', size: 15),
+        const Txt.quiet('Your past payments and exact totals, from the statements of your banks and credit cards. PDF, Excel and CSV work, and on Android scans and photos too. You can choose several files at once. Reports of your investments go in here too.', size: 15),
         Pills([Btn('Choose statements', () => openStatements(context), primary: true)]),
         if (context.act.device.captures) const Note(severalFiles),
         const Note(_privacy, line: 'What happens with the file'),
@@ -86,7 +87,10 @@ class _File {
   String wrong = '', account = '', password = '';
 
   /// Its columns can be matched by hand.
-  late final bool table = !isPdf(bytes);
+  late final bool table = !isPdf(bytes) && !isPicture(bytes);
+
+  /// Read from pictures of the pages.
+  bool scanned = false;
   Statement? s;
 
   /// A report on investments, instead of payments.
@@ -154,6 +158,7 @@ class _StatementsState extends State<_Statements> {
         setState(() {
           f.s = r.statement;
           f.report = r.report;
+          f.scanned = r.scanned;
           f.year = r.report?.results.firstOrNull?.year ?? '';
           f.read = true;
           f.locked = false;
@@ -403,6 +408,7 @@ class _StatementsState extends State<_Statements> {
         Fact(r.card ? 'Paid and refunded' : 'Money in', r0(r.into), detail: many(r.rows.where((x) => !x.out!).length, 'payment')),
         if (!r.card && r.closing != null) Fact('Balance at the end', r0(r.closing!)),
       ]),
+      if (f.scanned) const Note('This file has pictures of the pages, so a digit can be read wrong. Look through what was read before you add it.', line: 'Read from pictures: check it', inset: 4),
       Padding(
         padding: const EdgeInsets.only(top: 10),
         child: ui.Row(
@@ -498,6 +504,7 @@ class _StatementsState extends State<_Statements> {
           ],
         ),
       ),
+      if (f.scanned) const Note('This file has pictures of the pages, so a digit can be read wrong. Look through what was read before you add it.', line: 'Read from pictures: check it', inset: 4),
       if (r.rate != null) ...[
         const SizedBox(height: 14),
         Field(label: 'Rupees for a dollar', text: f.rate, number: true, changed: (v) {

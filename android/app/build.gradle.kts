@@ -72,3 +72,8 @@ if (id != "app.sorted") {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Reads scanned statements on the phone. The model is in the app.
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+}

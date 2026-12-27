@@ -1,5 +1,6 @@
 import 'dart:ffi';
 import 'dart:isolate';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
@@ -7,6 +8,37 @@ import 'package:pdfium_flutter/pdfium_flutter.dart';
 
 import '../core/statement.dart';
 import '../core/tables.dart';
+
+/// A page as a picture, with four bytes for each point. Null when the PDF has no such page.
+Future<({Uint8List data, int w, int h})?> drawPage(Uint8List b, String password, int page) => Isolate.run(() {
+  final pdf = pdfiumBindings..FPDF_InitLibrary();
+  return using((a) {
+    final data = a<Uint8>(b.length)..asTypedList(b.length).setAll(0, b);
+    final doc = pdf.FPDF_LoadMemDocument(data.cast(), b.length, password.isEmpty ? nullptr : password.toNativeUtf8(allocator: a).cast());
+    if (doc == nullptr) return null;
+    try {
+      final p = page < pdf.FPDF_GetPageCount(doc) ? pdf.FPDF_LoadPage(doc, page) : nullptr;
+      if (p == nullptr) return null;
+      // About 220 dots an inch, which is enough for small print.
+      final wide = pdf.FPDF_GetPageWidthF(p), high = pdf.FPDF_GetPageHeightF(p), by = min(220 / 72, 3600 / max(wide, high)), w = (wide * by).round(), h = (high * by).round();
+      final m = pdf.FPDFBitmap_Create(w, h, 0);
+      try {
+        pdf.FPDFBitmap_FillRect(m, 0, 0, w, h, 0xffffffff);
+        pdf.FPDF_RenderPageBitmap(m, p, 0, 0, w, h, 0, FPDF_REVERSE_BYTE_ORDER);
+        final out = Uint8List.fromList(pdf.FPDFBitmap_GetBuffer(m).cast<Uint8>().asTypedList(w * h * 4));
+        for (var i = 3; i < out.length; i += 4) {
+          out[i] = 255;
+        }
+        return (data: out, w: w, h: h);
+      } finally {
+        pdf.FPDFBitmap_Destroy(m);
+        pdf.FPDF_ClosePage(p);
+      }
+    } finally {
+      pdf.FPDF_CloseDocument(doc);
+    }
+  });
+});
 
 /// The text of a PDF with the place of every letter. It runs away from the screens, and on this device only.
 Future<List<TextLine>> readPdf(Uint8List b, String password) async {

@@ -5,18 +5,25 @@ import '../core/invest.dart';
 import '../core/savings.dart';
 import '../core/statement.dart';
 import '../core/tables.dart';
+import 'ocr.dart';
 import 'pdf.dart';
 
 /// What a file turned out to be: a bank or card statement, or a report on investments.
-typedef Found = ({Statement? statement, Report? report});
+/// [scanned] is true when it was read from pictures, where a letter can be read wrong.
+typedef Found = ({Statement? statement, Report? report, bool scanned});
 
 /// Reads a file on this device. Throws a [StatementProblem] with what to do when that is not possible.
 Future<Found> readFile(Uint8List b, String password, String today, {String name = '', List<ColumnMap> maps = const []}) async {
   Found found;
-  if (isPdf(b)) {
-    final lines = await readPdf(b, password);
-    if (lines.isEmpty) throw const StatementProblem('This PDF holds only pictures of the pages, such as a scan. Download the statement from your bank’s app or website instead.');
-    found = await compute<(List<TextLine>, String), Found>(_fromLines, (lines, today));
+  if (isPdf(b) || isPicture(b)) {
+    var lines = isPicture(b) ? const <TextLine>[] : await readPdf(b, password), scanned = false;
+    if (lines.length < 5) {
+      if (readLetters == null) throw const StatementProblem('This file holds only pictures of the pages, such as a scan. Sorted can read those on Android. Or download the statement from your bank’s app or website.');
+      lines = await _scan(b, password);
+      scanned = true;
+      if (lines.isEmpty) throw const StatementProblem('No text could be read in the pictures of this file. Try a sharper scan, or download the statement from your bank’s app or website.');
+    }
+    found = await compute<(List<TextLine>, String, bool), Found>(_fromLines, (lines, today, scanned));
   } else {
     found = await compute<(Uint8List, String, String, String, List<ColumnMap>), Found>(_fromSheet, (b, today, name, password, maps));
   }
@@ -32,10 +39,23 @@ Future<List<List<String>>> readRows(Uint8List b, String password) => compute<(Ui
 
 Found _fromSheet((Uint8List, String, String, String, List<ColumnMap>) x) {
   final rows = withColumns(readTable(x.$1, sheets: true, password: x.$4), x.$5), r = fromRows(rows, x.$2, file: x.$3);
-  return (statement: r != null ? null : fromTable([for (final r in rows) if (r.firstOrNull != sheetMark) r], x.$2), report: r);
+  return (statement: r != null ? null : fromTable([for (final r in rows) if (r.firstOrNull != sheetMark) r], x.$2), report: r, scanned: false);
 }
 
-Found _fromLines((List<TextLine>, String) x) {
+/// A long scan takes some seconds for each page.
+const _mostPages = 40;
+Future<List<TextLine>> _scan(Uint8List b, String password) async {
+  if (isPicture(b)) return linesInPicture(b, 0, 0, 0);
+  final out = <TextLine>[];
+  for (var i = 0; i < _mostPages; i++) {
+    final p = await drawPage(b, password, i);
+    if (p == null) break;
+    out.addAll(await linesInPicture(p.data, p.w, p.h, i));
+  }
+  return out;
+}
+
+Found _fromLines((List<TextLine>, String, bool) x) {
   final r = fromCas(x.$1, x.$2) ?? fromSavings(x.$1, x.$2);
-  return (statement: r != null ? null : fromPages(x.$1, x.$2), report: r);
+  return (statement: r != null ? null : fromPages(x.$1, x.$2), report: r, scanned: x.$3);
 }

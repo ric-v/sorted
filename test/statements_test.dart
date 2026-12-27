@@ -12,6 +12,7 @@ import 'package:sorted/core/locked_sheet.dart';
 import 'package:sorted/core/statement.dart';
 import 'package:sorted/core/tables.dart';
 import 'package:sorted/core/wording.dart';
+import 'package:sorted/device/ocr.dart';
 import 'package:sorted/device/statements.dart';
 
 /// Reads made-up statements in the layouts of Indian banks, and adds them to a new file.
@@ -84,6 +85,27 @@ void main() {
     final h = ColumnMap('thing|how many|worth now', {0: 'Name', 1: 'Quantity', 2: 'Current value'});
     final r = (await readFile(_text(held), '', today, maps: [h])).report!;
     expect([for (final x in r.holdings) (x.name, x.units)], [('Acme Widgets', 10), ('Bolt Works', 4)]);
+  });
+
+  test('scans and photos are read by their letters', () async {
+    const text = 'State Bank of India\nAccount Number  00000012345671234\nTxn Date      Description        Debit       Credit       Balance\n01/09/2026    MEERA STORES       450.50                   49,549.50\n30/09/2026    ACME WIDGETS                   60,000.00    1,09,549.50\n02/10/2026    CORNER CAFE        320.00                   1,09,229.50';
+    final sizes = <(int, int)>[];
+    final before = readLetters;
+    addTearDown(() => readLetters = before);
+    readLetters = null;
+    await expectLater(readFile(_file('scan.png'), '', today), throwsA(isA<StatementProblem>().having((e) => e.text, 'text', contains('only pictures'))));
+    readLetters = (data, w, h) async {
+      sizes.add((w, h));
+      if (w > 0) expect(data.length, w * h * 4);
+      return [for (final (y, l) in text.split('\n').indexed) for (var x = 0; x < l.length; x++) if (l[x] != ' ') ...[l.codeUnitAt(x), x * 10, x * 10 + 10, y * 22, y * 22 + 16]];
+    };
+    for (final n in ['scan.png', 'scan.pdf']) {
+      final f = await readFile(_file(n), '', today);
+      expect(f.scanned, true);
+      expect([for (final r in f.statement!.rows) (r.day, r.signed)], [('2026-09-01', -45050), ('2026-09-30', 6000000), ('2026-10-02', -32000)], reason: n);
+    }
+    // A picture goes as it is, a page of a PDF is drawn first.
+    expect((sizes.first, sizes.last.$1 > 100), ((0, 0), true));
   });
 
   test('passwords and files that are no statement', () async {

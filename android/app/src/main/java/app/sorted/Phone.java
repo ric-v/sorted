@@ -38,6 +38,7 @@ final class Phone {
             case "upiApps": return apps(new Intent(Intent.ACTION_VIEW, Uri.parse("upi://pay")));
             case "shareText": return shareText(text(a, 0));
             case "openApp": return openApp(text(a, 0));
+            case "letters": return Letters.read((byte[]) a.get(0), (int) number(a, 1), (int) number(a, 2));
             case "receipt": return Receipts.read(c, text(a, 0));
             case "dropReceipt": Receipts.remove(c, text(a, 0)); return null;
             case "note": return note(text(a, 0));
