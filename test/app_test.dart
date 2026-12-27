@@ -471,6 +471,36 @@ void main() {
     expect(app.book.through, isEmpty);
   });
 
+  testWidgets('columns nobody knows can be matched once', (t) async {
+    (String, String, Uint8List) made(String n, String v) => (n, v, Uint8List.fromList(v.codeUnits));
+    final one = made('co-op.csv', 'Kundan Co-op\nWhen,Tale,Gone,Came\n01/12/2026,MEERA STORES,450.50,\n05/12/2026,ACME WIDGETS,,"60,000.00"\n09/12/2026,CORNER CAFE,320.00,'), two = made('co-op 2.csv', 'When,Tale,Gone,Came\n11/12/2026,BOOK HOUSE,99.00,');
+    final d = FakeDevice(file: false, phone: true)..picked = [(name: one.$1, bytes: one.$3)], app = await start(t, d);
+    await t.runAsync(d.startFresh);
+    app.goPlan(Plan.wealth);
+    await t.pumpAndSettle();
+    await tap(t, find.text('Choose files'));
+    await settle(t, find.text('Match the columns'));
+    await shot(t, 'columns-ask');
+    await tap(t, find.text('Match the columns'));
+    await settle(t, find.text('What is in each column?'));
+    await shot(t, 'columns-0');
+    await tap(t, find.text('Gone'));
+    await shot(t, 'columns-1');
+    await tap(t, find.text('Money out'));
+    await tap(t, find.text('Came'));
+    await tap(t, find.text('Money in'));
+    await shot(t, 'columns-2');
+    await tap(t, find.text('Read the file'));
+    await settle(t, find.text('Something is in the wrong place'));
+    await through(t, 'columns-read');
+    d.picked = [(name: two.$1, bytes: two.$3)];
+    await tap(t, find.text('Add more files'));
+    await settled(t);
+    // The second file of this kind is read without asking.
+    expect(find.text('Match the columns'), findsNothing);
+    await shot(t, 'columns-both');
+  });
+
   testWidgets('investments come in from an account statement and a broker report', (t) async {
     const report = 'Client ID,AB1234\nTradewise Exits from 2026-04-01 to 2026-12-24\nF&O\nSymbol,Entry Date,Exit Date,Quantity,Buy Value,Sell Value,Profit,Brokerage\nNIFTY2651424000CE,2026-05-05,2026-05-07,75,7500,9000,1500,40';
     final d = FakeDevice(file: false, phone: true)..picked = [file('cas.pdf')], app = await start(t, d);

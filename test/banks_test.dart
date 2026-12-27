@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sorted/core/banks.dart';
+import 'package:sorted/core/finance_file.dart';
 import 'package:sorted/core/intake.dart';
+import 'package:sorted/core/json.dart';
 import 'package:sorted/core/ledger.dart';
 import 'package:sorted/core/parser.dart';
 import 'package:sorted/core/statement.dart';
@@ -151,6 +153,25 @@ void main() {
       expect(l.entries.single['account'], 'HDFC card');
       expect(hdfc('Spent Rs.15 On HDFC Bank Card 4444 At TEA On 2026-12-21:10:11:12.'), 'HDFC card');
       expect(hdfc('Spent Rs.16 On HDFC Bank Card 3333 At TEA On 2026-12-21:10:11:12.'), 'HDFC card');
+    });
+    test('card payments in other currencies are kept with a guess in rupees, and meet their statement', () {
+      (String, int, String) read(String body) {
+        final r = parse(false, 'SMS', 'AX-ICICIB-S', body);
+        return (r.foreign, r.paise, r.payee);
+      }
+
+      expect(read('USD 12.50 spent using ICICI Bank Card XX1234 on 20-Dec-26 on SOMESHOP.COM. Avl Limit: INR 1,23,456.00.'), ('USD 12.50', 120625, 'SOMESHOP'));
+      expect(read(r'You have spent $20.00 on your ICICI Bank Card XX1234 at SOMESHOP on 20-Dec-26.').$1, 'USD 20.00');
+      expect(read('ICICI Bank Card XX1234 was charged for 1,500 JPY at TOKYO TEA on 20-Dec-26.').$2, 90000);
+      expect(read('Rs.1,150.00 spent on ICICI Bank Card XX1234 at SOMESHOP for USD 12.00 on 20-Dec-26').$1, '');
+      hdfc('Spent USD 10 On HDFC Bank Card 3333 At SOMESHOP On 2026-12-20:10:11:12.');
+      final e = l.entries.single;
+      expect((e['fx'], e['paise'], e['account']), ('USD 10', 96500, 'HDFC card'));
+      Json row(int paise) => {'rows': [['st-1', dayOf(dayNumber(dayAt(e['at'] as int)) + 2), 'HDFC card', 'SOMESHOP', -paise, 'Shopping']], 'used': []};
+      expect(StatementIndex(row(93871)).match(l.entries), {e['id']: 'st-1'});
+      expect(StatementIndex(row(80000)).match(l.entries), isEmpty);
+      l.edit(e['id'] as String, {'paise': 93900}, false, at);
+      expect((e['paise'], e['fxSure']), (93900, true));
     });
     test('one payment told with and without the number is one', () {
       hdfc('Sent Rs.10.00\nFrom HDFC Bank A/C *1111\nTo TEA\nOn 20/12/26\nRef 634512345671');

@@ -28,7 +28,7 @@ class PaymentLine extends StatelessWidget {
     return Line(
       lead: Badge(icon, color),
       title: e.payee.isNotEmpty ? plainName(e.payee) : e.out ? 'Unknown payee' : 'Money received',
-      detail: m.isNotEmpty ? m : detail ?? [shortName(e.category), e.account, for (final t in e.tagList) '#$t', if (e.owed > 0) 'your part ${r0(e.mine)}'].where((s) => s.isNotEmpty).join(' · '),
+      detail: m.isNotEmpty ? m : detail ?? [if (e.foreign.isNotEmpty) 'about, ${e.foreign}', shortName(e.category), e.account, for (final t in e.tagList) '#$t', if (e.owed > 0) 'your part ${r0(e.mine)}'].where((s) => s.isNotEmpty).join(' · '),
       detailColor: m.isNotEmpty ? l.warn : null,
       value: rs(e.paise, e.out ? '' : '+'),
       valueColor: !e.out ? l.good : e.counts ? null : l.quiet,
@@ -190,7 +190,7 @@ class _PaymentState extends State<_Payment> {
     }
     // An uncategorised payment passes its new category on, which counts what it changes and can be undone.
     final passes = e!.out && remember && App.passesOn(category) && category != e!.category && (e!.category.isEmpty || e!.category == loose), rule = remember && !passes;
-    final ok = await app.device.edit(e!.id, e!.onStatement ? {...e!.toEdit(), ...x, 'account': e!.account} : {...x, 'status': 'ok', 'spending': spending}, remember: rule);
+    final ok = await app.device.edit(e!.id, e!.onStatement ? {...e!.toEdit(), ...x, 'account': e!.account} : {...x, 'status': 'ok', 'spending': spending, if (e!.foreign.isNotEmpty && (amountOf(amount.text) ?? 0) > 0) 'paise': (amountOf(amount.text)! * 100).round()}, remember: rule);
     if (!ok) return;
     if (category.isNotEmpty) await app.device.markSorted(e!.id);
     nav.pop();
@@ -210,6 +210,10 @@ class _PaymentState extends State<_Payment> {
         ),
         if (e != null && e.text.isNotEmpty)
           Container(margin: const EdgeInsets.only(top: 14), padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11), decoration: BoxDecoration(color: l.lift.withValues(alpha: .6), borderRadius: BorderRadius.circular(14)), child: Txt(e.text, size: 14, color: l.text2)),
+        if (e != null && e.foreign.isNotEmpty) ...[
+          Field(label: 'Amount in rupees', text: amount, node: amountNode, hint: rs(e.paise), number: true),
+          Note('This was ${e.foreign}. The amount in rupees is a guess until your card statement is in. You can type the right one here.', line: 'Why the amount is only about right', inset: 4),
+        ],
         if (e == null)
           Pills([
             if (context.act.device.captures) Btn('Pay with UPI', () => _instead(openPay), icon: Ico.phone),

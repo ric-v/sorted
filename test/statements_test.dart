@@ -3,10 +3,12 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sorted/core/columns.dart';
 import 'package:sorted/core/finance_file.dart';
 import 'package:sorted/core/imports.dart';
 import 'package:sorted/core/json.dart';
 import 'package:sorted/core/ledger.dart';
+import 'package:sorted/core/locked_sheet.dart';
 import 'package:sorted/core/statement.dart';
 import 'package:sorted/core/tables.dart';
 import 'package:sorted/core/wording.dart';
@@ -53,6 +55,35 @@ void main() {
       expect((s.checked, s.doubts.length, s.card), (true, 0, n.endsWith('card')), reason: n);
       expect(s.bank, isNotNull, reason: n);
     }
+  });
+
+  test('Excel files with a password', () async {
+    final wrong = throwsA(isA<StatementProblem>().having((e) => e.locked, 'locked', true));
+    await expectLater(readStatement(_file('locked.xlsx'), '', today), wrong);
+    await expectLater(readStatement(_file('locked.xlsx'), 'ASHA9999', today), wrong);
+    same(await readStatement(_file('locked.xlsx'), 'ASHA1234', today));
+    // The older kind of lock, made with another program.
+    final info = base64.decode('BAACACQAAACMAAAAJAAAAAAAAAAOZgAABIAAAIAAAAAYAAAAAAAAAAAAAABNAGkAYwByAG8AcwBvAGYAdAAgAEUAbgBoAGEAbgBjAGUAZAAgAFIAUwBBACAAYQBuAGQAIABBAEUAUwAgAEMAcgB5AHAAdABvAGcAcgBhAHAAaABpAGMAIABQAHIAbwB2AGkAZABlAHIAAAAQAAAAAAECAwQFBgcICQoLDA0OD42b0XWwG+Z4Y7TPPiuW48QUAAAAtFKJEAUlgLSj75XM9kG8wj6KFKy4q9aVjWV2PBDCRPE='), body = base64.decode('HAAAAAAAAAAyeX35ImuPseoem5LOnHE3tB+Gkz1cm0uBhCym1wjPfQ==');
+    expect(utf8.decode(unlockSheet(info, body, 'ASHA1234')), 'Date,Details,Amount and more');
+    expect(() => unlockSheet(info, body, 'asha1234'), wrong);
+  });
+
+  test('columns that you matched yourself are read and remembered', () async {
+    const odd = 'Kundan Co-op\nWhen,Tale,Gone,Came\n01/09/2026,MEERA STORES,450.50,\n30/09/2026,ACME WIDGETS,,"60,000.00"\n02/10/2026,CORNER CAFE,320.00,\n';
+    await expectLater(readFile(_text(odd), '', today), throwsA(isA<StatementProblem>()));
+    final rows = await readRows(_text(odd), ''), at = guessHead(rows)!;
+    expect(rows[at].first, 'When');
+    final m = ColumnMap(headOf(rows[at]), {0: 'Date', 1: 'Details', 2: 'Money out', 3: 'Money in'});
+    expect(m.enough, true);
+    final kept = ColumnMap.from(jsonDecode(jsonEncode(m.toJson())))!;
+    final s = (await readFile(_text(odd), '', today, maps: [kept])).statement!;
+    expect([for (final r in s.rows) (r.day, r.signed)], [('2026-09-01', -45050), ('2026-09-30', 6000000), ('2026-10-02', -32000)]);
+    // Another file is not touched by it.
+    same((await readFile(_text(csv), '', today, maps: [kept])).statement!);
+    const held = 'Thing,How many,Worth now\nAcme Widgets,10,"1,500.00"\nBolt Works,4,"2,000.00"\n';
+    final h = ColumnMap('thing|how many|worth now', {0: 'Name', 1: 'Quantity', 2: 'Current value'});
+    final r = (await readFile(_text(held), '', today, maps: [h])).report!;
+    expect([for (final x in r.holdings) (x.name, x.units)], [('Acme Widgets', 10), ('Bolt Works', 4)]);
   });
 
   test('passwords and files that are no statement', () async {

@@ -192,7 +192,7 @@ class Ledger {
     } else {
       match = <String, dynamic>{
         'id': newId(), 'at': when, 'paise': r.paise, 'out': r.out, 'payee': r.payee, 'account': r.account, 'ref': r.ref, 'spending': r.spending,
-        'category': r.spending ? guess(r.payee, r.category) : r.category, 'status': r.kind == Kind.unsure ? 'unsure' : 'ok', 'text': r.text, 'note': '', if (r.number.isNotEmpty) 'no': r.number,
+        'category': r.spending ? guess(r.payee, r.category) : r.category, 'status': r.kind == Kind.unsure ? 'unsure' : 'ok', 'text': r.text, 'note': '', if (r.number.isNotEmpty) 'no': r.number, if (r.foreign.isNotEmpty) 'fx': r.foreign,
         'src': [source],
       };
       (d['entries'] as List).add(match);
@@ -248,6 +248,11 @@ class Ledger {
     if (x.containsKey('category') && old.isNotEmpty && !e.containsKey('first') && old != x['category']) e['first'] = old;
     for (final k in ['payee', 'account', 'category', 'note', 'status', 'tags', 'split', 'spending']) {
       if (x.containsKey(k)) e[k] = x[k];
+    }
+    // Only the guess for a payment in another currency can be corrected.
+    if (str(e, 'fx').isNotEmpty && whole(x, 'paise') > 0 && x['paise'] != e['paise']) {
+      e['paise'] = whole(x, 'paise');
+      e['fxSure'] = true;
     }
     e['edited'] = true;
     touch(e, now);

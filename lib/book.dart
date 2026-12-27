@@ -41,8 +41,11 @@ enum Group { spending, oneOff, moneyIn, investing, family, transfer }
 
 /// One payment as the screens show it.
 class Entry {
-  Entry({required this.id, required this.day, required this.at, required this.paise, required this.out, required this.payee, required this.was, required this.account, required this.category, this.from = '', this.updated = 0, this.note = '', this.tags = '', this.split = const [], this.status = 'ok', this.text = '', this.onStatement = false, this.spending = true, this.byHand = false, this.touched = false});
+  Entry({required this.id, required this.day, required this.at, required this.paise, required this.out, required this.payee, required this.was, required this.account, required this.category, this.from = '', this.updated = 0, this.note = '', this.tags = '', this.split = const [], this.status = 'ok', this.text = '', this.onStatement = false, this.spending = true, this.byHand = false, this.touched = false, this.foreign = ''});
   final String id, day, was, account, from, status, text;
+
+  /// The amount in another currency. [paise] is a guess until the statement or you say it.
+  final String foreign;
   final int at, paise, updated;
   final bool out, onStatement, spending, byHand, touched;
   String payee, category, note, tags;
@@ -170,7 +173,7 @@ class Book {
     }
     for (final x in (list(s, 'entries') ?? const []).cast<Json>()) {
       if (x['status'] == 'ignored') continue;
-      final e = Entry(id: str(x, 'id'), day: dayAt(whole(x, 'at')), at: whole(x, 'at'), paise: whole(x, 'paise'), out: yes(x, 'out'), payee: str(x, 'payee'), was: str(x, 'payee'), account: str(x, 'account'), category: str(x, 'category'), note: str(x, 'note'), tags: str(x, 'tags'), split: list(x, 'split') ?? const [], status: str(x, 'status'), text: str(x, 'text'), spending: yes(x, 'spending'), byHand: yes(x, 'manual'), touched: yes(x, 'edited') || yes(x, 'manual'));
+      final e = Entry(id: str(x, 'id'), day: dayAt(whole(x, 'at')), at: whole(x, 'at'), paise: whole(x, 'paise'), out: yes(x, 'out'), payee: str(x, 'payee'), was: str(x, 'payee'), account: str(x, 'account'), category: str(x, 'category'), note: str(x, 'note'), tags: str(x, 'tags'), split: list(x, 'split') ?? const [], status: str(x, 'status'), text: str(x, 'text'), spending: yes(x, 'spending'), byHand: yes(x, 'manual'), touched: yes(x, 'edited') || yes(x, 'manual'), foreign: yes(x, 'fxSure') ? '' : str(x, 'fx'));
       final m = by[dup[e.id]];
       if (m == null) {
         rows.add(e);

@@ -11,7 +11,7 @@ import '../core/invest.dart';
 import '../core/json.dart';
 import '../core/ledger.dart' show keyOf;
 import '../core/statement.dart' show Statement, Row;
-import '../core/tables.dart' show StatementProblem;
+import '../core/tables.dart' show StatementProblem, isPdf;
 import '../core/wording.dart' show readWording;
 import '../device/device.dart' show Picked;
 import '../device/statements.dart';
@@ -22,6 +22,7 @@ import '../parts.dart';
 import '../ui.dart' hide Row;
 import '../ui.dart' as ui show Row;
 import '../words.dart';
+import 'columns.dart';
 import 'payment.dart' show openPayment;
 import 'sheet.dart';
 
@@ -82,7 +83,10 @@ class _File {
 
   /// You looked at the lines that do not fit and found them right.
   bool seen = false;
-  String wrong = '', account = '';
+  String wrong = '', account = '', password = '';
+
+  /// Its columns can be matched by hand.
+  late final bool table = !isPdf(bytes);
   Statement? s;
 
   /// A report on investments, instead of payments.
@@ -140,8 +144,9 @@ class _StatementsState extends State<_Statements> {
     StatementProblem? problem;
     for (final p in passwords) {
       try {
-        final r = await readFile(f.bytes, p, today, name: f.name);
+        final r = await readFile(f.bytes, p, today, name: f.name, maps: savedColumns(context));
         if (!mounted) return false;
+        f.password = p;
         if (p.isNotEmpty && !_worked.contains(p)) _worked.add(p);
         setState(() {
           f.s = r.statement;
@@ -186,6 +191,24 @@ class _StatementsState extends State<_Statements> {
       }
     }
     if (mounted) setState(() => busy = '');
+  }
+
+  /// Lets you say what the columns are, and reads the file again.
+  Future<void> _match(_File f) async {
+    List<List<String>> rows;
+    try {
+      rows = await readRows(f.bytes, f.password);
+    } catch (_) {
+      rows = const [];
+    }
+    if (!mounted || rows.length < 2) return;
+    final m = await openColumns(context, f.name, rows);
+    if (!mounted || m == null) return;
+    f
+      ..s = null
+      ..report = null
+      ..seen = false;
+    await _read(f, [f.password]);
   }
 
   Future<void> _more() async {
@@ -306,7 +329,7 @@ class _StatementsState extends State<_Statements> {
           ? _check(context, f)
           : f.locked
           ? _lock(context, f)
-          : [SheetTop('This one did not work', above: f.name), const SizedBox(height: 12), Txt(f.wrong, size: 15), Two(files.length > 1 ? Btn('Back', () => setState(_toList), wide: true) : Btn('Choose another', _more, wide: true), Btn(files.length > 1 ? 'Leave it out' : 'Close', () => _remove(f), wide: true))],
+          : [SheetTop('This one did not work', above: f.name), const SizedBox(height: 12), Txt(f.wrong, size: 15), if (f.table) ...[const Note('If it is the right file, show Sorted which column has the date and which the amount.', line: 'It is the right file', inset: 4), Pills([Btn('Match the columns', () => _match(f), icon: Ico.list)])], Two(files.length > 1 ? Btn('Back', () => setState(_toList), wide: true) : Btn('Choose another', _more, wide: true), Btn(files.length > 1 ? 'Leave it out' : 'Close', () => _remove(f), wide: true))],
     );
   }
 
@@ -410,6 +433,7 @@ class _StatementsState extends State<_Statements> {
       ],
       Fold('Payments read', right: '${r.rows.length}', pad: false, [
         for (final x in r.rows.take(_most)) _line(context, f, x),
+        if (f.table) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Link('Something is in the wrong place', () => _match(f))),
         if (r.rows.length > _most) Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 14), child: Txt.quiet('and ${r.rows.length - _most} more')),
       ]),
       const Note(_privacy, line: 'What happens with the file', inset: 4),
@@ -492,6 +516,7 @@ class _StatementsState extends State<_Statements> {
       if (r.holdings.isNotEmpty)
         Fold('What was read', right: '${r.holdings.length}', [
           Facts([for (final h in sorted(r.holdings, (a, b) => b.value.compareTo(a.value)).take(_most)) Fact(h.name, r0(h.value * 100), detail: h.units == 0 ? h.type : '${unitsText(h.units)} ${h.asset == funds ? 'units' : 'held'}')]),
+          if (f.table) Link('Something is in the wrong place', () => _match(f)),
           if (r.holdings.length > _most) Txt.quiet('and ${r.holdings.length - _most} more'),
         ]),
       const Note(_privacy, line: 'What happens with the file', inset: 4),

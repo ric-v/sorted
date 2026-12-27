@@ -360,7 +360,7 @@ Report? fromRows(List<List<String>> cells, String today, {String file = ''}) {
       continue;
     }
     final roles = r.map(_role).toList(), has = roles.toSet();
-    final owns = has.contains(_Is.units) && (has.contains(_Is.average) || has.contains(_Is.invested) || has.contains(_Is.price) || has.contains(_Is.buy)) && (has.contains(_Is.value) || has.contains(_Is.price) || has.contains(_Is.invested));
+    final owns = has.contains(_Is.units) && (has.contains(_Is.average) || has.contains(_Is.invested) || has.contains(_Is.price) || has.contains(_Is.buy) || has.contains(_Is.value)) && (has.contains(_Is.value) || has.contains(_Is.price) || has.contains(_Is.invested));
     final sold = has.contains(_Is.profit) && (has.contains(_Is.sell) || has.contains(_Is.sellDay)) || has.contains(_Is.sell) && has.contains(_Is.buy) || has.contains(_Is.short) && (has.contains(_Is.long) || has.contains(_Is.longPlain));
     if ((has.contains(_Is.name) || has.contains(_Is.isin)) && (owns || sold) && full.every((c) => numberIn(c) == null)) {
       final at = <_Is, int>{};

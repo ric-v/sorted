@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'categories.dart';
+import 'currency.dart';
 import 'imports.dart' show takePart;
 import 'json.dart';
 import 'ledger.dart';
@@ -105,6 +106,9 @@ class StatementIndex {
   }
   final _by = <int, List<_Row>>{}, _ids = <String>{};
 
+  /// Rows that can be a payment in another currency, whose amount in rupees was only a guess.
+  Iterable<_Row> _about(int paise) => [for (final x in _by.entries) if (x.key.sign == paise.sign && nearGuess(paise.abs(), x.key.abs() * 100)) ...x.value];
+
   /// "HDFC Bank" of an alert without a number can be the statement of "HDFC Bank 1234".
   static bool _numberedAs(String a, String b) => b.length > a.length && b.startsWith('$a ') && int.tryParse(b.substring(a.length + 1)) != null;
 
@@ -122,7 +126,7 @@ class StatementIndex {
       final ref = str(e, 'ref'), acct = str(e, 'account'), day = dayNumber(dayAt(whole(e, 'at')));
       String? best;
       var score = 1 << 30;
-      for (final r in _by[_whole(yes(e, 'out') ? -whole(e, 'paise') : whole(e, 'paise'))] ?? const <_Row>[]) {
+      for (final r in str(e, 'fx').isNotEmpty ? _about(yes(e, 'out') ? -whole(e, 'paise') : whole(e, 'paise')) : _by[_whole(yes(e, 'out') ? -whole(e, 'paise') : whole(e, 'paise'))] ?? const <_Row>[]) {
         if (used.contains(r.id)) continue;
         final both = ref.isNotEmpty && r.ref.isNotEmpty, gap = r.day - day;
         if (both ? ref != r.ref : !(acct.isEmpty || acct == r.account || str(e, 'no').isEmpty && _numberedAs(acct, r.account)) || gap < -1 || gap > 4) continue;
@@ -162,6 +166,7 @@ void _pull(Json f, Ledger l) {
       'status': t['status'] == 'ignored' ? 'ignored' : str(t, 'missing').contains('is this a payment') ? 'unsure' : 'ok',
     });
     setOrDrop(e, 'first', str(t, 'original_category'));
+    setOrDrop(e, 'fx', str(t, 'foreign_amount'));
     if (e.containsKey('tags') || _tags(t).isNotEmpty) e['tags'] = _tags(t);
     list(t, 'split') == null ? e.remove('split') : e['split'] = t['split'];
     if (was.isNotEmpty && str(e, 'dup').isEmpty) e['nodup'] = true;
@@ -252,6 +257,7 @@ String? mergeFile(String latest, String? loaded, Ledger l, int now) {
     setOrDrop(t, 'original_category', first == c ? '' : first);
     setOrDrop(t, 'ref', str(e, 'ref'));
     setOrDrop(t, 'text', mask(str(e, 'text')));
+    setOrDrop(t, 'foreign_amount', str(e, 'fx'));
     setOrDrop(t, 'note', str(e, 'note'));
     setOrDrop(t, 'status', gone ? 'ignored' : miss.isEmpty ? '' : 'needs detail');
     setOrDrop(t, 'missing', gone ? '' : miss);

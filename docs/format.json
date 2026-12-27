@@ -228,6 +228,10 @@
       "missing": {
        "type": "string"
       },
+      "foreign_amount": {
+       "type": "string",
+       "description": "What was paid in another currency, such as USD 12.50. amount is then a guess until the statement row replaces it"
+      },
       "original_category": {
        "type": "string",
        "description": "Before it was changed"

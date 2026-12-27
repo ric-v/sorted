@@ -1,4 +1,5 @@
 import 'banks.dart';
+import 'currency.dart';
 
 enum Kind { drop, payment, unsure }
 
@@ -12,6 +13,9 @@ class Alert {
 
   /// The last 3 or 4 digits of your account or card, where the message has them.
   String number = '';
+
+  /// An amount in another currency, such as USD 12.50. [paise] is then only a guess.
+  String foreign = '';
 
   /// False for own transfers, card bill payments and money received.
   bool spending = true;
@@ -103,7 +107,12 @@ Alert parse(bool bankApp, String appLabel, String title, String body, [List<Stri
 
   var amt = _amount(body);
   if (amt <= 0) amt = _amount(title);
-  if (amt <= 0) return r..why = 'no amount';
+  if (amt <= 0) {
+    final f = _strongOut.hasMatch(all) || _toMe.hasMatch(all) || _out.hasMatch(all) ? foreignIn(body) : null;
+    if (f == null) return r..why = 'no amount';
+    r.foreign = f.text;
+    amt = f.paise;
+  }
   if (_notDone.hasMatch(all)) return r..why = 'not a completed payment';
   final strong = _strongOut.hasMatch(all), toMe = _toMe.hasMatch(all), out = _out.hasMatch(all), into = _into.hasMatch(all);
   if (!strong && !toMe && _promo.hasMatch(all)) return r..why = 'promotion';

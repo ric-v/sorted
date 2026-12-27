@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
 
+import 'locked_sheet.dart';
+
 // Reads the rows out of the files that banks offer for download: CSV, Excel (new and old), and the web page or tabbed text that some banks call Excel.
 
 /// Why a file could not be read, in words for the person who picked it.
@@ -14,7 +16,7 @@ class StatementProblem implements Exception {
   /// It needs a password, or another one.
   final bool locked;
   static const unknown = StatementProblem('The app cannot read this kind of file. Choose a statement as PDF, Excel or CSV.');
-  static const lockedSheet = StatementProblem('This Excel file has a password, which the app can only open in PDFs. Download the statement as PDF or CSV instead.');
+  static const lockedSheet = StatementProblem('This is an old kind of Excel file with a password, which the app cannot open. Download the statement as PDF or CSV instead.');
 }
 
 bool isPdf(Uint8List b) => latin1.decode(b.sublist(0, b.length < 1024 ? b.length : 1024)).contains('%PDF-');
@@ -23,10 +25,13 @@ bool isPdf(Uint8List b) => latin1.decode(b.sublist(0, b.length < 1024 ? b.length
 const sheetMark = '\u0001sheet';
 
 /// Every row of every sheet as text. With [sheets], each sheet of a newer Excel file starts with a row that has its name.
-List<List<String>> readTable(Uint8List b, {bool sheets = false}) {
+List<List<String>> readTable(Uint8List b, {bool sheets = false, String password = ''}) {
   try {
     if (b.length > 4 && b[0] == 0x50 && b[1] == 0x4b) return _xlsx(b, sheets);
-    if (b.length > 8 && b[0] == 0xd0 && b[1] == 0xcf && b[2] == 0x11 && b[3] == 0xe0) return _Xls(b).rows();
+    if (b.length > 8 && b[0] == 0xd0 && b[1] == 0xcf && b[2] == 0x11 && b[3] == 0xe0) {
+      final file = _Xls(b), info = file.part(const ['EncryptionInfo']);
+      return info == null ? file.rows() : _xlsx(unlockSheet(info, file.part(const ['EncryptedPackage'])!, password), sheets);
+    }
     final s = _text(b);
     if (s.contains('\u0000')) throw StatementProblem.unknown;
     if (RegExp('<t(?:able|r)[ >]', caseSensitive: false).hasMatch(s)) return _html(s);
@@ -158,7 +163,8 @@ class _Xls {
   int u16(ByteData x, int i) => x.getUint16(i, Endian.little);
   int u32(ByteData x, int i) => x.getUint32(i, Endian.little);
 
-  Uint8List _book() {
+  /// The first of these files inside, or null.
+  Uint8List? part(List<String> names) {
     final size = 1 << u16(d, 30), small = 1 << u16(d, 32), limit = u32(d, 56), table = <int>[];
     int at(int sector) => (sector + 1) * size;
     final fat = <int>[for (var i = 0; i < 109; i++) u32(d, 76 + 4 * i)];
@@ -191,9 +197,8 @@ class _Xls {
       if (dir[p + 66] == 5) root = x;
       if (dir[p + 66] == 2) found[name] = x;
     }
-    if (found.containsKey('EncryptedPackage')) throw StatementProblem.lockedSheet;
-    final f = found['Workbook'] ?? found['Book'];
-    if (f == null) throw StatementProblem.unknown;
+    final f = names.map((n) => found[n]).nonNulls.firstOrNull;
+    if (f == null) return null;
     if (f.$2 >= limit) return Uint8List.sublistView(chain(f.$1, table, bytes, size, size), 0, f.$2);
     final mini = ByteData.sublistView(chain(u32(d, 60), table, bytes, size, size));
     return Uint8List.sublistView(chain(f.$1, [for (var i = 0; i + 4 <= mini.lengthInBytes; i += 4) u32(mini, i)], chain(root.$1, table, bytes, size, size), small, 0), 0, f.$2);
@@ -205,7 +210,7 @@ class _Xls {
   }
 
   List<List<String>> rows() {
-    final b = _book(), x = ByteData.sublistView(b), out = <List<String>>[];
+    final b = part(const ['Workbook', 'Book']) ?? (throw StatementProblem.unknown), x = ByteData.sublistView(b), out = <List<String>>[];
     var strings = <String>[], cells = <int, Map<int, String>>{};
     (int, int)? waiting;
     void put(int r, int c, String s) => (cells[r] ??= {})[c] = s.trim();
