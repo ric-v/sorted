@@ -80,4 +80,10 @@ String whenDue(int n) => switch (n) {
 String dueText(int n) => n < 0 ? whenDue(n) : 'Due ${whenDue(n).toLowerCase()}';
 
 String upper(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+/// 12.5 units, without zeros at the end.
+String unitsText(num v) {
+  final whole = v.truncate(), rest = (v - whole).abs();
+  return '${_grouped(whole)}${rest < .0005 ? '' : rest.toStringAsFixed(3).substring(1).replaceFirst(RegExp(r'0+$'), '')}';
+}
+
 String many(int n, String one, [String? more]) => '$n ${n == 1 ? one : more ?? '${one}s'}';

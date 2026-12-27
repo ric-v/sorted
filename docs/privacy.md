@@ -8,7 +8,7 @@ Sorted finds your payments, sorts them, and keeps them in one file that you own.
 
 - **Bank SMS (Android, only after you turn it on).** The app looks at who sent a message, and opens only messages from the senders of banks and card issuers. It reads those of the last 90 days once (up to 120 days when your statements are older), and new ones as they arrive, also while the app is closed. It uses them to list your payments, bills and balances. Messages with login codes are dropped. When a sender's name looks like a bank that the app does not know, the app keeps that name and the number of its messages, and asks you whether it is your bank. It opens those messages only after you say so.
 - **Alerts of apps (Android, only after you allow notification access).** Only alerts of the apps you switch on in Setup are read. All others are ignored.
-- **Bank and card statements that you choose.** They are read on your device. The files and their passwords are not kept.
+- **Statements of banks, cards and investments that you choose.** They are read on your device. The files and their passwords are not kept.
 - **The names of the apps on your phone (Android).** They are used to suggest your bank and UPI apps. They are not saved, except for those you switch on.
 - **Receipt photos that you add (Android).** They stay on the phone.
 

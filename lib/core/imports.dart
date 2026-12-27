@@ -138,19 +138,37 @@ String _hash(String s) {
   return '${a.toRadixString(16).padLeft(8, '0')}${b.toRadixString(16).padLeft(8, '0')}';
 }
 
-/// The rows that statements added to [file] in this app, to carry over into another file. Null when there are none.
+/// The rows and investments that reports added to [file] in this app, to carry over into another file. Null when there are none.
 String? importedIn(String file) {
-  final f = jsonDecode(file) as Json, rows = [for (final t in (f['transactions'] as List).cast<Json>()) if (str(t, 'id').startsWith(statementId)) t], names = {for (final t in rows) t['account']};
-  if (rows.isEmpty) return null;
+  final f = jsonDecode(file) as Json, rows = [for (final t in (f['transactions'] as List).cast<Json>()) if (str(t, 'id').startsWith(statementId)) t], names = {for (final t in rows) t['account']}, day = holdingsDay(f);
+  final mine = (list(f, 'holdings') ?? const []).cast<Json>().any((h) => str(h, 'source').isNotEmpty);
+  if (rows.isEmpty && !mine) return null;
   return jsonEncode({
     'format': 'personal-finance', 'version': 1, 'part': true, 'updated_at': str(f, 'updated_at'),
     'accounts': [for (final a in (f['accounts'] as List).cast<Json>()) if (names.contains(a['name'])) a],
     'categories': <dynamic>[], 'transactions': rows,
+    // Investments of the other file stay when they are newer.
+    if (mine) ...{'if_newer': true, 'sections': {for (final k in investSections) if (f[k] != null) k: f[k], 'holdings_day': day}},
   });
 }
 
+/// The parts of the file that investment reports change.
+const investSections = ['holdings', 'holdings_as_of', 'holdings_history', 'realised_results', 'trading_months', 'tax_years'];
+
+/// The latest day of anything in the list of holdings.
+String holdingsDay(Json f) => (list(f, 'holdings') ?? const []).cast<Json>().map((h) => str(h, 'as_of')).fold('', (a, b) => b.compareTo(a) > 0 ? b : a);
+
 /// Adds the account and its dates from a part of a file, and says up to which month everything is there.
 void takePart(Json f, Json g) {
+  final sections = map(g, 'sections');
+  // An investment report was worked out against this device's data. Two waiting parts become one.
+  if (sections != null && yes(f, 'part')) {
+    f['sections'] = {...?map(f, 'sections'), ...sections};
+  } else if (sections != null && !(yes(g, 'if_newer') && str(sections, 'holdings_day').compareTo(holdingsDay(f)) <= 0)) {
+    for (final MapEntry(:key, :value) in sections.entries) {
+      if (key != 'holdings_day') value == null ? f.remove(key) : f[key] = value;
+    }
+  }
   final accounts = f['accounts'] as List;
   for (final x in (g['accounts'] as List).cast<Json>()) {
     var a = accounts.cast<Json>().where((a) => a['name'] == x['name']).firstOrNull;

@@ -10,6 +10,7 @@ import '../sheets/others.dart';
 import '../sheets/own.dart';
 import '../sheets/payment.dart';
 import '../sheets/sheet.dart';
+import '../sheets/statements.dart' show openStatements;
 import '../tax.dart';
 import '../ui.dart';
 import '../words.dart';
@@ -328,7 +329,7 @@ List<Widget> _wealth(BuildContext context) {
       Panel(
         title: 'What you own',
         pad: true,
-        child: Strip([('Funds', l.primary, group('Mutual')), ('US', l.violet, group('US')), ('India', l.hue('teal'), group('Indian')), ('Banks', l.hue('sand'), w.inBanks), ('Things', l.hue('grey'), w.things)]),
+        child: Strip([('Funds', l.primary, group('Mutual')), ('US', l.violet, group('US')), ('India', l.hue('teal'), group('Indian')), ('Banks', l.hue('sand'), w.inBanks), ('Things', l.hue('grey'), w.things), ('Other', l.hue('indigo'), max(0, w.invested - group('Mutual') - group('US') - group('Indian')))]),
       ),
     if (w.banks.isNotEmpty) Fold('Bank balances', right: r0(w.inBanks), [Facts([for (final (n, v, at) in w.banks) Fact(n, r0(v), detail: 'on ${dayMon(dayAt(at))}')])]),
     if (owed > 0)
@@ -344,11 +345,20 @@ List<Widget> _wealth(BuildContext context) {
     if (w.history.length > 1) Fold('Net worth over time', [Facts([for (final x in w.history.reversed.take(12)) Fact(dayMonYear(str(x, 'date')), r0(real(x, 'total') * 100), detail: (list(x, 'missing') ?? const []).isNotEmpty ? 'incomplete' : '')])]),
     for (final g in w.groups)
       Fold(g.name, right: r0(g.value), [
-        Wells(top: 0, [('Worth', r0(g.value), null), ('Put in', r0(g.invested), null), ('Gain', _signed(g.value - g.invested), _tone(l, g.value - g.invested))]),
+        Wells(top: 0, [('Worth', r0(g.value), null), ('Put in', g.items.any((x) => x['cost_known'] == false) ? 'Partly known' : r0(g.invested), null), ('Gain', g.items.every((x) => x['cost_known'] == false) ? 'Not known' : _signed(g.value - g.invested), g.items.every((x) => x['cost_known'] == false) ? null : _tone(l, g.value - g.invested))]),
         const SizedBox(height: 8),
-        Facts([for (final x in sorted(g.items, (x, y) => real(y, 'value').compareTo(real(x, 'value')))) Fact(str(x, 'name'), r0(real(x, 'value') * 100), detail: '${pct(x)}${str(x, 'type')}')]),
+        Facts([for (final x in sorted(g.items, (x, y) => real(y, 'value').compareTo(real(x, 'value')))) Fact(str(x, 'name'), r0(real(x, 'value') * 100), detail: '${x['cost_known'] == false ? 'Cost not known · ' : pct(x)}${str(x, 'type')}${{for (final x in g.items) str(x, 'group')}.length > 1 && str(x, 'source').isNotEmpty ? ' · ${str(x, 'source')}' : ''}')]),
+        if (g.items.any((x) => x['cost_known'] == false)) const Note('The report does not say what you paid for some of these, so their gain is left out. Your broker’s holdings report has it.'),
         if (g.pledged > 0) Note('${r0(g.pledged)} of this is pledged as trading margin.'),
       ]),
+    if (b.booked.isNotEmpty)
+      Fold('Profit booked', right: _signed(b.booked.first.$2.values.fold(0, (x, y) => x + y)), [
+        for (final (y, by) in b.booked.take(4)) ...[
+          Padding(padding: const EdgeInsets.only(top: 8), child: Txt.quiet('$y, after charges')),
+          Facts([for (final x in by.entries) if (x.value != 0) Fact(x.key, _signed(x.value), color: x.value < 0 ? l.bad : null)]),
+        ],
+      ]),
+    _importPanel(context, w.groups.isEmpty),
     if (str(b.more, 'holdings_as_of').isNotEmpty) Note('Holdings as of ${_date(str(b.more, 'holdings_as_of'))}', line: 'How recent this is', inset: 4),
     Panel(
       title: 'Invested each month',
@@ -367,6 +377,22 @@ List<Widget> _wealth(BuildContext context) {
     if (scores.isNotEmpty) Fold('Credit score', right: '${scores.first['score']}', [Facts([for (final s in scores.take(6)) Fact(dayMonthYear(str(s, 'date')), '${s['score']}', detail: str(s, 'source'))])]),
   ];
 }
+
+/// Adding reports, with where to get them.
+Widget _importPanel(BuildContext context, bool first) => Panel(
+  pad: true,
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(children: [Badge(Ico.up, context.look.hue('teal')), const SizedBox(width: 13), Expanded(child: Txt(first ? 'Add your investments' : 'Update your investments', size: 19, weight: 600))]),
+      const SizedBox(height: 8),
+      const Txt.quiet('One statement has all your shares and mutual funds in India, whichever apps you use. Reports of brokers add what you paid and your profits.', size: 15),
+      Pills([Btn('Choose files', () => openStatements(context), primary: first)]),
+      const Note('It is called a consolidated account statement, or CAS. CDSL or NSDL emails it to you each month you trade. You can also ask for it on cdslindia.com, or for mutual funds alone on camsonline.com or mfcentral.com. It is a PDF. The password is your PAN in capital letters, or on the two fund sites the one you choose there.', line: 'Where to get the statement'),
+      const Note('In your broker’s app or website, look under Reports for Holdings, Profit and loss, or Tax report. Choose Excel or CSV.', line: 'Where to get broker reports'),
+    ],
+  ),
+);
 
 // ---- Subscriptions ----
 

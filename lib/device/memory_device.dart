@@ -8,6 +8,8 @@ import '../core/ledger.dart';
 import '../core/rows.dart';
 import '../core/sample_data.dart';
 import '../core/similar.dart';
+import '../core/holdings.dart';
+import '../core/invest.dart' show Report;
 import '../core/statement.dart' show Statement;
 import 'device.dart';
 
@@ -83,6 +85,13 @@ class MemoryDevice extends Device {
     final r = importOf(text!, s, account, card, ledger, now);
     put(() => take(mergeFile(text!, r.part, ledger, now) ?? text!));
     return r;
+  }
+
+  @override
+  Future<Import?> addReport(Report r, String source, {String year = ''}) async {
+    final x = investOf(text!, r, source, now, year: year);
+    put(() => take(mergeFile(text!, x.part, ledger, now) ?? text!));
+    return x;
   }
 
   @override

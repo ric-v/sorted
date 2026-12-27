@@ -394,8 +394,11 @@ void _take(Json f, Json g, Ledger l) {
     final x = stamp(str(a[k] as Json, 'updated_at')), y = stamp(str(t, 'updated_at'));
     if (y > x || y == x && newer && !yes(g, 'part')) a[k] = t;
   }
-  // A statement only adds. The sections stay as they are here.
-  if (yes(g, 'part')) return takePart(f, g);
+  // A statement only adds. Of the sections, only an investment report changes some.
+  if (yes(g, 'part')) {
+    if (g['sections'] != null && at > whole(l.d, 'sectionsAt')) l.d['sectionsAt'] = at;
+    return takePart(f, g);
+  }
   if (!newer) return;
   for (final x in g.entries) {
     if (x.key != 'transactions' && x.key != 'checks' && x.key != 'updated_at') f[x.key] = x.value;

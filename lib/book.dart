@@ -534,6 +534,19 @@ class Book {
   late final List<Json> myAssets = [for (final x in pref('assets') is List ? pref('assets') as List : const []) if (x is Map) x.cast<String, dynamic>()];
   static String holdingGroup(Json x) => str(x, 'group').replaceFirst(RegExp(r'\s*\(.*\)'), '');
 
+  /// Profit booked by selling, after charges, by kind for each financial year. Newest year first.
+  late final List<(String, Map<String, int>)> booked = () {
+    final o = <String, Map<String, int>>{};
+    for (final x in section('realised_results')) {
+      final g = str(x, 'group'), n = g.contains('F&O') ? 'Futures and options' : g.startsWith('Mutual') ? 'Mutual funds' : g.startsWith('Intraday') ? 'Intraday shares' : g.startsWith('US') ? 'US shares' : g.startsWith('Account fees') ? 'Account fees' : 'Shares and ETFs';
+      for (final MapEntry(key: y, :value) in (map(x, 'by_year') ?? const {}).entries) {
+        final by = o[y.substring(0, min(7, y.length))] ??= {};
+        by[n] = (by[n] ?? 0) + ((value as num) * 100).round();
+      }
+    }
+    return sorted([for (final x in o.entries) (x.key, x.value)], (a, b) => b.$1.compareTo(a.$1));
+  }();
+
   /// Money moved into investments, less what came back.
   int investedIn(String m) => inMonth(m).where((e) => e.isOk && e.group == Group.investing).fold(0, (t, e) => t + (e.out ? e.paise : -e.paise));
 

@@ -447,6 +447,18 @@
       "as_of": {
        "type": "string",
        "format": "date"
+      },
+      "source": {
+       "type": "string",
+       "description": "Whose report it came from: CAS for a consolidated account statement, or the broker"
+      },
+      "cost_known": {
+       "type": "boolean",
+       "description": "false when the report did not say what was paid. invested then repeats value"
+      },
+      "in_full": {
+       "type": "object",
+       "description": "The account statement's own figures, where a broker's report already covers part of this holding"
       }
      }
     }
@@ -466,6 +478,9 @@
       "by_year"
      ],
      "properties": {
+      "source": {
+       "type": "string"
+      },
       "group": {
        "type": "string"
       },
@@ -578,6 +593,9 @@
       "value"
      ],
      "properties": {
+      "source": {
+       "type": "string"
+      },
       "date": {
        "type": "string",
        "format": "date"
@@ -738,6 +756,9 @@
       "trades"
      ],
      "properties": {
+      "source": {
+       "type": "string"
+      },
       "month": {
        "type": "string"
       },
@@ -857,6 +878,10 @@
          },
          "source": {
           "type": "string"
+         },
+         "covers_all": {
+          "type": "boolean",
+          "description": "true when the report covers mutual funds of all brokers"
          }
         }
        }

@@ -19,10 +19,13 @@ class StatementProblem implements Exception {
 
 bool isPdf(Uint8List b) => latin1.decode(b.sublist(0, b.length < 1024 ? b.length : 1024)).contains('%PDF-');
 
-/// Every row of every sheet as text.
-List<List<String>> readTable(Uint8List b) {
+/// The first cell of a row that says which sheet the next rows are from.
+const sheetMark = '\u0001sheet';
+
+/// Every row of every sheet as text. With [sheets], each sheet of a newer Excel file starts with a row that has its name.
+List<List<String>> readTable(Uint8List b, {bool sheets = false}) {
   try {
-    if (b.length > 4 && b[0] == 0x50 && b[1] == 0x4b) return _xlsx(b);
+    if (b.length > 4 && b[0] == 0x50 && b[1] == 0x4b) return _xlsx(b, sheets);
     if (b.length > 8 && b[0] == 0xd0 && b[1] == 0xcf && b[2] == 0x11 && b[3] == 0xe0) return _Xls(b).rows();
     final s = _text(b);
     if (s.contains('\u0000')) throw StatementProblem.unknown;
@@ -97,7 +100,18 @@ String _numberText(double v) => v == v.truncateToDouble() && v.abs() < 1e15 ? v.
 
 // ---- Excel since 2007: XML files in a zip ----
 
-List<List<String>> _xlsx(Uint8List b) {
+/// The name of each sheet by its place in the zip.
+Map<String, String> _titles(XmlDocument? book, XmlDocument? links) {
+  final at = {for (final e in links?.rootElement.childElements ?? const <XmlElement>[]) e.getAttribute('Id'): 'xl/${(e.getAttribute('Target') ?? '').replaceFirst(RegExp('^/?(xl/)?'), '')}'}, o = <String, String>{};
+  for (final e in book?.descendantElements ?? const <XmlElement>[]) {
+    if (e.localName != 'sheet') continue;
+    final id = e.attributes.where((a) => a.localName == 'id').firstOrNull?.value;
+    if (at[id] != null) o[at[id]!] = e.getAttribute('name') ?? '';
+  }
+  return o;
+}
+
+List<List<String>> _xlsx(Uint8List b, bool sheets) {
   final zip = ZipDecoder().decodeBytes(b);
   XmlDocument? part(String name) {
     final f = zip.findFile(name);
@@ -107,7 +121,9 @@ List<List<String>> _xlsx(Uint8List b) {
   String joined(XmlElement e) => e.descendantElements.where((t) => t.localName == 't' && t.parentElement?.localName != 'rPh').map((t) => t.innerText).join();
   final shared = [for (final e in part('xl/sharedStrings.xml')?.rootElement.childElements ?? const <XmlElement>[]) if (e.localName == 'si') joined(e)];
   final names = [for (final f in zip.files) if (RegExp(r'^xl/worksheets/[^/]+\.xml$').hasMatch(f.name)) f.name]..sort((a, b) => a.length != b.length ? a.length - b.length : a.compareTo(b)), rows = <List<String>>[];
+  final titles = _titles(part('xl/workbook.xml'), part('xl/_rels/workbook.xml.rels'));
   for (final n in names) {
+    if (sheets) rows.add([sheetMark, titles[n] ?? '']);
     for (final r in part(n)!.descendantElements.where((e) => e.localName == 'row')) {
       final row = <String>[];
       for (final c in r.childElements.where((e) => e.localName == 'c')) {

@@ -471,12 +471,54 @@ void main() {
     expect(app.book.through, isEmpty);
   });
 
+  testWidgets('investments come in from an account statement and a broker report', (t) async {
+    const report = 'Client ID,AB1234\nTradewise Exits from 2026-04-01 to 2026-12-24\nF&O\nSymbol,Entry Date,Exit Date,Quantity,Buy Value,Sell Value,Profit,Brokerage\nNIFTY2651424000CE,2026-05-05,2026-05-07,75,7500,9000,1500,40';
+    final d = FakeDevice(file: false, phone: true)..picked = [file('cas.pdf')], app = await start(t, d);
+    await t.runAsync(d.startFresh);
+    app.goPlan(Plan.wealth);
+    await t.pumpAndSettle();
+    await shot(t, 'invest-empty');
+    await tap(t, find.text('Choose files'));
+    await settle(t, find.text('This statement has a password'));
+    await t.enterText(find.byType(TextField).last, 'ABCDE1234F');
+    await t.tap(find.text('Open'));
+    await settle(t, find.text('Check your investments'));
+    expect(find.text('This adds up to the total in the report.'), findsOneWidget);
+    await through(t, 'invest-check');
+    d.picked = [(name: 'report.csv', bytes: Uint8List.fromList(report.codeUnits)), (name: 'holdings.csv', bytes: Uint8List.fromList('Scrip Name,ISIN,Total Qty,Avg. Price,LTP,Current Value\nRIVER,INE111A01014,60,2000,2500,150000'.codeUnits))];
+    await tap(t, find.text('Add more files'));
+    await settled(t);
+    expect(find.text('Choose the broker'), findsOneWidget);
+    await shot(t, 'invest-list');
+    await tap(t, find.text('holdings.csv'));
+    await shot(t, 'invest-broker');
+    await tap(t, find.text('Upstox'));
+    await tap(t, find.text('Looks right'));
+    await tap(t, find.text('Zerodha'));
+    await shot(t, 'invest-profits');
+    await tap(t, find.text('Looks right'));
+    await tap(t, find.text('Add all 3'));
+    expect(find.text('Investments added'), findsOneWidget);
+    expect(app.book.worth.invested, 34330050);
+    await shot(t, 'invest-added');
+    await tap(t, find.text('Done'));
+    Fold.open.addAll(['Indian shares and ETFs', 'Profit booked']);
+    app.go(Tab.home);
+    app.goPlan(Plan.wealth);
+    await t.pumpAndSettle();
+    await through(t, 'invest-wealth');
+    expect(app.book.foYears, ['2026-27']);
+    app.goPlan(Plan.fo);
+    await t.pumpAndSettle();
+    await shot(t, 'invest-fo');
+  });
+
   testWidgets('a file that is no statement says so', (t) async {
     final d = FakeDevice()..picked = [(name: 'list.csv', bytes: Uint8List.fromList('a,b\n1,2'.codeUnits))];
     await start(t, d);
     openStatements(at(t));
     await settle(t, find.text('This one did not work'));
-    expect(find.textContaining('No payments were found'), findsOneWidget);
+    expect(find.textContaining('No payments or investments were found'), findsOneWidget);
     await shot(t, 'statement-wrong');
     await tap(t, find.text('Close'));
     expect(find.text('This one did not work'), findsNothing);

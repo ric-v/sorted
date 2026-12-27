@@ -128,6 +128,9 @@ String _dayOf(Match m, [String until = '']) {
   return '$y-${two(mo)}-${two(d)}';
 }
 
+/// The first full date in [s], or empty.
+String dayIn(String s) => _date.allMatches(s).map(_dayOf).where((d) => d.isNotEmpty).firstOrNull ?? '';
+
 /// ₹ is often a letter of its own font, so that it reads as C, r or `. A minus with a space after it is an empty cell.
 final _money = RegExp(r'(?<![\d.,/:-])(\+|[−–-](?=\S))?\s?(?:₹|Rs\.?|INR|`|(?<![A-Za-z])[Cr](?=\s?\d))?\s?([+−–-]?)(\d{1,3}(?:,\d{2,3})+|\d+)\.(\d\d)(?![\d/:]|\.\d)(?:\s*\(?(CR|DR|Cr|Dr|cr|dr|C|D|M)\)?(?![A-Za-z0-9]))?');
 
@@ -191,7 +194,7 @@ Statement? fromTable(List<List<String>> cells, String today) {
   final day = where[_Is.day] ?? where[_Is.valueDay]!, head = [for (final r in cells.take(at)) r.where((c) => c.isNotEmpty).join('   ')].join('\n'), rows = <Row>[], rest = <String>[head], until = _period(head).$2;
   for (final r in cells.skip(at + 1)) {
     String cell(int? i) => i != null && i < r.length ? r[i] : '';
-    final d = _tableDay(cell(day), until.isEmpty ? today : until);
+    final d = tableDay(cell(day), until.isEmpty ? today : until);
     if (d.isEmpty) {
       final filled = [for (final c in r) if (c.isNotEmpty) c];
       // A long narration can go on in a row of its own.
@@ -229,7 +232,7 @@ Statement? fromTable(List<List<String>> cells, String today) {
 }
 
 /// Excel can hold a day as the number of days since 1900.
-String _tableDay(String s, String until) {
+String tableDay(String s, String until) {
   final t = s.trim(), n = double.tryParse(t);
   if (n != null) return n > 36526 && n < 73050 ? dayOf(n.floor() - 25569) : '';
   final m = _onlyDate.firstMatch(t);
@@ -249,7 +252,7 @@ String _clock(Match? m) {
 typedef _Column = ({_Is role, double x0, double x1});
 
 /// Splits a line where there is a wide gap.
-List<({String text, double x0, double x1})> _phrases(TextLine l, [double gap = .7]) {
+List<({String text, double x0, double x1})> phrasesOf(TextLine l, [double gap = .7]) {
   final out = <({String text, double x0, double x1})>[];
   var from = 0;
   for (var i = 0; i <= l.text.length; i++) {
@@ -262,12 +265,12 @@ List<({String text, double x0, double x1})> _phrases(TextLine l, [double gap = .
 
 List<_Column> _columns(List<TextLine> lines, int i) {
   for (final gap in const [.7, .35]) {
-    final l = [for (final p in _phrases(lines[i], gap)) (role: _roleOf(p.text), x0: p.x0, x1: p.x1)];
+    final l = [for (final p in phrasesOf(lines[i], gap)) (role: _roleOf(p.text), x0: p.x0, x1: p.x1)];
     if (!_isHeader(l.map((c) => c.role))) continue;
     // A heading can take two lines, such as "Withdrawal" above "Amount".
     for (final j in [i - 1, i + 1]) {
       if (j < 0 || j >= lines.length || lines[j].page != lines[i].page || (lines[j].y - lines[i].y).abs() > lines[i].height * 2) continue;
-      for (final p in _phrases(lines[j], gap)) {
+      for (final p in phrasesOf(lines[j], gap)) {
         final r = _roleOf(p.text), same = l.indexWhere((c) => c.x0 < p.x1 && p.x0 < c.x1);
         if (r == null || r == _Is.text) continue;
         if (same < 0) {
@@ -338,7 +341,7 @@ Statement? fromPages(List<TextLine> lines, String today) {
   }
   if (found.isEmpty) return null;
   _attach(found, [for (final l in other) if (l.page > lines[first].page || l.page == lines[first].page && l.y > lines[first].y) l]);
-  final head = lines.take(first).map((l) => _phrases(l, 1).map((p) => p.text).join('   ')).join('\n'), rest = other.map((l) => l.text).join('\n');
+  final head = lines.take(first).map((l) => phrasesOf(l, 1).map((p) => p.text).join('   ')).join('\n'), rest = other.map((l) => l.text).join('\n');
   Statement make(bool hasBalance) => _finish([for (final d in found) ?_row(d, columns, hasBalance)], head, '$head\n$rest', today, all: text);
   if (columns.any((c) => c.role == _Is.balance)) return make(true);
   final plain = make(false);

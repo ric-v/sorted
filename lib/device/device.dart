@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../core/imports.dart' show Import;
 import '../core/json.dart';
+import '../core/invest.dart' show Report;
 import '../core/statement.dart' show Statement;
 
 typedef Picked = ({String name, Uint8List bytes});
@@ -56,6 +57,9 @@ abstract class Device extends ChangeNotifier {
 
   /// Adds the payments of a statement to an account. Null when it could not be saved.
   Future<Import?> addStatement(Statement s, String account, bool card);
+
+  /// Adds what an investment report says. [source] is whose report it is, and [year] the financial year when it does not say so.
+  Future<Import?> addReport(Report r, String source, {String year = ''});
   Future<bool> undoStatement(Import r);
 
   /// Saves all data as a separate file, or an earlier version when a name is given.

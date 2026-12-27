@@ -12,8 +12,8 @@ class Tax {
 
   /// The latest year in the file, with the salary and deductions you entered. Without rules in the file it uses the ones in the app.
   static Tax of(Book b) {
-    final r = sorted(b.section('tax_rules'), (a, b) => str(b, 'year').compareTo(str(a, 'year'))).firstOrNull, y = b.section('tax_years').where((y) => y['year'] == r?['year']).firstOrNull;
-    if (r == null || y == null) return Tax(taxRules, const {}, b.prefOr('taxSalary:${taxRules['year']}', 0), b.prefOr('taxDeductions:${taxRules['year']}', 0));
+    final r = sorted(b.section('tax_rules'), (a, b) => str(b, 'year').compareTo(str(a, 'year'))).firstOrNull, y = b.section('tax_years').where((y) => y['year'] == (r ?? taxRules)['year']).firstOrNull;
+    if (r == null || y == null) return Tax(taxRules, y ?? const {}, b.prefOr('taxSalary:${taxRules['year']}', 0), b.prefOr('taxDeductions:${taxRules['year']}', 0));
     final own = _items(y).where((i) => i['kind'] == 'deduction').fold(0.0, (t, i) => t + real(i, 'amount'));
     return Tax(r, y, b.prefOr('taxSalary:${r['year']}', real(y, 'salary')), b.prefOr('taxDeductions:${r['year']}', own));
   }

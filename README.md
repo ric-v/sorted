@@ -28,6 +28,7 @@ The app speaks English and Hindi. Everything else works everywhere: search, tagg
 - **Shows your money on one page:** the balance of each bank account, and what each card is due and when.
 - **Reads statements** of bank accounts and credit cards, as PDF (with a password too), Excel or CSV. It checks the payments against the balances or totals on the statement, shows you what it read before it adds anything, and does not add a payment twice. You can choose several files at once, from different banks. The browser version reads Excel and CSV only.
 - **Asks for a tag** when it does not know a payment, and passes the tag on to payments that look alike.
+- **Reads investments**: the consolidated account statement (CAS) of CDSL, NSDL, CAMS or KFintech as PDF, and the holdings, P&L and capital gains reports of Indian brokers as Excel or CSV. Columns are found by their headings and checked against the totals in the report. What stands in several reports counts once.
 - **Plans**: safe to spend today, budget, payday steps, loans, investments and net worth, subscriptions, weekly summary, shared costs, F&O results and an Indian tax estimate. You can type in your take-home pay, limits, loans, what you own and your yearly salary.
 - **Reminds** you of bills, budgets that are nearly used, and loose ends at the end of the day.
 
@@ -95,7 +96,7 @@ keyAlias=app
 
    This has not been confirmed on every phone.
 
-To bring in investments, or data from another app, build a `finance.json` yourself and open it. [docs/format.json](docs/format.json) holds its schema and the rules for reading and changing it. That file can also name accounts, your own categories, and who shares a cost (`expected_money`; in the app: Plan, Shared money). A family category can name someone, such as "Sent to Sam and family".
+To bring in data from another app, build a `finance.json` yourself and open it. [docs/format.json](docs/format.json) holds its schema and the rules for reading and changing it. That file can also name accounts, your own categories, and who shares a cost (`expected_money`; in the app: Plan, Shared money). A family category can name someone, such as "Sent to Sam and family".
 
 ## Test
 
@@ -109,7 +110,7 @@ They use a made-up file from `tools/make_sample.py`, and made-up statements in `
 
 | Path | What it holds |
 | --- | --- |
-| `lib/core/` | The rules: `parser.dart` reads one alert, `banks.dart` knows the banks, `tax_rules.dart` holds the tax rates, `ledger.dart` keeps payments, `finance_file.dart` reads and merges `finance.json`, `tables.dart` opens Excel and CSV files, `statement.dart` finds the payments in a statement, `wording.dart` names their payees and `imports.dart` adds them |
+| `lib/core/` | The rules: `parser.dart` reads one alert, `banks.dart` knows the banks, `tax_rules.dart` holds the tax rates, `ledger.dart` keeps payments, `finance_file.dart` reads and merges `finance.json`, `invest.dart` reads investment reports, `holdings.dart` puts them together, `tables.dart` opens Excel and CSV files, `statement.dart` finds the payments in a statement, `wording.dart` names their payees and `imports.dart` adds them |
 | `lib/book.dart`, `lib/tax.dart` | The sums behind Home and Plan |
 | `lib/pages/`, `lib/sheets/`, `lib/shell.dart` | The screens |
 | `lib/device/` | What differs by platform: saving, and on Android the alerts and notifications |

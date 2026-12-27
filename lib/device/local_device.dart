@@ -11,6 +11,8 @@ import '../core/json.dart';
 import '../core/ledger.dart';
 import '../core/rows.dart';
 import '../core/similar.dart';
+import '../core/holdings.dart';
+import '../core/invest.dart' show Report;
 import '../core/statement.dart';
 import 'device.dart';
 import 'files.dart';
@@ -390,6 +392,17 @@ class LocalDevice extends Device {
     if (!await load(r.part)) return null;
     queue();
     return r;
+  }
+
+  @override
+  Future<Import?> addReport(Report r, String source, {String year = ''}) async {
+    if (history == null) await startFresh();
+    final file = await Files.read('finance.json');
+    if (file == null) return null;
+    final x = investOf(file, r, source, now, year: year);
+    if (!await load(x.part)) return null;
+    queue();
+    return x;
   }
 
   @override
