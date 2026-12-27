@@ -441,7 +441,7 @@ void main() {
     expect(app.book.categories, isNot(contains('Wedding')));
     app.goPlan(Plan.shared);
     await t.pumpAndSettle();
-    await tap(t, find.text('Add someone who pays you monthly'));
+    await tap(t, find.text('Add a monthly share'));
     await t.enterText(find.byType(TextField).at(1), 'Ravi Kumar');
     await t.enterText(find.byType(TextField).at(2), '9000');
     await tap(t, find.text('Save'));
@@ -602,7 +602,7 @@ void main() {
     final d = FakeDevice(phone: true, extra: {'smsOn': true}), app = await start(t, d), before = app.book.safe!.today;
     openPayment(at(t), null);
     await t.pumpAndSettle();
-    await tap(t, find.text('I owe someone'));
+    await tap(t, find.text('I owe'));
     await tap(t, find.text('Save'));
     expect(find.text('Fill in a name and an amount.'), findsOneWidget);
     await t.enterText(find.widgetWithText(TextField, 'Asha'), 'Meera');

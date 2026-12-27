@@ -212,7 +212,7 @@ class _PaymentState extends State<_Payment> {
         if (e == null)
           Pills([
             if (context.act.device.captures) Btn('Pay with UPI', () => _instead(openPay), icon: Ico.phone),
-            Btn('I owe someone', () => _instead(openOwing), icon: Ico.split),
+            Btn('I owe', () => _instead(openOwing), icon: Ico.split),
           ]),
         if (e == null) Field(label: 'Amount', text: amount, node: amountNode, hint: '₹0', number: true, big: true, focus: true, changed: (_) => setState(() {})),
         Field(label: e != null && !e.out ? 'From' : 'Paid to', text: payee, max: 80),
