@@ -1,6 +1,6 @@
 import '../app.dart';
 import '../book.dart';
-import '../core/categories.dart' show groupOf, lookId, ownLook, startCategories;
+import '../core/categories.dart' show groupOf, isFamily, lookId, ownLook, startCategories;
 import '../core/json.dart';
 import '../device/device.dart' show newCategoryLimit;
 import '../icons.dart';
@@ -118,7 +118,7 @@ class _EditState extends State<_Edit> {
   late bool oneOff = c != null && groupOf(c!) == 'one_off';
   bool moving = false, busy = false;
   String wrong = '';
-  bool get mine => c == null || !builtIn.contains(c);
+  bool get mine => c == null || !builtIn.contains(c) && !isFamily(c!);
 
   @override
   void dispose() {
@@ -217,7 +217,7 @@ class _EditState extends State<_Edit> {
       children: [
         SheetTop(c == null ? 'New category' : categoryName(c!), above: c == null ? 'Your own' : 'Edit category', lead: Badge(pic, color)),
         const SizedBox(height: 14),
-        Field(label: 'Name', text: text, hint: 'Such as Pets', max: newCategoryLimit, focus: c == null, changed: (_) => wrong.isEmpty ? null : setState(() => wrong = ''), done: () => _save(b, l)),
+        Field(label: 'Name', text: text, hint: 'Such as Hobbies', max: newCategoryLimit, focus: c == null, changed: (_) => wrong.isEmpty ? null : setState(() => wrong = ''), done: () => _save(b, l)),
         const SizedBox(height: 14),
         const Txt.quiet('Icon'),
         const SizedBox(height: 4),

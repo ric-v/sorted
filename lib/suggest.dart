@@ -47,21 +47,30 @@ List<Json> likelyBills(Book b) {
   return [for (final x in b.upcoming) if (x['src'] == 'seen' && (times[keyOf(str(x, 'name'))] ?? 0) <= 6) x].take(5).toList();
 }
 
-/// A monthly limit for the categories you spend most on: what you usually spend, rounded up.
-List<({String category, int usual, int limit})> likelyLimits(Book b) {
-  if (b.all.isEmpty) return const [];
+typedef Limit = ({String category, int usual, int limit});
+
+/// What each category costs in a usual month, by the last three.
+Map<String, int> usualCosts(Book b) {
+  if (b.all.isEmpty) return const {};
   final first = b.all.last.day, months = <String>[];
   for (var m = addMonth(b.thisMonth, -1); months.length < 3 && '$m-04'.compareTo(first) >= 0; m = addMonth(m, -1)) {
     months.add(m);
   }
-  if (months.isEmpty) return const [];
-  final has = {for (final r in b.budget(b.thisMonth)) if (r.limit != null) ...r.categories}, sums = <String, int>{};
+  final sums = <String, int>{};
   for (final m in months) {
     for (final (c, v) in Book.byCategory(b.spendingIn(m))) {
-      if (c != noCategory && !regular.contains(c) && !fixed.contains(c) && !has.contains(c)) sums[c] = (sums[c] ?? 0) + v;
+      if (c != noCategory) sums[c] = (sums[c] ?? 0) + v;
     }
   }
-  final l = [for (final x in sums.entries) (category: x.key, usual: x.value ~/ months.length, limit: _up(x.value ~/ months.length))];
+  return {for (final x in sums.entries) x.key: x.value ~/ months.length};
+}
+
+/// The categories that have a limit already, also as a part of a wide one.
+Set<String> limited(Book b) => {for (final r in b.budget(b.thisMonth)) if (r.limit != null) ...r.categories};
+
+/// A monthly limit for the categories you spend most on: what you usually spend, rounded up.
+List<Limit> likelyLimits(Book b) {
+  final has = limited(b), l = [for (final x in usualCosts(b).entries) if (!regular.contains(x.key) && !fixed.contains(x.key) && !has.contains(x.key)) (category: x.key, usual: x.value, limit: _up(x.value))];
   return sorted(l.where((x) => x.usual >= 50000).toList(), (a, b) => b.usual - a.usual).take(4).toList();
 }
 

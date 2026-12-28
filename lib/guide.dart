@@ -13,7 +13,7 @@ import 'sheets/banks.dart';
 import 'sheets/drive.dart';
 import 'sheets/help.dart';
 import 'sheets/language.dart';
-import 'sheets/own.dart' show BankPicker;
+import 'sheets/own.dart' show BankPicker, openDraftLimit;
 import 'sheets/payment.dart' show CategoryPicker;
 import 'sheets/statements.dart';
 import 'suggest.dart';
@@ -29,6 +29,10 @@ class Guide extends StatefulWidget {
 
 class _GuideState extends State<Guide> {
   final pay = TextEditingController(), skipped = <String>{}, off = <String>{};
+
+  /// The limits as you changed them, or null while they are the suggested ones. [given] are those that were saved.
+  List<Limit>? mine;
+  final given = <String>{};
   final before = <Stage>[];
 
   /// Banks whose apps are on this phone.
@@ -77,10 +81,7 @@ class _GuideState extends State<Guide> {
   }
 
   void _afterReading() => _go(shopsToSort(context.act.book).isEmpty ? Stage.pay : Stage.sort);
-  void _afterPay() {
-    final b = context.act.book;
-    _go(likelyBills(b).isEmpty && likelyLimits(b).isEmpty ? Stage.done : Stage.plan);
-  }
+  void _afterPay() => _go(Stage.plan);
 
   Future<void> _begin() async {
     if (busy) return;
@@ -400,7 +401,8 @@ class _GuideState extends State<Guide> {
   }
 
   (List<Widget>, List<Widget>, VoidCallback?) _plan(BuildContext context) {
-    final app = context.act, d = app.device, b = app.book, l = context.look, bills = likelyBills(b), limits = likelyLimits(b);
+    final app = context.act, d = app.device, b = app.book, l = context.look, bills = likelyBills(b), limits = mine ?? likelyLimits(b), has = {...limited(b).difference(given), for (final x in limits) x.category};
+    void change(List<Limit> l) => setState(() => mine = l);
     Widget row(String id, Widget lead, String title, String detail, String value) => Press(
       onTap: () => setState(() => off.contains(id) ? off.remove(id) : off.add(id)),
       toggled: !off.contains(id),
@@ -419,20 +421,52 @@ class _GuideState extends State<Guide> {
       for (final x in bills) {
         if (!off.contains(x['key'])) await d.bill({'name': x['name'], 'amount': whole(x, 'paise') / 100, 'due': x['due'], 'monthly': true});
       }
-      for (final x in limits) {
-        if (!off.contains(x.category)) await d.limit({'category': x.category, 'limit': plain(x.limit / 100), 'now': plain(x.usual / 100)});
+      for (final n in given.difference({for (final x in limits) x.category})) {
+        await d.limit({'category': n, 'limit': null, 'now': 0});
       }
+      given.clear();
+      for (final x in limits) {
+        if (await d.limit({'category': x.category, 'limit': plain(x.limit / 100), 'now': plain(x.usual / 100)})) given.add(x.category);
+      }
+      mine = limits;
       busy = false;
       if (mounted) _go(Stage.done);
     }
 
     return (
       [
-        ..._title('A plan from your own payments', 'Switch off what does not fit. You can change all of it later under Plan.'),
+        if (bills.isEmpty && limits.isEmpty)
+          ..._title('Do you want monthly limits?', 'Set one for a category you want to keep an eye on. You can also do it later under Plan.')
+        else
+          ..._title('A plan from your own payments', 'These are guesses from the payments seen so far. Tap a limit to change it. You can change all of it later under Plan.'),
         if (bills.isNotEmpty) Panel(title: 'Bills that repeat', child: Column(children: [for (final x in bills) row(str(x, 'key'), Badge(Ico.bell, l.primary), plainName(str(x, 'name')), 'Next on ${dayMonth(str(x, 'due'))}', r0(whole(x, 'paise')))])),
-        if (limits.isNotEmpty) Panel(title: 'Monthly limits', child: Column(children: [for (final x in limits) row(x.category, Badge(l.sign(x.category)?.$1 ?? Ico.tag, l.of(x.category)), categoryName(x.category), 'Usually ${r0(x.usual)}', r0(x.limit))])),
+        if (limits.isNotEmpty)
+          Panel(
+            title: 'Monthly limits',
+            right: Txt.quiet('${r0(limits.fold<int>(0, (t, x) => t + x.limit))} in all'),
+            child: Column(
+              children: [
+                for (final (i, x) in limits.indexed)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Line(
+                          lead: Badge(l.sign(x.category)?.$1 ?? Ico.tag, l.of(x.category)),
+                          title: categoryName(x.category),
+                          detail: x.usual > 0 ? 'Usually ${r0(x.usual)}' : 'Set by you',
+                          value: r0(x.limit),
+                          onTap: () => openDraftLimit(context, has, (y) => change([...limits]..[i] = y), old: x, remove: () => change([...limits]..removeAt(i))),
+                        ),
+                      ),
+                      Padding(padding: const EdgeInsets.only(right: 6), child: Key2(Ico.x, 'Remove ${categoryName(x.category)}', () => change([...limits]..removeAt(i)))),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        Padding(padding: const EdgeInsets.only(top: 14), child: Btn('Add a limit', () => openDraftLimit(context, has, (y) => change([...limits, y])), icon: Ico.plus, wide: true)),
       ],
-      [_next('Use these', save)],
+      [_next(bills.isEmpty && limits.isEmpty ? 'Next' : 'Use these', save)],
       () => _go(Stage.done),
     );
   }

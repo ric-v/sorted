@@ -7,7 +7,9 @@ import '../icons.dart';
 import '../look.dart';
 import '../marks.dart';
 import '../parts.dart';
+import '../suggest.dart';
 import '../ui.dart';
+import '../words.dart';
 import 'payment.dart' show CategoryPicker;
 import 'sheet.dart';
 import 'statements.dart';
@@ -196,28 +198,48 @@ bool isUpiId(String s) => RegExp(r'^[A-Za-z0-9._-]{2,}@[A-Za-z][A-Za-z0-9.]+$').
 // ---- Budget limits ----
 
 /// Sets a monthly limit for a category that has none yet.
-void openLimit(BuildContext context) => openSheet(context, (_) => const [_Limit()]);
+void openLimit(BuildContext context) => openSheet(context, (c) {
+  final app = c.act;
+  return [_Limit(limited(app.book), usualCosts(app.book), (n, v) => app.device.limit({'category': n, 'limit': plain(v / 100), 'now': 0}))];
+});
+
+/// The same for a list that is not saved yet: [has] are the categories in it. With [old] it changes that one, or takes it off.
+void openDraftLimit(BuildContext context, Set<String> has, void Function(Limit) done, {Limit? old, VoidCallback? remove}) => openSheet(context, (c) {
+  final usual = usualCosts(c.act.book);
+  return [
+    _Limit(has, usual, (n, v) async {
+      done((category: n, usual: usual[n] ?? 0, limit: v));
+      return true;
+    }, old: old, remove: remove),
+  ];
+});
 
 class _Limit extends StatefulWidget {
-  const _Limit();
+  const _Limit(this.has, this.usual, this.done, {this.old, this.remove});
+  final Set<String> has;
+  final Map<String, int> usual;
+  final Future<bool> Function(String category, int paise) done;
+  final Limit? old;
+  final VoidCallback? remove;
   @override
   State<_Limit> createState() => _LimitState();
 }
 
 class _LimitState extends State<_Limit> {
-  String category = '';
+  late String category = widget.old?.category ?? '';
   @override
   Widget build(BuildContext context) {
-    final app = context.app, b = app.book, have = {for (final r in b.budget(b.thisMonth)) if (r.limit != null) ...r.categories};
+    final b = context.app.book, old = widget.old, usual = widget.usual[category] ?? 0;
     return _Form(
-      title: 'Add a limit',
-      above: 'For each month',
-      more: Padding(padding: const EdgeInsets.only(top: 14), child: CategoryPicker(options: [for (final c in b.categories) if (!have.contains(c)) c], value: category, pick: (c) => setState(() => category = c))),
-      fields: [_f('Monthly limit', '', hint: '₹0', number: true)],
+      title: old == null ? 'Add a limit' : categoryName(category),
+      above: old == null ? 'For each month' : 'Monthly limit',
+      remove: widget.remove,
+      more: old != null ? null : Padding(padding: const EdgeInsets.only(top: 14), child: CategoryPicker(options: [for (final c in b.spendingCategories) if (!widget.has.contains(c)) c], value: category, pick: (c) => setState(() => category = c))),
+      fields: [_f(usual > 0 ? 'Monthly limit, usually ${r0(usual)}' : 'Monthly limit', old == null ? '' : numberText(old.limit / 100), hint: '₹0', number: true)],
       save: (v) async {
         final w = amountOf(v[0]);
         if (category.isEmpty || w == null || w <= 0) return 'Pick a category and enter an amount.';
-        return await app.device.limit({'category': category, 'limit': plain(w), 'now': 0}) ? null : _full;
+        return await widget.done(category, (w * 100).round()) ? null : _full;
       },
     );
   }

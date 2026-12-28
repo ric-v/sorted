@@ -1028,8 +1028,11 @@
        "description": "Current monthly average, adjusted"
       },
       "limit": {
-       "type": "number",
-       "description": "Net of any negative line in plan.fixed_costs"
+       "type": [
+        "number",
+        "null"
+       ],
+       "description": "Net of any negative line in plan.fixed_costs. Null when the limit was taken away"
       },
       "note": {
        "type": "string"

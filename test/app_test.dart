@@ -658,24 +658,24 @@ void main() {
     await name('groceries');
     await tap(t, find.text('Add'));
     expect(find.textContaining('already'), findsOneWidget);
-    await name('Pets');
+    await name('Plants');
     await tap(t, find.bySemanticsLabel('Pet'));
     await tap(t, find.bySemanticsLabel('Teal'));
     await shot(t, 'category-new');
     await tap(t, find.text('Add').last);
     await tap(t, find.text('Save'));
-    expect(pet().category, 'Pets');
-    expect(at(t).look.sign('Pets'), (Ico.paw, at(t).look.hue('teal')));
+    expect(pet().category, 'Plants');
+    expect(at(t).look.sign('Plants'), (Ico.paw, at(t).look.hue('teal')));
 
     // A new name shows everywhere, and the payment keeps its category.
     openOwnCategories(at(t));
     await t.pumpAndSettle();
     await shot(t, 'categories-own');
-    await tap(t, find.text('Pets').last);
+    await tap(t, find.text('Plants').last);
     await name('Dog and cat');
     await tap(t, find.text('One-off costs'));
     await tap(t, find.text('Save'));
-    expect((categoryName('Pets'), pet().category, pet().group), ('Dog and cat', 'Pets', Group.oneOff));
+    expect((categoryName('Plants'), pet().category, pet().group), ('Dog and cat', 'Plants', Group.oneOff));
     await tap(t, find.text('Dog and cat').last);
     await tap(t, find.text('One-off costs'));
     await tap(t, find.text('Save'));
@@ -683,9 +683,9 @@ void main() {
 
     // The old name is free again, for a category of its own.
     await tap(t, find.text('New'));
-    await name('Pets');
+    await name('Plants');
     await tap(t, find.text('Add'));
-    expect((categoryName('Pets 2'), app.book.categories.contains('Pets 2')), ('Pets', true));
+    expect((categoryName('Plants 2'), app.book.categories.contains('Plants 2')), ('Plants', true));
 
     // Built-in ones too: a new name, hidden, and back to how it was.
     await tap(t, find.text('Groceries').last);
@@ -707,7 +707,7 @@ void main() {
     await tap(t, find.text('Remove'));
     await shot(t, 'category-move');
     await tap(t, find.text('Shopping').last);
-    expect((pet().category, app.book.allCategories.contains('Pets')), ('Shopping', false));
+    expect((pet().category, app.book.allCategories.contains('Plants')), ('Shopping', false));
   });
 
   testWidgets('a month or a day can be picked above the ring', (t) async {
@@ -864,7 +864,34 @@ void main() {
     expect(find.text('A plan from your own payments'), findsOneWidget);
     await shot(t, 'guide-6-plan');
     await tap(t, find.text('Home Broadband'));
+    // The suggested limits can be changed, removed and added to before they are kept.
+    expect(find.text('Groceries'), findsOneWidget);
+    await tap(t, find.text('Groceries'));
+    await t.enterText(find.byType(TextField).last, '5500');
+    await shot(t, 'guide-6-edit');
+    await tap(t, find.text('Save'));
+    expect(find.text('₹5,500'), findsOneWidget);
+    await tap(t, key('Remove Groceries'));
+    expect(find.text('Groceries'), findsNothing);
+    await tap(t, find.text('Add a limit'));
+    await tap(t, find.text('Groceries'));
+    await t.enterText(find.byType(TextField).last, '4000');
+    await shot(t, 'guide-6-add');
+    await tap(t, find.text('Save'));
+    await tap(t, find.text('Add a limit'));
+    expect(find.descendant(of: find.byType(CategoryTiles), matching: find.text('Groceries')), findsNothing, reason: 'one limit for each');
+    await tap(t, find.text('Shopping'));
+    await t.enterText(find.byType(TextField).last, '3000');
+    await tap(t, find.text('Save'));
+    await shot(t, 'guide-6-own');
     await tap(t, find.text('Use these'));
+    // Going back and taking one off also takes it out of the plan.
+    expect(app.book.budget('2026-12').firstWhere((r) => r.name == 'Shopping').limit, 300000);
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    await tap(t, key('Remove Shopping'));
+    await tap(t, find.text('Use these'));
+    expect(app.book.budget('2026-12').any((r) => r.name == 'Shopping' && r.limit != null), false);
     expect((d.ledger.d['myBills'] as List).map((b) => (b as Map)['name']), ['Palm Grove Rent']);
     expect(app.book.budget('2026-12').firstWhere((r) => r.name == 'Groceries').limit, 400000);
     await shot(t, 'guide-7-done');
@@ -901,6 +928,8 @@ void main() {
     await tap(t, find.text('Next'));
     await tap(t, find.text('Skip'));
     expect(app.guide, Stage.pay);
+    await tap(t, find.text('Skip'));
+    expect(app.guide, Stage.plan);
     await tap(t, find.text('Skip'));
     expect(app.guide, Stage.done);
     await tap(t, find.text('Open Sorted'));

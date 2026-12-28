@@ -68,8 +68,12 @@ const _oneOff = {'Wedding', 'House move', 'One-off purchase', 'One-off money bac
 final _family = RegExp(r'^(Sent to|From) (.+ )?family$');
 bool isFamily(String category) => _family.hasMatch(category);
 
-/// Categories that a file made before 0.6 does not have. The app gives them to payments only where the file has them.
-const newerCategories = ['Household bills', 'Education', 'Personal care', 'Gifts and donations'];
+/// Categories that a file made before 0.6 does not have, and the last ones that came with 0.18. In such a file the app gives one to payments only after you picked it once, because a limit there may count on the old ones.
+const newerCategories = ['Household bills', 'Education', 'Personal care', 'Gifts and donations', homeCare, 'Kids', 'Pets', 'Fitness', cardEmi, bankFees, taxes, cash];
+const homeCare = 'Home help and repairs', cardEmi = 'Card EMI', bankFees = 'Bank charges', taxes = 'Taxes and government fees', cash = 'Cash withdrawals';
+
+/// Whether the app may give a payment the category [c] by itself, in a file with the categories [names].
+bool mayGive(String c, Iterable<Object?> names) => !newerCategories.contains(c) || names.contains(c) || names.contains(newerCategories.first);
 
 /// Some files have these one-off categories. A new one starts without them.
 const eventCategories = ['Wedding', 'House move'];
@@ -107,3 +111,6 @@ String groupOf(String c) => _transfer.contains(c)
     : _oneOff.contains(c) || yes(_own[c], 'oneOff')
     ? 'one_off'
     : 'everyday';
+
+/// Whether you took the limit of a budget line away. The line stays in the file, with null as its limit, so that your other devices learn of it.
+bool isRemoved(Json line) => line.containsKey('limit') && line['limit'] == null;

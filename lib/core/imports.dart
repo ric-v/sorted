@@ -37,7 +37,7 @@ Import importOf(String file, Statement s, String account, bool card, Ledger l, i
     }
     final w = readWording(r.text, out: r.out!, card: card, names: s.names, printedRef: r.ref), n = seen[k] = (seen[k] ?? 0) + 1;
     // An older file may not have every category that the app knows.
-    var c = newerCategories.contains(w.category) && !cats.contains(w.category) ? loose : w.category;
+    var c = mayGive(w.category, cats) ? w.category : loose;
     if (!w.sure || c == loose) {
       final g = l.guess(w.payee, c);
       // What was learned from spending says nothing about money that came in.

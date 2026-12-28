@@ -39,12 +39,13 @@ Wording readWording(String text, {required bool out, required bool card, List<St
   final payee = card ? _shop(s) : _party(s);
   if (_interest.hasMatch(s) && !out && !card) return done('Interest', 'Interest');
   if (card && !out && !back && _cardPaid.hasMatch(s)) return done('Card bill payment', 'Card bill (itemised)');
-  if (card && out && _p(r'^(?:i?gst|[cs]gst|tax|finance charges?|late (?:payment )?fee|interest)\b').hasMatch(s)) return done('Card charges', loose);
+  if (card && out && _p(r'^(?:i?gst|[cs]gst|tax|finance charges?|late (?:payment )?fee|interest)\b').hasMatch(s)) return done('Card charges', bankFees);
+  if (card && out && _p(r'\bemi\b').hasMatch(s)) return done(payee.isEmpty ? 'Card EMI' : payee, cardEmi);
   if (!card) {
     if (_own.hasMatch(s) || isHolder(payee, names)) return done('Own transfer', 'Own transfer');
     if (_deposit.hasMatch(s)) return done('Fixed deposit', 'Own transfer');
     if (out && _cardBill.hasMatch(s)) return done('Card bill payment', 'Card bill (itemised)');
-    if (out && _cash.hasMatch(s)) return done('Cash withdrawal', loose);
+    if (out && _cash.hasMatch(s)) return done('Cash withdrawal', cash);
     if (!out && _salary.hasMatch(s)) return done(payee.isEmpty ? 'Salary' : payee, 'Salary');
     if (_money.hasMatch(s)) return done(payee.isEmpty ? 'Investment' : payee, out ? 'Investment' : 'Investment money back');
     if (out && _loan.hasMatch(s)) return done(payee.isEmpty ? 'Loan EMI' : payee, 'Car loan EMI');
@@ -52,7 +53,7 @@ Wording readWording(String text, {required bool out, required bool card, List<St
   final known = categoryOf(payee).isEmpty ? categoryOf(s) : categoryOf(payee);
   if (!out) return done(payee.isEmpty ? 'Money in' : payee, back || card ? (known.isEmpty ? loose : known) : 'Other money in', back || card);
   if (known.isNotEmpty) return done(payee.isEmpty ? 'Payment' : payee, known);
-  if (_charge.hasMatch(s) && !s.contains('/')) return done('Bank charges', loose);
+  if (_charge.hasMatch(s) && !s.contains('/')) return done('Bank charges', bankFees);
   return done(payee.isEmpty ? (s.toLowerCase().contains('upi') ? 'UPI payment' : 'Payment') : payee, loose, false);
 }
 

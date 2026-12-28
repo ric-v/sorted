@@ -81,7 +81,7 @@ final _categories = [
   ('Travel and entertainment', _p(r'agoda|flight|redbus|irctc|railway|airbnb|makemytrip|mmt|easemytrip|indigo|rapido|roppen|namma|uber|blusmart|\bbmtc|tummoc|\bola\b|pvr|bookmyshow|cinepolis|playstation|playo|district|resort|metro|\bbmrc|\bdmrc|movie|cinema|cleartrip|goibibo|ixigo|yatra|air ?india|akasa|spicejet|abhibus|\binox\b|ksrtc|msrtc|tsrtc|apsrtc')),
   ('Eating out and delivery', _p(r'swiggy|zomato|eternal|cafe|coffee|restau|pizza|kfc|bake|dining|dineout|food|brew|domino|\btea\b|chaayos|biriy|hotel|burger|mcdonald|starbucks|liquor|wine|\bbar\b|kabab|kebab|eatclub|faasos|behrouz|subway|haldiram|barbeque|dhaba|sweets|bakery|ice ?cream')),
   ('Internet, rentals, subscriptions', _p(r'rentomojo|furlenco|\bjio|airtel|google|youtube|netflix|prime video|spotify|cursor|claude|anthropic|openai|godaddy|vercel|hotstar|bsnl|vodafone|\bvi (?:prepaid|postpaid)|fibernet|hathway|sony ?liv|zee5|tata ?(?:play|sky)|dish ?tv|sun direct|apple\.com|icloud|microsoft|adobe')),
-  ('Health', _p(r'hospit|superhealth|pharma|medical|apollo|clinic|optical|1mg|netmeds|diagnost|pharmeasy|medplus|practo|lal path|thyrocare|dental|\bgym\b|cult\.?fit')),
+  ('Health', _p(r'hospit|superhealth|pharma|medical|apollo|clinic|optical|1mg|netmeds|diagnost|pharmeasy|medplus|practo|lal path|thyrocare|dental')),
   ('Insurance', _p(r'insur|hdfc ?ergo|acko|\blic\b|star health|niva bupa|care health|(?:tata aia|max|sbi) life|go digit|assurance|icici ?pru|\bipru|policybazaar')),
   ('Rent', _p(r'cred\.?rent|house rent')),
   ('Shopping', _p(r'amazon|myntra|nykaa|flipkart|ajio|meesho|cred ?store|asics|h ?& ?m\b|xiaomi|fashion|croma|ikea|decathlon|tata ?cliq|lifestyle|pantaloons|westside|zudio|reliance (?:digital|trends)|vijay sales|firstcry|lenskart|jewel')),
@@ -89,6 +89,11 @@ final _categories = [
   ('Household bills', _p(r'electric|bescom|msedcl|mahavitaran|tangedco|tneb|\bbses\b|tata power|adani (?:elec|gas)|torrent power|kseb|\w+pdcl\b|\bcesc\b|vvnl\b|\bvcl\b|indane|bharat ?gas|\bhp ?gas|gas (?:agency|service)|\b[im]gl\b|water (?:board|supply|tax)|jal board|bwssb|property tax')),
   ('Education', _p(r'school|college|universit|academy|tuition|vidyalaya|vedantu|udemy|coursera')),
   ('Personal care', _p(r'salon|\bspa\b|parlou?r|barber|urban ?(?:company|clap)')),
+  (homeCare, _p(r'hardware|plumb|electrician|carpent|pest control|\bmaid\b|housekeep|appliance repair|home triangle|nobroker')),
+  ('Kids', _p(r'\bkids?\b|kidz|\btoys?\b|hamleys|daycare|day care|creche|pre ?school')),
+  ('Pets', _p(r'\bpets?\b|supertails|heads up for tails|\bvet\b|veterinar')),
+  ('Fitness', _p(r'\bgym\b|cult\.?fit|fitness|\bifit\b|betterme|yoga|pilates')),
+  (taxes, _p(r'income ?tax|passport seva|challan|cleartax|parivahan|\bgst payment|e-?gov|municipal')),
   ('Gifts and donations', _p(r'\bdonat(?:e|ions?)\b|temple|mandir|church|masjid|gurudwara|charit|ketto|milaap|give ?india|ferns n petals')),
 ];
 

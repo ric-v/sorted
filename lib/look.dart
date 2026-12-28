@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'book.dart';
-import 'core/categories.dart' show ownLook;
+import 'core/categories.dart' show bankFees, cardEmi, cash, homeCare, ownLook, taxes;
 import 'icons.dart';
 
 // The calm look: soft navy, one blue, flat surfaces and muted category colours. No gradients, glow or outlines.
@@ -59,6 +59,14 @@ class Look extends ThemeExtension<Look> {
     'Education' => (Ico.cap, hue('blue')),
     'Personal care' => (Ico.cut, hue('pink')),
     'Gifts and donations' => (Ico.gift, hue('green')),
+    homeCare => (Ico.tool, hue('sand')),
+    'Kids' => (Ico.pram, hue('pink')),
+    'Pets' => (Ico.paw, hue('teal')),
+    'Fitness' => (Ico.gym, hue('green')),
+    cardEmi => (Ico.cal, hue('blue')),
+    bankFees => (Ico.doc, hue('grey')),
+    taxes => (Ico.work, hue('mauve')),
+    cash => (Ico.wallet, hue('green')),
     'Wedding' => (Ico.star, hue('pink')),
     'House move' => (Ico.key, hue('sand')),
     'One-off purchase' => (Ico.star, primary),

@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../app.dart';
 import '../book.dart';
 import '../core/banks.dart' show payingApps;
+import '../core/categories.dart' show isFamily;
 import '../core/json.dart';
 import '../core/renewals.dart' show Part;
 import '../icons.dart';
@@ -58,7 +59,7 @@ class PartSwitches extends StatelessWidget {
 }
 
 List<Widget> setupPage(BuildContext context) {
-  final app = context.app, b = app.book, added = [for (final c in b.allCategories) if (!builtIn.contains(c)) c];
+  final app = context.app, b = app.book, added = [for (final c in b.allCategories) if (!builtIn.contains(c) && !isFamily(c)) c];
   return [
     const Heading('Setup'),
     const PartSwitches(),

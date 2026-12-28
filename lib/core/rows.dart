@@ -84,13 +84,16 @@ List<String> lineCategories(Json line) {
 double sharedCost(Json? hist) => (map(map(hist, 'plan'), 'fixed_costs') ?? const {}).values.fold(0.0, (t, v) => v is num && v < 0 ? t - v : t);
 
 List<BudgetLine> budgetOf(Json? hist, Ledger l, List<Payment> rows, String month) {
-  final limits = l.box('limits'), lines = [...(list(hist, 'budget') ?? const []).cast<Json>()], names = {for (final x in lines) x['category']};
-  lines.addAll([for (final n in limits.keys) if (!names.contains(n)) <String, dynamic>{'category': n, 'limit': 0}]);
-  double limitOf(Json x) {
+  final limits = l.box('limits'), all = (list(hist, 'budget') ?? const []).cast<Json>(), names = {for (final x in all) x['category']};
+  /// What says the limit of a line: the file, or a newer choice of yours.
+  Json latest(Json x) {
     final m = map(limits, str(x, 'category'));
-    return m != null && whole(m, 'ut') > whole(x, 'u') ? real(m, 'limit') : real(x, 'limit');
+    return m != null && whole(m, 'ut') > whole(x, 'u') ? m : x;
   }
 
+  final lines = [for (final x in all) if (!isRemoved(latest(x))) x];
+  lines.addAll([for (final n in limits.keys) if (!names.contains(n) && !isRemoved(map(limits, n)!)) <String, dynamic>{'category': n, 'limit': 0}]);
+  double limitOf(Json x) => real(latest(x), 'limit');
   final cats = [for (final x in lines) isRetired(lineCategories(x), limitOf(x)) ? const <String>[] : lineCategories(x)];
   final share = sharedCost(hist), spent = List.filled(lines.length, 0), byPayee = <String, int>{};
   for (var i = lines.length - 1; i >= 0; i--) {

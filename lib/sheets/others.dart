@@ -76,6 +76,17 @@ void openBudgetLine(BuildContext context, String name) => openSheet(context, (c)
         c.act.device.limit({'category': r.name, 'limit': plain(v - r.share), 'now': plain(avg / 100), 'u': r.updated});
         Navigator.pop(c);
       }),
+    if (r.net != null)
+      Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Btn('Remove this limit', () async {
+          final d = c.act.device, act = c.act, old = r.net!;
+          Navigator.pop(c);
+          if (await d.limit({'category': r.name, 'limit': null, 'now': plain(avg / 100), 'u': r.updated})) {
+            act.tell('Limit removed. The payments stay.', () => d.limit({'category': r.name, 'limit': plain(old), 'now': plain(avg / 100)}));
+          }
+        }, wide: true),
+      ),
     if (parts.isNotEmpty) ...[
       const SizedBox(height: 12),
       Btn('Split this limit', () async {

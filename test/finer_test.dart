@@ -10,6 +10,7 @@ import 'package:sorted/core/json.dart';
 import 'package:sorted/core/ledger.dart';
 import 'package:sorted/core/parser.dart';
 import 'package:sorted/core/rows.dart';
+import 'package:sorted/core/wording.dart';
 import 'package:sorted/say.dart';
 import 'package:sorted/sheets/categories.dart';
 import 'package:sorted/sheets/others.dart';
@@ -77,6 +78,38 @@ void main() {
     expect((told()['Fuel'], told()['Fuel and car'], told()['Internet and subscriptions']), (300000, 0, 64900));
   });
 
+  test('the categories of 0.18', () {
+    expect([for (final x in ['City Hardware', 'Passport Seva', 'Happy Pets Shop', 'Kidzone', 'Cult.fit', 'Lakeview Gym']) categoryOf(x)], [homeCare, taxes, 'Pets', 'Kids', 'Fitness', 'Fitness']);
+    expect(readWording('OFFUS EMI,INT NBR:12', out: true, card: true).category, cardEmi);
+    expect(readWording('IGST-CI@18%', out: true, card: true).category, bankFees);
+    expect(readWording('ATM WDL 123456 LAKEVIEW', out: true, card: false).category, cash);
+    expect((mayGive('Pets', [loose]), mayGive('Pets', [loose, 'Pets']), mayGive('Pets', startCategories), mayGive('Shopping', [])), (false, true, true, true));
+    final l = Ledger(), at0 = at - 60000;
+    l.addManual({'payee': 'Asha Funds', 'amount': 5000, 'category': 'Investment', 'account': 'Kotak'}, at0);
+    l.addManual({'payee': 'Lakeview Cafe', 'amount': 100, 'category': 'Eating out and delivery', 'account': 'Kotak'}, at0);
+    final b = Book({...l.d, 'now': at}, historyOf(jsonDecode(file([])) as Json));
+    expect(b.categories, containsAll(['Investment', b.sentToFamily, ...newerCategories]));
+    expect(b.spendingCategories.any((c) => c == 'Investment' || c == b.sentToFamily), false, reason: 'a limit makes no sense there');
+    expect((total(b.spendingIn('2026-12')), b.investedIn('2026-12'), l.day(at).$1), (10000, 500000, 10000));
+  });
+
+  test('a limit can be taken away, in the file and on another device too', () {
+    final f = file(rows, [line('Fuel and car', 9000, [fuelCar]), line('Travel and entertainment', 5000)]), h = historyOf(jsonDecode(f) as Json), l = Ledger()..limit({'category': 'Shopping', 'limit': 900, 'now': 0}, at);
+    Map<String, int?> app(Json h, Ledger l) => {for (final r in Book({...l.d, 'now': at}, h).budget('2026-12')) r.name: r.limit};
+    Set<String> told(Json h, Ledger l) => {for (final x in budgetOf(h, l, allPayments(h, l, const {}), '2026-12')) x.name};
+    l
+      ..limit({'category': 'Fuel and car', 'limit': null, 'now': 0}, at + 1)
+      ..limit({'category': 'Shopping', 'limit': null, 'now': 0}, at + 1);
+    expect(app(h, l), {'Travel and entertainment': 500000, 'Fuel': null, 'Car': null, subscriptions: null}, reason: 'the payments show under their own names');
+    expect(told(h, l), {'Travel and entertainment'});
+    final next = historyOf(jsonDecode(mergeFile(f, f, l, at + 1000)!) as Json);
+    expect(app(next, Ledger()), app(h, l));
+    expect(told(next, Ledger()), {'Travel and entertainment'});
+    l.limit({'category': 'Fuel and car', 'limit': 7000, 'now': 0}, at + 2000);
+    expect((app(next, l)['Fuel and car'], told(next, l).contains('Fuel and car')), (700000, true), reason: 'and set again');
+    expect(() => l.limit({'category': 'Fuel'}, at), throwsFormatException);
+  });
+
   test('the file keeps its names, and what you change still counts', () {
     final f = file(rows), h = historyOf(jsonDecode(f) as Json), l = Ledger();
     Map<String, String> cats() => {for (final p in allPayments(h, l, const {})) p.payee: p.category};
@@ -103,6 +136,44 @@ void main() {
 
   group('on the screens', () {
     setUpAll(loadFonts);
+    for (final lang in ['en', 'hi']) {
+      testWidgets('limits in the first setup without any payments, $lang', (t) async {
+        addTearDown(() => speak('en'));
+        final app = await start(t, FakeDevice(file: false, phone: true)..notes['language'] = lang, size: const Size(320, 640), guide: true);
+        final fresh = app.device.startFresh();
+        await t.pump(const Duration(milliseconds: 200));
+        await fresh;
+        app.setGuide(Stage.plan);
+        await t.pumpAndSettle();
+        expect(find.text(say('Do you want monthly limits?')), findsOneWidget);
+        await t.tap(find.text(say('Add a limit')));
+        await t.pumpAndSettle();
+        await t.tap(find.text(say('Groceries')));
+        await t.enterText(find.byType(TextField).last, '4000');
+        await t.ensureVisible(find.text(say('Save')));
+        await t.tap(find.text(say('Save')));
+        await t.pumpAndSettle();
+        await shot(t, 'guide-limits-$lang');
+        await t.tap(find.text(say('Use these')));
+        await t.pumpAndSettle();
+        expect(app.guide, Stage.done);
+        expect(app.book.budget(app.book.thisMonth).single.limit, 400000);
+      });
+    }
+    testWidgets('removing a limit, with a way back', (t) async {
+      final app = await start(t, FakeDevice(phone: true)), had = app.book.budget('2026-12').firstWhere((r) => r.name == 'Groceries').limit;
+      int? limit() => app.book.budget('2026-12').where((r) => r.name == 'Groceries').firstOrNull?.limit;
+      openBudgetLine(t.element(find.byType(Shell)), 'Groceries');
+      await t.pumpAndSettle();
+      await t.tap(find.text('Remove this limit'));
+      await t.pumpAndSettle();
+      expect(limit(), null);
+      await t.tap(find.text('Undo'));
+      await t.pumpAndSettle();
+      expect(had, isNotNull);
+      expect(limit(), had);
+      app.hideToast();
+    });
     for (final (lang, size) in [('en', const Size(390, 1300)), ('hi', const Size(320, 1300))]) {
       testWidgets('splitting a limit, $lang', (t) async {
         addTearDown(() => speak('en'));

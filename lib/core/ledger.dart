@@ -215,7 +215,7 @@ class Ledger {
 
   /// What you chose for this payee before wins over the built-in guess.
   String guess(String payee, String builtin) {
-    if (newerCategories.contains(builtin) && ![..._names(d['fileCats']), ..._names(d['cats'])].contains(builtin)) builtin = '';
+    if (!mayGive(builtin, [..._names(d['fileCats']), ..._names(d['cats'])])) builtin = '';
     final k = keyOf(payee);
     if (k.isEmpty) return builtin;
     for (final m in ['payees', 'learn']) {
@@ -296,11 +296,11 @@ class Ledger {
     }
   }
 
-  /// A monthly limit you set for a budget line. It reaches the shared file with the next save.
+  /// A monthly limit you set for a budget line, or null to take it away. It reaches the shared file with the next save.
   void limit(Json x, int now) {
-    final v = real(x, 'limit', double.nan), line = str(x, 'category');
+    final none = x.containsKey('limit') && x['limit'] == null, v = none ? 0.0 : real(x, 'limit', double.nan), line = str(x, 'category');
     if (line.isEmpty || v.isNaN || v.abs() > 1e9) throw const FormatException('limit');
-    final e = <String, dynamic>{'limit': rupeesOf(roundUp(v * 100)), 'now': rupeesOf(roundUp(real(x, 'now') * 100))};
+    final e = <String, dynamic>{'limit': none ? null : rupeesOf(roundUp(v * 100)), 'now': rupeesOf(roundUp(real(x, 'now') * 100))};
     touch(e, now, max(whole(x, 'u'), whole(map(box('limits'), line), 'ut')));
     box('limits')[line] = e;
   }
@@ -352,7 +352,7 @@ class Ledger {
     var spent = 0, look = 0;
     for (final e in entries) {
       if (whole(e, 'at') < from || whole(e, 'at') >= to || e['status'] == 'ignored') continue;
-      if (yes(e, 'spending') && yes(e, 'out') && e['status'] == 'ok') spent += whole(e, 'paise');
+      if (yes(e, 'spending') && yes(e, 'out') && e['status'] == 'ok' && const {'everyday', 'one_off'}.contains(groupOf(str(e, 'category')))) spent += whole(e, 'paise');
       if (needs(e) || isLoose(e)) look++;
     }
     return (spent, look);

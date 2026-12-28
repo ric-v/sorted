@@ -165,7 +165,7 @@ void main() {
     test('adds each payment once, and undo takes them out', () {
       final r = importOf(fresh(), s, 'SBI', false, l, now), f = mergeFile(fresh(), r.part, l, now)!;
       expect((r.added, r.known, r.pay), (4, 0, 60000));
-      expect([for (final t in rows(f)) '${t['payee']} ${t['amount']} ${t['category']}'], ['Meera Stores -450.5 Other day-to-day', 'Acme Widgets Pvt Ltd 60000 Salary', 'Cash withdrawal -2000 Other day-to-day', 'Corner Cafe -320 Eating out and delivery']);
+      expect([for (final t in rows(f)) '${t['payee']} ${t['amount']} ${t['category']}'], ['Meera Stores -450.5 Other day-to-day', 'Acme Widgets Pvt Ltd 60000 Salary', 'Cash withdrawal -2000 Cash withdrawals', 'Corner Cafe -320 Eating out and delivery']);
       expect(rows(f).every((t) => !RegExp(r'\d{7}').hasMatch('${t['text']}')), true);
       expect((account(f, 'SBI')['statements_from'], account(f, 'SBI')['statements_through'], account(f, 'SBI')['balance']), (s.from, s.to, 107229.5));
       expect(jsonDecode(f)['last_full_month'], '2026-09');

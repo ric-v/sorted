@@ -13,7 +13,7 @@ import 'words.dart';
 
 export 'core/categories.dart' show loose, subscriptions, internet, rentals, regular, noDetails;
 
-const builtIn = ['Eating out and delivery', 'Shopping', 'Groceries', loose, 'Rent', 'Car loan EMI', 'Insurance', internet, subscriptions, rentals, 'Fuel', 'Car', 'Cabs', 'Public transport', 'Trips', 'Entertainment', 'Health', ...newerCategories, 'Wedding', 'House move', 'One-off purchase'];
+const builtIn = ['Eating out and delivery', 'Shopping', 'Groceries', loose, 'Rent', 'Car loan EMI', 'Insurance', internet, subscriptions, rentals, 'Fuel', 'Car', 'Cabs', 'Public transport', 'Trips', 'Entertainment', 'Health', ...newerCategories, 'Wedding', 'House move', 'One-off purchase', 'Investment'];
 const _oneOffs = ['Wedding', 'House move', 'One-off purchase', 'One-off money back', 'To confirm'];
 const _in = ['Salary', 'Other money in', 'Interest', 'Money in'], _investing = ['Investment', 'Investment money back'], _moves = ['Own transfer', 'Card bill (itemised)', 'Card bill'];
 
@@ -37,6 +37,9 @@ String shortName(String c) => str(ownLook(c), 'name').isNotEmpty ? categoryName(
   internet => 'Internet',
   noDetails => 'Card bills',
   loose => 'Day-to-day',
+  taxes => 'Taxes, fees',
+  cash => 'Cash',
+  homeCare => 'Home care',
   _ => categoryName(c),
 };
 
@@ -294,15 +297,18 @@ class Book {
   // ---- Names ----
   /// Built-in categories, then your own, made here or in the file. Those you switched off are left out.
   late final List<String> categories = allCategories.where((c) => c == loose || !hidden.contains(c)).toList();
+  /// Those that count as spending, so that a limit makes sense.
+  late final List<String> spendingCategories = [for (final c in categories) if (const {'everyday', 'one_off'}.contains(groupOf(c))) c];
   late final Set<String> hidden = {for (final c in pref('hiddenCats') is List ? pref('hiddenCats') as List : const []) '$c'};
   late final List<String> allCategories = [
     ...builtIn.where((c) => !eventCategories.contains(c) || [...?list(hist, 'cats'), ...?list(s, 'cats')].contains(c)),
     ...{for (final c in [...?list(hist, 'cats'), ...?list(s, 'cats')]) '$c'}.where((c) => !builtIn.contains(c) && !wide.containsKey(c) && c != noDetails && !_oneOffs.contains(c) && !_in.contains(c) && !_investing.contains(c) && !_moves.contains(c) && !isFamily(c)),
+    sentToFamily,
   ].where((c) => !isGone(c)).toList();
   late final String sentToFamily = [for (final c in section('categories')) str(c, 'name')].where((c) => isFamily(c) && c.startsWith('Sent')).firstOrNull ?? 'Sent to family';
 
-  /// A statement row can also be money in or an investment.
-  List<String> get statementCategories => [...categories, 'Other money in', 'Investment', sentToFamily];
+  /// A statement row can also be money in.
+  List<String> get statementCategories => [...categories, 'Other money in'];
   /// What money that came in can be.
   List<String> get incomeCategories => ['Salary', 'Interest', 'Other money in', 'From family', 'Investment money back', 'One-off money back'];
   late final List<String> allTags = {for (final e in all) ...e.tagList}.toList();
@@ -387,16 +393,20 @@ class Book {
   final _budgets = <String, List<BudgetRow>>{};
   List<BudgetRow> budget(String m) => _budgets[m] ??= _budget(m);
   List<BudgetRow> _budget(String m) {
-    final limits = map(s, 'limits') ?? {};
-    final rows = [
+    final limits = map(s, 'limits') ?? {}, gone = <String>{};
+    final rows = <BudgetRow>[
       for (final b in (list(hist, 'budget') ?? const []).cast<Json>())
-        () {
+        ?() {
           final x = map(limits, str(b, 'category')), mine = x != null && whole(x, 'ut') > whole(b, 'u');
+          if (isRemoved(mine ? x : b)) {
+            gone.add(str(b, 'category'));
+            return null;
+          }
           return BudgetRow(str(b, 'category'), lineCategories(b), [for (final p in list(b, 'payees') ?? const []) keyOf('$p')], (mine ? x['limit'] : b['limit'] as num?)?.toDouble(), str(b, 'note'), whole(b, 'u'));
         }(),
     ];
     for (final n in limits.keys) {
-      if (!rows.any((r) => r.name == n)) rows.add(BudgetRow(n, [n], const [], real(map(limits, n), 'limit'), '', 0));
+      if (!gone.contains(n) && !isRemoved(map(limits, n)!) && !rows.any((r) => r.name == n)) rows.add(BudgetRow(n, [n], const [], real(map(limits, n), 'limit'), '', 0));
     }
     rows.removeWhere((r) => r.payees.isEmpty && r.categories.isNotEmpty && r.categories.every(isGone));
     rows.removeWhere((r) => r.payees.isEmpty && isRetired(r.own, r.net));
