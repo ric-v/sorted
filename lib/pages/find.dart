@@ -4,6 +4,7 @@ import '../app.dart';
 import '../book.dart';
 import '../core/json.dart';
 import '../core/ledger.dart' show keyOf;
+import '../core/renewals.dart' show Part;
 import '../icons.dart';
 import '../look.dart';
 import '../parts.dart';
@@ -13,23 +14,42 @@ import '../sheets/banks.dart';
 import '../sheets/categories.dart';
 import '../sheets/drive.dart';
 import '../sheets/others.dart';
+import '../sheets/paper.dart';
 import '../sheets/pay.dart';
 import '../sheets/payment.dart';
+import '../sheets/renewal.dart';
 import '../sheets/statements.dart';
 import '../ui.dart';
 import '../words.dart';
 import 'home.dart' show openHomeEditor;
+import 'life_look.dart';
+import 'today.dart' show RenewalLine;
 
 typedef _Page = (String name, String words, Ico icon, VoidCallback open);
 
 /// Everything the search can take you to.
 List<_Page> _pages(BuildContext c) {
-  final app = c.act, phone = app.device.captures;
+  final app = c.act;
   void setup(String fold) {
     Fold.open.add(fold);
     app.go(Tab.setup);
   }
 
+  return [
+    ('Today', 'needs you overview', Ico.sun, () => app.go(Tab.today)),
+    if (app.shows(Part.renewals)) ...[
+      ('Renewals', 'insurance warranty expiry ends expires passport licence puc reminder', Ico.cal, () => app.go(Tab.renewals)),
+      ('Add a renewal', 'insurance warranty expiry reminder date', Ico.plus, () => openNewRenewal(c)),
+    ],
+    if (app.shows(Part.documents)) ('Documents', 'aadhaar pan passport licence policy bill photo scan id copy backup', Ico.doc, () => app.go(Tab.documents)),
+    if (app.shows(Part.money)) ..._moneyPages(c, setup),
+    ('Setup', app.device.captures ? 'permission apps to read sms battery switch parts' : 'settings switch parts', Ico.gear, () => app.go(Tab.setup)),
+    (app.dark ? 'Light look' : 'Dark look', 'theme colours mode', Ico.sun, () => app.setDark(!app.dark)),
+  ];
+}
+
+List<_Page> _moneyPages(BuildContext c, void Function(String) setup) {
+  final app = c.act, phone = app.device.captures;
   return [
     ('Safe to spend today', 'left daily allowance', Ico.wallet, () => openSafe(c)),
     ('Money', 'bank accounts credit cards balance dashboard summary limit due', Ico.wallet, () => app.go(Tab.money)),
@@ -51,7 +71,6 @@ List<_Page> _pages(BuildContext c) {
     ('One-off payments', 'wedding house', Ico.star, () => app.openList(Filter(show: Group.oneOff.name))),
     ('Family', 'sent received', Ico.heart, () => app.openList(Filter(show: Group.family.name))),
     ('Transfers', 'own card bill payments', Ico.swap, () => app.openList(Filter(show: Group.transfer.name))),
-    ('Setup', phone ? 'permission apps to read sms battery' : 'settings', Ico.gear, () => app.go(Tab.setup)),
     ('Google Drive', 'sync backup cloud other devices computer laptop connect', Ico.swap, () => openDrive(c)),
     ('Your data file', 'google drive sync save data load monthly update earlier versions copy finance.json', Ico.wallet, () => setup('Your data')),
     if (phone) ('Notifications and reminders', 'alerts daily time', Ico.bell, () => setup('Notifications')),
@@ -59,7 +78,6 @@ List<_Page> _pages(BuildContext c) {
     ('Your banks and cards', 'accounts add bank', Ico.wallet, () => setup('Your banks and cards')),
     if (phone) ('My bank’s SMS is missing', 'sender unknown bank message not read', Ico.msg, () => openSenders(c)),
     ('Your categories', 'new own custom edit rename icon colour hide remove', Ico.tag, () => openOwnCategories(c)),
-    (app.dark ? 'Light look' : 'Dark look', 'theme colours mode', Ico.sun, () => app.setDark(!app.dark)),
     ('Edit Home', 'customise customize sections', Ico.home, () {
       app.go(Tab.home);
       openHomeEditor(c);
@@ -106,18 +124,26 @@ class _FindPageState extends State<FindPage> {
       return body([
         if (recent.isNotEmpty) ...[const Label('Recent'), words(recent)],
         const Label('Try'),
-        words(const ['swiggy', 'over 5000', 'last month', 'groceries october', 'rent']),
+        words([if (app.shows(Part.renewals)) 'insurance', if (app.shows(Part.money)) ...const ['swiggy', 'over 5000', 'last month', 'groceries october']]),
         const Label('Go to'),
         Panel(top: 0, child: Column(children: [for (final p in pages.take(12)) page(p)])),
       ]);
     }
-    final x = Search(t, b.today), es = b.all.where(x.fits).toList(), out = <Widget>[];
+    final x = Search(t, b.today), money = app.shows(Part.money), es = money ? b.all.where(x.fits).toList() : const <Entry>[], out = <Widget>[];
     void section(String name, Iterable<Widget> rows) {
       if (rows.isNotEmpty) out.addAll([Label(name), Panel(top: 0, child: Column(children: rows.toList()))]);
     }
 
     if (!x.special) {
+      if (app.shows(Part.renewals)) section('Renewals', [for (final r in b.renewals.where((r) => x.hits('${r.searchText} ${say(r.kind.name).toLowerCase()}')).take(4)) RenewalLine(r)]);
+      if (app.shows(Part.documents)) {
+        section('Documents', [
+          for (final p in b.papers.where((p) => x.hits('${p.searchText} ${say(p.kind.name).toLowerCase()}')).take(4)) Line(lead: Badge(lifeLook(p.kind, l).$1, lifeLook(p.kind, l).$2), title: p.name, detail: p.due.isEmpty ? p.kind.group : 'Until ${dayMonYear(p.due)}', onTap: _run(() => openPaper(context, p.id))),
+        ]);
+      }
       section('Pages', [for (final p in pages.where((p) => x.starts('${p.$1} ${p.$2} ${say(p.$1)}')).take(4)) page(p)]);
+    }
+    if (!x.special && money) {
       section('Bills', [for (final v in b.upcoming.where((v) => x.hits(str(v, 'name'))).take(3)) BillLine(v)]);
       section('Categories', [
         for (final c in {for (final e in b.all) if (e.category.isNotEmpty) e.category}.where((c) => x.hits('${categoryName(c)} ${say(categoryName(c))}')).take(3))

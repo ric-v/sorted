@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,7 @@ import 'package:sorted/book.dart';
 import 'package:sorted/core/categories.dart';
 import 'package:sorted/core/json.dart';
 import 'package:sorted/device/local_device.dart';
+import 'package:sorted/device/pdf.dart';
 import 'package:sorted/device/statements.dart';
 
 class _Paths extends PathProviderPlatform {
@@ -39,6 +41,13 @@ class _Online extends LocalDevice {
   }
 }
 
+class _Copies extends LocalDevice {
+  _Copies() : super(wait: Duration.zero);
+  Future<void> place(String at, String name) => paperPlace(at, name);
+  Future<void> bring(Uint8List data) => takePapers(data);
+  Future<bool> settled() => savePapers();
+}
+
 /// The computer version on real files: one finance.json in a synced folder, shared with another device.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -61,6 +70,59 @@ void main() {
 
   Map<String, dynamic> inFile() => jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
   Iterable<dynamic> rows() => inFile()['transactions'] as List;
+
+  test('a PDF can be drawn and read at the same time', () async {
+    final b = File('test/statements/hdfc.pdf').readAsBytesSync(), locked = File('test/statements/sbi.pdf').readAsBytesSync();
+    final all = await Future.wait([
+      for (var i = 0; i < 6; i++) ...[
+        readPdf(b, '').then((l) => l.length),
+        drawPage(b, '', 0).then((p) => p!.w),
+        readPdf(locked, '').then((l) => -1, onError: (Object e) => 0),
+      ],
+    ]);
+    expect({for (var i = 0; i < all.length; i += 3) (all[i] > 5, all[i + 1] > 1000, all[i + 2])}, {(true, true, 0)});
+  });
+
+  test('documents stay out of finance.json, and come back from a copy', () async {
+    final photo = Uint8List.fromList([0xff, 0xd8, 0xff, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    final d = _Copies();
+    await d.open();
+    await d.chooseFile();
+    expect(await d.keepPaper('p1', {'kind': 'pan', 'name': 'PAN card', 'number': 'ABCDE1234F', 'pass': 'secret'}, [(name: 'photo.jpg', bytes: photo)]), true);
+    expect(file.readAsStringSync(), isNot(contains('ABCDE1234F')));
+    // It is there after a restart, with its picture.
+    final again = _Copies();
+    await again.open();
+    final p = Book(again.state, again.history).paper('p1')!;
+    expect((p.name, p.number), ('PAN card', 'ABCDE1234F'));
+    expect(await again.paperPage(p.pages.single), photo);
+    expect(await again.paperPage('../finance.json'), null);
+    // Nothing is copied until it is switched on, then after each change.
+    final to = File('${dir.path}/My Drive/sorted-documents.zip');
+    expect(to.existsSync(), false);
+    await again.place(to.path, 'My Drive');
+    await again.keepPaper('p2', {'kind': 'car', 'name': 'Car insurance', 'due': '2027-01-07'}, [(name: 'photo.jpg', bytes: photo)]);
+    await again.settled();
+    final about = again.state['paperCopy'] as Map;
+    expect((about['on'], about['waiting'], about['where']), (true, false, 'My Drive'));
+    expect(utf8.decode(to.readAsBytesSync(), allowMalformed: true), isNot(contains('secret')));
+    // A new phone takes the copy in, once.
+    PathProviderPlatform.instance = _Paths('${dir.path}/new phone');
+    final other = _Copies();
+    await other.open();
+    await other.bring(to.readAsBytesSync());
+    expect([for (final x in Book(other.state, other.history).papers) x.name]..sort(), ['Car insurance', 'PAN card']);
+    expect(await other.paperPage(Book(other.state, other.history).paper('p2')!.pages.single), photo);
+    await other.bring(to.readAsBytesSync());
+    expect((other.state['paperCopy'] as Map)['brought'], 0);
+    await other.bring(Uint8List.fromList([1, 2, 3]));
+    expect((other.state['papers'] as Map).length, 2);
+    // Deleting one deletes its picture too.
+    final page = Book(other.state, other.history).paper('p1')!.pages.single;
+    await other.dropPaper('p1');
+    expect(await other.paperPage(page), null);
+    expect((other.state['papers'] as Map).keys, ['p2']);
+  });
 
   test('fund values are fetched only when asked for, and once a day when that is on', () async {
     final f = inFile();

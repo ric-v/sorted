@@ -2,20 +2,26 @@ import 'package:flutter/services.dart';
 
 import 'app.dart';
 import 'book.dart';
+import 'core/renewals.dart';
 import 'guide.dart';
 import 'hello.dart';
 import 'icons.dart';
 import 'look.dart';
+import 'pages/documents.dart';
 import 'pages/find.dart';
 import 'pages/money.dart';
 import 'pages/home.dart';
 import 'pages/payments.dart';
 import 'pages/plan.dart';
+import 'pages/renewals.dart';
 import 'pages/review.dart';
 import 'pages/setup.dart';
+import 'pages/today.dart';
 import 'parts.dart';
+import 'sheets/add.dart';
 import 'sheets/others.dart';
 import 'sheets/payment.dart';
+import 'sheets/renewal.dart';
 import 'say.dart';
 import 'ui.dart';
 
@@ -47,7 +53,16 @@ class SortedApp extends StatelessWidget {
   );
 }
 
-const _tabs = [(Tab.home, Ico.home, 'Home'), (Tab.payments, Ico.list, 'Payments'), null, (Tab.plan, Ico.target, 'Plan'), (Tab.review, Ico.tag, 'Review')];
+/// The bar: the parts that are switched on, around the button that adds something, which is null here.
+List<(Tab, Ico, String)?> _tabs(App app) => [
+  (Tab.today, Ico.sun, 'Today'),
+  if (app.shows(Part.money)) (Tab.home, Ico.wallet, 'Money'),
+  null,
+  if (app.shows(Part.renewals)) (Tab.renewals, Ico.cal, 'Renewals'),
+  if (app.shows(Part.documents)) (Tab.documents, Ico.doc, 'Documents'),
+];
+const _moneyPages = [(Tab.home, 'Overview'), (Tab.payments, 'Payments'), (Tab.plan, 'Plan'), (Tab.review, 'Review')];
+bool _isOn(App app, Tab t) => t == app.tab || t == Tab.home && moneyTabs.contains(app.tab);
 void _open(App app, Tab t) => switch (t) {
   Tab.payments => app.openList(const Filter()),
   Tab.plan => app.goPlan(Plan.overview),
@@ -90,6 +105,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.paused) app.left();
     if (s == AppLifecycleState.resumed) app.resumed();
   }
 
@@ -106,6 +122,10 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     app.ask.value = '';
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      if (id.startsWith(renewPref)) {
+        if (app.book.renewal(id.substring(renewPref.length)) case final r?) openRenewal(context, r.id);
+        return;
+      }
       final e = app.book.all.where((e) => e.id == id || e.alert?.id == id).firstOrNull;
       if (e != null || id == 'add') openPayment(context, e);
     });
@@ -132,6 +152,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                     children: [
                       _Top(words, box, _set),
                       if (a.sample) const _SampleBar(),
+                      if (moneyTabs.contains(a.tab)) const _MoneyBar(),
                       Expanded(child: _Page(wide: wide, set: _set)),
                     ],
                   ),
@@ -150,7 +171,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         const SingleActivator(LogicalKeyboardKey.escape): a.back,
       },
       child: PopScope(
-        canPop: a.tab == Tab.home && !(a.guide != null && !a.sample),
+        canPop: a.tab == Tab.today && !(a.guide != null && !a.sample),
         onPopInvokedWithResult: (gone, _) {
           if (!gone && (a.guide == null || a.sample)) a.back();
         },
@@ -163,7 +184,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                   load: () async {
                     await app.open();
                     await WidgetsBinding.instance.endOfFrame;
-                    return app.guide == null && app.tab == Tab.home && app.ask.value.isEmpty;
+                    return app.guide == null && app.tab == Tab.today && app.ask.value.isEmpty;
                   },
                   done: () => setState(() => hello = false),
                 ),
@@ -241,6 +262,39 @@ class _Top extends StatelessWidget {
   }
 }
 
+/// The pages of Money, as buttons at the top of each of them.
+class _MoneyBar extends StatelessWidget {
+  const _MoneyBar();
+  @override
+  Widget build(BuildContext context) {
+    final app = context.app, waiting = app.book.toReview.length;
+    return Center(
+      heightFactor: 1,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 720),
+        height: 52,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          children: [
+            for (final (t, name) in _moneyPages)
+              Padding(
+                padding: const EdgeInsets.only(right: 7),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Pill(name, () => _open(app, t), on: t == app.tab || t == Tab.home && app.tab == Tab.money),
+                    if (t == Tab.review && waiting > 0) Positioned(right: 5, top: 4, child: Semantics(label: say('$waiting to sort'), child: Dot(context.look.violet))),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// The open page. Each has its own place in the scroll, and moves in when it is opened.
 class _Page extends StatefulWidget {
   const _Page({required this.wide, required this.set});
@@ -284,6 +338,9 @@ class _PageState extends State<_Page> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: switch (app.tab) {
+                      Tab.today => todayPage(context),
+                      Tab.renewals => renewalsPage(context),
+                      Tab.documents => documentsPage(context),
                       Tab.home => homePage(context),
                       Tab.money => moneyPage(context),
                       Tab.find => [FindPage(set: widget.set)],
@@ -301,37 +358,18 @@ class _PageState extends State<_Page> {
 }
 
 Widget _add(BuildContext context) => Press(
-  onTap: () => openPayment(context, null),
-  label: 'Add an expense',
+  onTap: () => openAdd(context),
+  label: 'Add something',
   scale: .9,
   radius: 18,
   child: Container(width: 52, height: 46, alignment: Alignment.center, decoration: BoxDecoration(color: context.look.button, borderRadius: BorderRadius.circular(18)), child: const Sign(Ico.plus, color: Colors.white)),
 );
 
-/// The icon of a tab, with a count of what waits there.
-class _TabIcon extends StatelessWidget {
-  const _TabIcon(this.icon, this.on, this.waiting);
-  final Ico icon;
-  final bool on;
-  final int waiting;
-  @override
-  Widget build(BuildContext context) {
-    final l = context.look;
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Sign(icon, size: 22, color: on ? l.primary : l.quiet),
-        if (waiting > 0) Positioned(right: -5, top: -3, child: Semantics(label: say('$waiting to sort'), child: Container(width: 9, height: 9, decoration: BoxDecoration(color: l.violet, shape: BoxShape.circle, border: Border.all(color: l.panel, width: 1.5))))),
-      ],
-    );
-  }
-}
-
 class _Bar extends StatelessWidget {
   const _Bar();
   @override
   Widget build(BuildContext context) {
-    final app = context.app, l = context.look, at = _tabs.indexWhere((t) => t?.$1 == app.tab), ms = context.still ? 0 : 360, waiting = app.book.toReview.length;
+    final app = context.app, l = context.look, tabs = _tabs(app), at = tabs.indexWhere((t) => t != null && _isOn(app, t.$1)), ms = context.still ? 0 : 360;
     return Container(
       padding: EdgeInsets.fromLTRB(10, 8, 10, 8 + MediaQuery.paddingOf(context).bottom),
       decoration: BoxDecoration(color: l.panel, borderRadius: const BorderRadius.vertical(top: Radius.circular(22)), border: Border(top: BorderSide(color: l.rule))),
@@ -343,25 +381,25 @@ class _Bar extends StatelessWidget {
               opacity: at < 0 ? 0 : 1,
               duration: Duration(milliseconds: ms ~/ 2),
               child: AnimatedAlign(
-                alignment: Alignment(at < 0 ? -1 : -1 + at / 2, -1),
+                alignment: Alignment(at < 0 ? -1 : -1 + at * 2 / (tabs.length - 1), -1),
                 duration: Duration(milliseconds: ms),
                 curve: soft,
-                child: FractionallySizedBox(widthFactor: .2, child: Center(heightFactor: 1, child: Container(width: 54, height: 30, decoration: BoxDecoration(color: l.primary.withValues(alpha: .15), borderRadius: BorderRadius.circular(15))))),
+                child: FractionallySizedBox(widthFactor: 1 / tabs.length, child: Center(heightFactor: 1, child: Container(width: 54, height: 30, decoration: BoxDecoration(color: l.primary.withValues(alpha: .15), borderRadius: BorderRadius.circular(15))))),
               ),
             ),
             Row(
               children: [
-                for (final t in _tabs)
+                for (final (i, t) in tabs.indexed)
                   Expanded(
                     child: t == null
                         ? Center(child: _add(context))
                         : Press(
                             onTap: () => _open(app, t.$1),
-                            selected: t.$1 == app.tab,
+                            selected: i == at,
                             label: t.$3,
                             firm: false,
                             child: SizedBox.expand(
-                              child: Column(children: [SizedBox(height: 30, child: Center(child: _TabIcon(t.$2, t.$1 == app.tab, t.$1 == Tab.review ? waiting : 0))), const SizedBox(height: 3), Txt(t.$3, size: 12.5, height: 1.2, weight: 500, color: t.$1 == app.tab ? l.primary : l.quiet)]),
+                              child: Column(children: [SizedBox(height: 30, child: Center(child: Sign(t.$2, size: 22, color: i == at ? l.primary : l.quiet))), const SizedBox(height: 3), FittedBox(fit: BoxFit.scaleDown, child: Txt(t.$3, size: 12.5, height: 1.2, weight: 500, color: i == at ? l.primary : l.quiet))]),
                             ),
                           ),
                   ),
@@ -374,33 +412,34 @@ class _Bar extends StatelessWidget {
   }
 }
 
-/// The same five on a wide window, at the left.
+/// The same on a wide window, at the left.
 class _Side extends StatelessWidget {
   const _Side();
   @override
   Widget build(BuildContext context) {
-    final app = context.app, l = context.look, waiting = app.book.toReview.length;
+    final app = context.app, l = context.look;
     return Container(
       width: 92,
       color: l.panel,
-      padding: EdgeInsets.fromLTRB(10, MediaQuery.paddingOf(context).top + 14, 10, 14),
+      padding: EdgeInsets.fromLTRB(7, MediaQuery.paddingOf(context).top + 14, 7, 14),
       child: Column(
         children: [
           _add(context),
           const SizedBox(height: 14),
-          for (final t in _tabs)
+          for (final t in _tabs(app))
             if (t != null)
               Press(
                 onTap: () => _open(app, t.$1),
-                selected: t.$1 == app.tab,
+                selected: _isOn(app, t.$1),
                 label: t.$3,
                 firm: false,
                 child: Container(
                   width: double.infinity,
                   height: 64,
                   margin: const EdgeInsets.only(bottom: 6),
-                  decoration: BoxDecoration(color: t.$1 == app.tab ? l.primary.withValues(alpha: .13) : null, borderRadius: BorderRadius.circular(16)),
-                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [_TabIcon(t.$2, t.$1 == app.tab, t.$1 == Tab.review ? waiting : 0), const SizedBox(height: 5), Txt(t.$3, size: 13, height: 1.2, weight: 500, color: t.$1 == app.tab ? l.primary : l.quiet)]),
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  decoration: BoxDecoration(color: _isOn(app, t.$1) ? l.primary.withValues(alpha: .13) : null, borderRadius: BorderRadius.circular(16)),
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Sign(t.$2, size: 22, color: _isOn(app, t.$1) ? l.primary : l.quiet), const SizedBox(height: 5), FittedBox(fit: BoxFit.scaleDown, child: Txt(t.$3, size: 13, height: 1.2, weight: 500, color: _isOn(app, t.$1) ? l.primary : l.quiet))]),
                 ),
               ),
         ],
@@ -409,16 +448,16 @@ class _Side extends StatelessWidget {
   }
 }
 
-/// Says what was just tagged along, with a way back.
+/// Says what was just done or tagged along, with a way back.
 class _Toast extends StatelessWidget {
   const _Toast();
   @override
   Widget build(BuildContext context) {
-    final app = context.app, l = context.look, t = app.tagged;
+    final app = context.app, l = context.look, t = app.tagged, d = app.done;
     return AnimatedSwitcher(
       duration: Duration(milliseconds: context.still ? 0 : 260),
       switchInCurve: soft,
-      child: t == null
+      child: t == null && d == null
           ? const SizedBox(width: double.infinity)
           : Center(
               child: Container(
@@ -427,7 +466,7 @@ class _Toast extends StatelessWidget {
                 decoration: BoxDecoration(color: l.lift, borderRadius: BorderRadius.circular(18), boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 18, offset: Offset(0, 6))]),
                 child: Semantics(
                   liveRegion: true,
-                  child: Row(children: [Expanded(child: Txt('${t.count} more like ${t.like.isEmpty ? 'this' : t.like} tagged ${categoryName(t.category)}', size: 15, height: 1.35)), Link('See', () => openTagged(context)), const SizedBox(width: 12), Link('Undo', app.undoTagged), const SizedBox(width: 6)]),
+                  child: d != null ? Row(children: [Expanded(child: Txt(d.text, size: 15, height: 1.35)), if (d.undo != null) Link('Undo', app.undoDone), Key2(Ico.x, 'Close', app.hideToast)]) : Row(children: [Expanded(child: Txt('${t!.count} more like ${t.like.isEmpty ? 'this' : t.like} tagged ${categoryName(t.category)}', size: 15, height: 1.35)), Link('See', () => openTagged(context)), const SizedBox(width: 12), Link('Undo', app.undoTagged), const SizedBox(width: 6)]),
                 ),
               ),
             ),

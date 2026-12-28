@@ -74,6 +74,8 @@ flutter {
 }
 
 dependencies {
+    // Lends the camera app a place for a photo.
+    implementation("androidx.core:core:1.13.1")
     // Reads scanned statements on the phone. The model is in the app.
     implementation("com.google.mlkit:text-recognition:16.0.1")
 }

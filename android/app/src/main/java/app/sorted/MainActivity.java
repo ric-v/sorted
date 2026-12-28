@@ -1,8 +1,9 @@
 package app.sorted;
 
-import android.app.Activity;
+import android.app.*;
 import android.content.*;
 import android.content.pm.*;
+import android.hardware.biometrics.*;
 import android.net.Uri;
 import android.os.*;
 import android.provider.*;
@@ -10,17 +11,18 @@ import android.util.Log;
 import android.view.View;
 import io.flutter.embedding.android.FlutterActivity;
 import io.flutter.embedding.engine.FlutterEngine;
+import java.io.File;
 import java.util.*;
 
 /** The window for the screens, and what only a window can do: pickers, permissions, settings pages and the camera. */
 public class MainActivity extends FlutterActivity {
-    static final Set<String> ASKS = new HashSet<String>(Arrays.asList("opening", "pick", "askSms", "askPost", "askNotifications", "appInfo", "battery", "clock", "addReceipt", "theme"));
-    private static final int POST = 5, SMS = 6, CAMERA = 10, PICTURE = 11;
+    static final Set<String> ASKS = new HashSet<String>(Arrays.asList("opening", "pick", "askSms", "askPost", "askNotifications", "appInfo", "battery", "clock", "addReceipt", "theme", "photo", "unlock"));
+    private static final int POST = 5, SMS = 6, CAMERA = 10, PICTURE = 11, PHOTO = 12, LOCK = 13;
     /** What a chosen file is for. The numbers are request codes. */
-    private static final List<String> PICKS = Arrays.asList("make", "open", "update", "copy");
+    private static final List<String> PICKS = Arrays.asList("make", "open", "update", "copy", "papers", "bring");
     private volatile String page = "";
     private boolean light;
-    private String copy, receiptFor;
+    private String copy, receiptFor, photo;
     private Uri shot;
 
     @Override public FlutterEngine provideFlutterEngine(Context c) { return Engine.get(c); }
@@ -33,12 +35,12 @@ public class MainActivity extends FlutterActivity {
         // Without this, Android lays a grey veil over the whole app after a key press on a keyboard.
         View all = findViewById(FLUTTER_VIEW_ID);
         if (all != null && Build.VERSION.SDK_INT >= 26) all.setDefaultFocusHighlightEnabled(false);
-        if (b == null) page(getIntent()); else { copy = b.getString("copy"); receiptFor = b.getString("receiptFor"); shot = b.getParcelable("shot"); }
+        if (b == null) page(getIntent()); else { copy = b.getString("copy"); receiptFor = b.getString("receiptFor"); shot = b.getParcelable("shot"); photo = b.getString("photo"); }
         tell("show");
         if (b == null) offered(getIntent());
     }
     @Override protected void onDestroy() { super.onDestroy(); if (Engine.screen == this) { Engine.screen = null; Engine.rest(); } }
-    @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putString("copy", copy); b.putString("receiptFor", receiptFor); b.putParcelable("shot", shot); }
+    @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putString("copy", copy); b.putString("receiptFor", receiptFor); b.putParcelable("shot", shot); b.putString("photo", photo); }
 
     private void tell(String what, Object... with) { Engine.ask(getApplicationContext(), what, Arrays.asList(with), null); }
     private void background(boolean light) { getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(light ? 0xFFF4F5F8 : 0xFF12151C)); }
@@ -50,7 +52,7 @@ public class MainActivity extends FlutterActivity {
     }
 
     /** A notification opens the app at a page. Anything else in the intent is ignored. */
-    private void page(Intent i) { String p = i == null ? null : i.getStringExtra("page"); if (p != null && p.matches("review|add|plan|home|week|payday|shared|entry:[0-9a-f]+")) page = p; }
+    private void page(Intent i) { String p = i == null ? null : i.getStringExtra("page"); if (p != null && p.matches("review|add|plan|home|today|renewals|week|payday|shared|(entry|renew):[0-9a-f]+")) page = p; }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); page(i); offered(i); }
 
     /** A finance.json opened or shared to this app, such as the monthly update in Drive. Any app can send one, so nothing is taken in without a yes. */
@@ -90,6 +92,8 @@ public class MainActivity extends FlutterActivity {
                     (int) Phone.number(a, 0), (int) Phone.number(a, 1), android.text.format.DateFormat.is24HourFormat(this)).show();
                 break;
             case "addReceipt": addReceipt(Phone.text(a, 0), Phone.yes(a, 1)); break;
+            case "photo": photo(); break;
+            case "unlock": unlock(Phone.text(a, 0)); break;
             case "theme": theme(Phone.yes(a, 0)); break;
             default:
         }
@@ -105,10 +109,10 @@ public class MainActivity extends FlutterActivity {
     }
 
     // ---- Files ----
-    /** "make" and "open" choose the shared file, "update" one to add to it, and "copy" a place for a separate file. */
+    /** "make" and "open" choose the shared file, "update" one to add to it, and "copy" a place for a separate file. "papers" is the place for a copy of the documents, and "bring" such a copy. */
     private void pick(String kind, String name, String which) {
-        boolean make = kind.equals("make") || kind.equals("copy"), keep = kind.equals("make") || kind.equals("open");
-        Intent i = new Intent(make ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(make ? "application/json" : "*/*");
+        boolean make = kind.equals("make") || kind.equals("copy") || kind.equals("papers"), keep = kind.equals("make") || kind.equals("open") || kind.equals("papers");
+        Intent i = new Intent(make ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(kind.equals("papers") ? "application/zip" : make ? "application/json" : "*/*");
         if (make) i.putExtra(Intent.EXTRA_TITLE, name);
         if (keep) i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         copy = which;
@@ -117,12 +121,50 @@ public class MainActivity extends FlutterActivity {
     @Override protected void onActivityResult(int rq, int rs, Intent d) {
         super.onActivityResult(rq, rs, d);
         if (rq == CAMERA) { if (rs == RESULT_OK) receipt(shot, true); else drop(shot); shot = null; return; }
+        if (rq == PHOTO) { taken(rs == RESULT_OK); return; }
+        if (rq == LOCK) { tell("unlocked", rs == RESULT_OK ? "open" : "refused"); return; }
         Uri u = rs == RESULT_OK && d != null ? d.getData() : null; if (u == null) return;
         if (rq == PICTURE) { receipt(u, false); return; }
         if (rq < 1 || rq > PICKS.size()) return;
         String kind = PICKS.get(rq - 1), refused = "";
-        if (kind.equals("make") || kind.equals("open")) try { getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION); } catch (SecurityException e) { refused = "once"; }
+        if (kind.equals("make") || kind.equals("open") || kind.equals("papers")) try { getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION); } catch (SecurityException e) { refused = "once"; }
         tell("picked", kind, u.toString(), String.valueOf(u.getAuthority()), refused, copy);
+    }
+
+    // ---- Documents ----
+    /** The camera writes into the app's own folder, so that a photo of an ID never shows up in the gallery. */
+    private void photo() {
+        File d = new File(getCacheDir(), "shots"), f = new File(d, System.currentTimeMillis() + ".jpg");
+        d.mkdirs(); File[] old = d.listFiles(); if (old != null) for (File x : old) x.delete();
+        photo = f.getPath();
+        try {
+            Uri u = androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".shots", f);
+            Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, u).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            i.setClipData(ClipData.newRawUri("", u));
+            startActivityForResult(i, PHOTO);
+        } catch (RuntimeException e) { photo = null; Log.w("Sorted", "no camera"); tell("photo", "", "none"); }
+    }
+    private void taken(final boolean ok) {
+        final String at = photo; photo = null;
+        new Thread(new Runnable() { public void run() {
+            byte[] b = null; File f = at == null ? null : new File(at);
+            if (ok && f != null) try { b = Receipts.page(getApplicationContext(), Receipts.bytes(f)); } catch (Exception e) { Log.w("Sorted", "photo not read"); }
+            if (f != null) f.delete();
+            tell("photo", b == null ? "" : b, ok ? "" : "off");
+        }}).start();
+    }
+
+    /** Asks for a fingerprint, a face or the screen lock. "none" when the phone has no lock at all. */
+    private void unlock(String title) {
+        KeyguardManager k = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        if (!k.isDeviceSecure()) { tell("unlocked", "none"); return; }
+        if (Build.VERSION.SDK_INT < 29) { startActivityForResult(k.createConfirmDeviceCredentialIntent(title, null), LOCK); return; }
+        BiometricPrompt.Builder b = new BiometricPrompt.Builder(this).setTitle(title);
+        if (Build.VERSION.SDK_INT >= 30) b.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK | BiometricManager.Authenticators.DEVICE_CREDENTIAL); else b.setDeviceCredentialAllowed(true);
+        b.build().authenticate(new CancellationSignal(), getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
+            @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) { tell("unlocked", "open"); }
+            @Override public void onAuthenticationError(int code, CharSequence why) { tell("unlocked", "refused"); }
+        });
     }
 
     // ---- Receipts ----

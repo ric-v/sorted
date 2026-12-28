@@ -2,6 +2,7 @@ import '../core/bills.dart';
 import '../core/categories.dart';
 import '../core/json.dart';
 import '../core/ledger.dart';
+import '../core/renewals.dart';
 import '../core/rows.dart';
 import '../say.dart';
 
@@ -29,7 +30,8 @@ class Notice {
   };
 }
 
-bool wants(Ledger l, String k) => yes(l.box('remind'), k);
+/// Whether you want to hear about [k]. What belongs to a part that is switched off stays quiet.
+bool wants(Ledger l, String k) => yes(l.box('remind'), k) && !partsOff(l.prefOf('parts')).contains(k == 'renew' ? Part.renewals : Part.money);
 
 String askTag(String id) => 'ask:$id';
 
@@ -147,8 +149,18 @@ Notice? morning(Json? hist, Ledger l, List<Payment> rows, String today) {
     page = 'shared';
     title = 'Shared money';
   }
+  if (wants(l, 'renew')) {
+    final ends = renewalNews(l, today);
+    if (ends.isNotEmpty) {
+      // Nothing else is as easy to miss.
+      news.insertAll(0, ends);
+      kinds++;
+      page = 'renewals';
+      title = ends.length == 1 ? 'Something ends soon' : '${ends.length} things end soon';
+    }
+  }
   if (news.isEmpty) return null;
-  return kinds > 1 ? Notice.list('morning', 'Morning note', 'Good morning', news, 'home', 'Your morning note') : Notice.list('morning', 'Morning note', title, news, page, 'Your morning note');
+  return kinds > 1 ? Notice.list('morning', 'Morning note', 'Good morning', news, 'today', 'Your morning note') : Notice.list('morning', 'Morning note', title, news, page, 'Your morning note');
 }
 
 /// Bills due in 3 days, tomorrow and today. Payments the app has only seen repeat are named the day before.

@@ -20,6 +20,7 @@ import '../core/statement.dart';
 import 'device.dart';
 import 'fetch.dart' as net;
 import 'files.dart';
+import 'papers.dart';
 
 typedef _Work = ({String latest, String? loaded, String ledger, String history, int now});
 
@@ -49,7 +50,7 @@ class SaveProblem implements Exception {
 }
 
 /// Keeps the ledger in the app's own files, and in step with the finance.json you picked.
-class LocalDevice extends Device {
+class LocalDevice extends Device with Papers {
   LocalDevice({this.wait = const Duration(seconds: 2)});
 
   /// How long to wait after a change before the file is written, so that several changes go out together.
@@ -78,6 +79,7 @@ class LocalDevice extends Device {
   @override
   bool get linksFile => Files.linked;
 
+  @override
   @protected
   int get now => DateTime.now().millisecondsSinceEpoch;
 
@@ -105,6 +107,7 @@ class LocalDevice extends Device {
     try {
       _funds = jsonDecode(await Files.read('funds.json') ?? '{}') as Json;
     } catch (_) {}
+    await openPapers();
     show();
     started();
   }
@@ -153,6 +156,7 @@ class LocalDevice extends Device {
   @protected
   bool get watched => true;
 
+  @override
   @protected
   void show() {
     if (_closed || !watched) return;
@@ -161,7 +165,7 @@ class LocalDevice extends Device {
       _next = upcomingBills(ledger, payments, dayAt(at));
       _nextAt = day;
     }
-    state = {...ledger.d, 'dup': _matches, 'now': at, 'full': history != null, 'upcoming': _next, 'funds': _funds, ...about};
+    state = {...ledger.d, 'dup': _matches, 'now': at, 'full': history != null, 'upcoming': _next, 'funds': _funds, ...paperState, ...about};
     notifyListeners();
   }
 
@@ -344,6 +348,21 @@ class LocalDevice extends Device {
   /// Reads the shared file, merges, writes it back and checks it. A file that cannot be understood is never written to.
   @override
   Future<void> sync() => syncNow();
+
+  // ---- The copy of the documents ----
+  @override
+  bool get copiesPapers => Files.linked;
+  @override
+  Future<void> askPaperPlace() async {
+    final at = await Files.placeFor(Papers.copyName);
+    if (at != null) await paperPlace(at, Files.placeOf(at));
+  }
+
+  @override
+  Future<void> bringPapers() async {
+    final l = await Files.pickAny(zip: true);
+    if (l.isNotEmpty) await takePapers(l.first.bytes);
+  }
 
   /// False when it is worth trying again.
   @protected

@@ -1,8 +1,8 @@
 # Privacy policy of Sorted
 
-Last changed: 27 December 2026
+Last changed: 28 December 2026
 
-Sorted finds your payments, sorts them, and keeps them in one file that you own. It has no account, no ads and no tracking. It uploads nothing. It goes online for prices only, and only if you ask for them: two public lists, described below.
+Sorted finds your payments, sorts them, and keeps them in one file that you own. It also reminds you of things that end, and keeps your documents on your device. It has no account, no ads and no tracking. It uploads nothing by itself. It goes online for prices only, and only if you ask for them: two public lists, described below.
 
 ## What the app reads
 
@@ -11,14 +11,19 @@ Sorted finds your payments, sorts them, and keeps them in one file that you own.
 - **Statements of banks, cards and investments that you choose.** They are read on your device. The files and their passwords are not kept.
 - **The names of the apps on your phone (Android).** They are used to suggest your bank and UPI apps. They are not saved, except for those you switch on.
 - **Receipt photos that you add (Android).** They stay on the phone.
+- **Documents that you photograph or choose**, such as bills, policies and IDs. They are read on your device to find the dates, the price and the number. Photos are taken by your phone's own camera app and handed to Sorted. They are not put in your gallery.
 
 ## What the app keeps
 
-Payments, bills, balances, limits and plans, with the text of the bank message behind a payment. They are kept in the app's own storage on your device, and in `finance.json`.
+Payments, bills, balances, limits and plans, with the text of the bank message behind a payment. They are kept in the app's own storage on your device, and in `finance.json`. So are your renewals: their name, end date, price and reminders.
+
+Documents, their numbers and the passwords of PDF files are kept only in the app's own storage, not in `finance.json`. On Android, IDs show only after you unlock them with your fingerprint, face or screen lock. The lock hides them in the app. It is not an extra encryption on top of the one your phone has.
 
 ## Where your data goes
 
-Nowhere, unless you send it. When you choose a place for `finance.json`, such as your own Google Drive, the app of that service uploads the file under its own terms. When you ask someone for their share of a bill, the message goes to the app you pick. The makers of Sorted receive nothing and cannot see your data.
+Nowhere, unless you send it. When you choose a place for `finance.json`, such as your own Google Drive, the app of that service uploads the file under its own terms. When you ask someone for their share of a bill, the message goes to the app you pick. When you share a document, it goes to the app you pick. The makers of Sorted receive nothing and cannot see your data.
+
+**A copy of your documents (Android, optional, off at first).** When you switch it on, you choose a place, such as your own Google Drive. The app writes all documents there as one file, `sorted-documents.zip`, and again after each change. It has your IDs and their numbers in it, without a lock, so anyone who can open that place can open them. Passwords of PDF files are left out. Switching it off leaves the last file where it is until you delete it.
 
 ## Prices from the internet (optional, off at first)
 
@@ -35,6 +40,7 @@ Both lists are the same for everyone. What you own is looked up in them on your 
 | Read and receive SMS | To list payments from bank messages. Optional. |
 | Notification access | To list payments from bank and UPI apps. Optional. |
 | Notifications | For reminders and questions about a payment. Optional. |
+| Fingerprint, face or screen lock | To show your IDs. Android does the check. Sorted only hears yes or no. |
 | Internet | Only for the lists of fund values and coin prices, when you ask for them. |
 | Start after a restart, network state | To set reminders again, and to save your file when you are online. |
 
@@ -42,7 +48,7 @@ You can take each permission back in Android's settings at any time.
 
 ## Deleting your data
 
-Uninstall the app to delete all it keeps on your device. Delete `finance.json` where you saved it. There is nothing else to delete, because nobody else has a copy.
+Uninstall the app to delete all it keeps on your device. Delete `finance.json` and `sorted-documents.zip` where you saved them. There is nothing else to delete, because nobody else has a copy.
 
 ## Children
 
@@ -50,4 +56,4 @@ Sorted is not made for children.
 
 ## Contact
 
-Open an issue at https://github.com/ric-v/sorted/issues. Do not post bank messages or other personal details there.
+Open an issue at https://github.com/ric-v/sorted/issues. Do not post bank messages, documents or other personal details there.

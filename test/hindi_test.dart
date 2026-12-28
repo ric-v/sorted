@@ -64,10 +64,10 @@ void main() {
 
   for (final (name, size) in [('hi', const Size(390, 844)), ('hi-small', const Size(320, 640))]) {
     testWidgets('every page opens in Hindi, $name', (t) async {
-      final d = FakeDevice()..notes['language'] = 'hi';
-      final app = await start(t, d, size: size);
-      expect(find.text('होम'), findsWidgets);
-      await through(t, '$name-home');
+      final d = FakeDevice.full()..notes['language'] = 'hi';
+      final app = await start(t, d, size: size, tab: Tab.today);
+      expect(find.text('आज'), findsWidgets);
+      await through(t, '$name-today');
       look(t);
       for (final tab in Tab.values.skip(1)) {
         tab == Tab.payments ? app.openList(const Filter()) : app.go(tab);

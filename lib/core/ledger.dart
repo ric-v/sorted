@@ -26,7 +26,7 @@ class Ledger {
     for (final k in ['entries', 'bills', 'myBills', 'cats']) {
       d[k] ??= <dynamic>[];
     }
-    const on = {'bills': true, 'ask': true, 'limits': true, 'week': true, 'payday': true, 'shared': true, 'newBill': true, 'on': true, 'h': 22, 'm': 0};
+    const on = {'bills': true, 'ask': true, 'limits': true, 'week': true, 'payday': true, 'shared': true, 'newBill': true, 'renew': true, 'on': true, 'h': 22, 'm': 0};
     on.forEach((k, v) => box('remind').putIfAbsent(k, () => v));
     // Older ledgers have no change times.
     final now = DateTime.now().millisecondsSinceEpoch;

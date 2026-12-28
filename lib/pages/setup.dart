@@ -4,6 +4,7 @@ import '../app.dart';
 import '../book.dart';
 import '../core/banks.dart' show payingApps;
 import '../core/json.dart';
+import '../core/renewals.dart' show Part;
 import '../icons.dart';
 import '../look.dart';
 import '../marks.dart';
@@ -18,14 +19,48 @@ import '../sheets/payment.dart';
 import '../sheets/sheet.dart';
 import '../sheets/statements.dart';
 import '../ui.dart';
+import 'life_look.dart';
 import '../words.dart';
 
 String _when(Book b, int at) => '${dayName(b, dayAt(at)).toLowerCase()} at ${clockAt(at)}';
+
+/// What Sorted helps with. Each part can go, and comes back as it was.
+class PartSwitches extends StatelessWidget {
+  const PartSwitches({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final app = context.app, l = context.look, color = {Part.money: l.good, Part.renewals: l.hue('cyan'), Part.documents: l.hue('mauve')};
+    return Panel(
+      title: 'What Sorted helps with',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final p in Part.values)
+            if (p != Part.documents || app.device.keepsPapers)
+              Press(
+                onTap: () => app.setPart(p, !app.book.on(p)),
+                toggled: app.book.on(p),
+                label: partLook(p).$2,
+                firm: false,
+                scale: 1,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                  child: Row(children: [Badge(partLook(p).$1, color[p]!), const SizedBox(width: 13), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Txt(partLook(p).$2, weight: 550, height: 1.35), Txt.quiet(partLook(p).$3)])), const SizedBox(width: 10), Toggle(app.book.on(p))]),
+                ),
+              ),
+          const Padding(padding: EdgeInsets.fromLTRB(16, 4, 16, 14), child: Txt.quiet('Switching one off hides it. Nothing is deleted.')),
+          const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 14), child: Txt.quiet('Coming later: vehicle, home, people, goals, trips and deliveries.')),
+        ],
+      ),
+    );
+  }
+}
 
 List<Widget> setupPage(BuildContext context) {
   final app = context.app, b = app.book, added = [for (final c in b.allCategories) if (!builtIn.contains(c)) c];
   return [
     const Heading('Setup'),
+    const PartSwitches(),
     if (app.sample) ...[
       Panel(pad: true, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Txt('You are looking at sample data', size: 19, weight: 600), const Txt.quiet('Try anything. Nothing here is kept, and nothing of yours is changed.', size: 15), Pills([Btn('Use my own', app.leaveSample, primary: true)])])),
       Panel(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Column(children: [SwitchLine('Dark look', app.dark, app.setDark), const SizedBox(height: 56, child: Row(children: [Expanded(child: Txt('Language')), ChooseLanguage()]))]))),
@@ -176,7 +211,7 @@ List<Widget> _phone(BuildContext context) {
       Btn(daily ? 'Turn off' : 'Turn on', () => d.ask('remind', [!daily])),
     ]),
   ];
-  const notices = {'ask': 'Ask what a payment was for', 'limits': 'Warn when a budget is nearly used', 'newBill': 'Tell me when a card bill arrives', 'bills': 'Remind me of bills at 9 am', 'week': 'Weekly summary on Monday', 'payday': 'Tell me when my salary arrives', 'shared': 'Remind me if a shared cost has not come in'};
+  const notices = {'ask': 'Ask what a payment was for', 'limits': 'Warn when a budget is nearly used', 'newBill': 'Tell me when a card bill arrives', 'renew': 'Remind me before something ends', 'bills': 'Remind me of bills at 9 am', 'week': 'Weekly summary on Monday', 'payday': 'Tell me when my salary arrives', 'shared': 'Remind me if a shared cost has not come in'};
   // Bank SMS is all it takes. The rest is worth having, the file first. Which apps matters only with their alerts.
   final off = [for (final i in const [3, 2, 0, 1, 4, 5]) if (!on[i] && !(i == 2 && !b.reads) && !(i == 1 && !on[0]) && !(i == 4 && !on[0])) i];
   return [

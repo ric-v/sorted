@@ -1,9 +1,10 @@
 # Sorted
 
-An app that keeps track of your money in one file you own, `finance.json`. It runs on Android, iPhone, Windows, Mac, Linux and in a browser. On Android it also fills itself: it reads payment notifications and bank SMS on the phone and sorts them into categories. Everywhere it reads your bank and credit card statements.
+An app that keeps life sorted: your money, what has to be renewed, and your documents. Money is in one file you own, `finance.json`. It runs on Android, iPhone, Windows, Mac, Linux and in a browser. On Android it also fills itself: it reads payment notifications and bank SMS on the phone and sorts them into categories. Everywhere it reads your bank and credit card statements.
 
-<p><img src="docs/images/home.png" width="24%" alt="Home, with the money left this month"> <img src="docs/images/review.png" width="24%" alt="Review, one payment at a time"> <img src="docs/images/plan.png" width="24%" alt="Plan overview"> <img src="docs/images/budget.png" width="24%" alt="Budget by category"></p>
-<p><img src="docs/images/wide.png" width="98%" alt="Home on a computer"></p>
+<p><img src="docs/images/today.png" width="32%" alt="Today, with what needs you and what ends in the next 90 days"> <img src="docs/images/renewals.png" width="32%" alt="Renewals and what they cost in a year"> <img src="docs/images/documents.png" width="32%" alt="Documents, with IDs locked"></p>
+<p><img src="docs/images/home.png" width="24%" alt="Money, with the money left this month"> <img src="docs/images/review.png" width="24%" alt="Review, one payment at a time"> <img src="docs/images/plan.png" width="24%" alt="Plan overview"> <img src="docs/images/budget.png" width="24%" alt="Budget by category"></p>
+<p><img src="docs/images/wide.png" width="98%" alt="Today on a computer"></p>
 
 The pictures show made-up data.
 
@@ -20,8 +21,13 @@ The app speaks English and Hindi. Everything else works everywhere: search, tagg
 
 ## What it does
 
+- **Today**: what needs you, what ends in the next 90 days, and what is safe to spend.
+- **Renewals**: insurance, PUC, warranties, rent agreements, subscriptions, passports. It reminds you before each ends and adds up what they cost in a year.
+- **Documents**: photograph a bill, a policy or an ID. On Android the app reads the dates, the price and the number on the phone itself, shows you what it found, and sets the reminder. IDs open with your fingerprint or screen lock, and their number can be covered before you share them. Documents stay on the device. On Android you can switch on a copy in a place of yours, such as Google Drive. The browser version has no documents.
+- **Money, Renewals and Documents can each be switched off** at the top of Setup. That hides them and deletes nothing.
+
 - **Captures payments** from the apps you switch on, and from bank SMS if you allow it. The same payment told by two apps is counted once.
-- **Any month or day**: tap the month above the ring on Home.
+- **Any month or day**: tap the month above the ring in Money.
 - **Splits**: what others owe you and what you owe. Ask for a share with a message that has your UPI ID, or pay yours with your UPI app.
 - **Pay with UPI** (Android): opens the UPI app you choose, and shows the payment here once the bank's alert arrives. UPI does not let other apps start a payment to a person, so you enter the amount there.
 - **Your own categories**: make new ones and change the name, icon and colour of any. Hide what you never use, or remove one of yours and move its payments. In `finance.json` a renamed category keeps its first name; what you changed is in `settings`, under `cat:` and that name.
@@ -46,12 +52,13 @@ The Hindi was written by an AI and needs a check by someone who speaks it. Corre
 The full text is in [docs/privacy.md](docs/privacy.md). What Google Play needs is in [docs/play-store.md](docs/play-store.md).
 
 
-- The app uploads nothing. It writes to the file you picked, and Drive or another app does the syncing. It can load two public lists from the internet: AMFI's fund values, which also tell the price of gold and silver, and CoinDCX's coin prices. Each is loaded only when you tap a button for it or switch on the daily update, and coin prices have a switch of their own. The lists are the same for everyone and are looked up on the device, so nobody learns what you hold. The code is `lib/device/fetch_io.dart`.
+- The app uploads nothing by itself. It writes to the files you picked, and Drive or another app does the syncing. It can load two public lists from the internet: AMFI's fund values, which also tell the price of gold and silver, and CoinDCX's coin prices. Each is loaded only when you tap a button for it or switch on the daily update, and coin prices have a switch of their own. The lists are the same for everyone and are looked up on the device, so nobody learns what you hold. The code is `lib/device/fetch_io.dart`.
 - Login codes are dropped before anything is stored. Only their count is kept.
 - On Android, SMS reading is off until you switch it on. Only messages from banks and the provident fund (EPFO) are opened.
 - Statements are read on the device. The file and its password are not kept.
 - Long numbers in alert and statement texts are masked.
-- `finance.json` holds your finances in plain text, so keep it in a private folder.
+- `finance.json` holds your finances and the dates of your renewals in plain text, so keep it in a private folder.
+- Documents and their numbers are never in `finance.json`. The optional copy, `sorted-documents.zip`, has them without a lock.
 
 ## Build
 

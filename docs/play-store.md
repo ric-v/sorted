@@ -22,8 +22,10 @@ What is ready, what to enter, and what only the owner of the developer account c
   > • Splits: who owes you, and what you owe
   > • Statements of your bank and card, as PDF or Excel
   > • Loans, net worth and a tax estimate for India
+  > • Reminders before insurance, warranties and IDs end
+  > • Bills, policies and IDs at hand, kept on your phone
   >
-  > Your data stays yours. Sorted uploads nothing, and has no account and no ads. Everything is in one file that you can keep in your own Google Drive.
+  > Your data stays yours. Sorted uploads nothing by itself, and has no account and no ads. Your money is in one file that you can keep in your own Google Drive. Documents stay on your phone unless you switch on a copy of your own.
 
 - **Category:** Finance. **Pictures:** `docs/images`.
 - **Privacy policy:** https://github.com/ric-v/sorted/blob/main/docs/privacy.md
@@ -37,7 +39,7 @@ What is ready, what to enter, and what only the owner of the developer account c
 
 ## Data safety
 
-Data that stays on the device does not count as collected. Answer that no data is collected or shared. The file in Google Drive is saved by the person, through Android's own file screen.
+Data that stays on the device does not count as collected. Answer that no data is collected or shared. The files in Google Drive (`finance.json`, and the documents if that is switched on) go to a place the person chose, through Android's own file screen. Check the console's current wording for this when you fill in the form.
 
 ## Financial features
 
@@ -45,6 +47,7 @@ Choose the option for budgeting or expense tracking. Sorted gives no loans and m
 
 ## Already done in the code
 
+- Documents are photographed with the phone's camera app, so there is no camera permission. The fingerprint check is Android's own.
 - Targets Android 16 (API 36), which new apps need since 31 August 2026.
 - No exact alarms, which Google allows only for alarm clocks and calendars.
 - The screen before the SMS permission says what is read, why, and that it also happens while the app is closed.

@@ -142,36 +142,41 @@ class _NeedsYou extends StatelessWidget {
   const _NeedsYou();
   @override
   Widget build(BuildContext context) {
-    final app = context.app, b = app.book, l = context.look, lines = <Widget>[], error = str(b.s, 'syncError').isNotEmpty;
-    if (app.device.captures && !b.isNew) {
-      if (!b.reads) lines.add(Line(lead: Badge(Ico.msg, l.warn), title: 'Turn on bank SMS', detail: 'So that payments add themselves', onTap: () => app.go(Tab.setup)));
-      if (error) lines.add(Line(lead: Badge(Ico.alert, l.warn), title: 'Check your data file', detail: str(b.s, 'syncError'), onTap: () => app.go(Tab.setup)));
-      if ((map(b.s, 'hidden') ?? const {}).isNotEmpty) lines.add(Line(lead: Badge(Ico.alert, l.warn), title: 'Android is hiding some alerts', detail: 'See how to fix it', onTap: () => openHidden(context)));
-    } else if (error) {
-      lines.add(Line(lead: Badge(Ico.alert, l.warn), title: 'Check your data file', detail: str(b.s, 'syncError'), onTap: () => app.go(Tab.setup)));
-    }
-    if (app.device.captures) lines.addAll([for (final x in newSenders(b).take(1)) senderLine(context, x)]);
-    if (!b.isNew && b.inHand <= 0) lines.add(Line(lead: Badge(Ico.wallet, l.good), title: 'Add your take-home pay', detail: 'To see what is safe to spend', onTap: () => app.goPlan(Plan.payday)));
-    if (app.device.linksFile && !error && b.all.isNotEmpty && notInCloud(b)) lines.add(Line(lead: Badge(Ico.swap, l.primary), title: 'Back up to Google Drive', detail: 'It is only on this device so far', onTap: () => openDrive(context)));
-    final bills = [for (final x in b.upcoming) if (whole(x, 'in') <= 10 && x['src'] != 'seen') x];
-    if (bills.isNotEmpty) {
-      final x = bills.first;
-      lines.add(Line(lead: Badge(Ico.bell, l.primary), title: str(x, 'name'), detail: '${whenDue(whole(x, 'in'))}${bills.length > 1 ? ', and ${bills.length - 1} more' : ''}', value: r0(whole(x, 'paise')), onTap: () => bills.length > 1 ? openBills(context) : openBill(context, x)));
-    }
-    if (b.payday.fresh && b.inHand > 0) {
-      final s = b.steps(b.payday.month);
-      if (s.done.length < s.list.length) lines.add(Line(lead: Mini(s.done.length / s.list.length, color: l.good), title: 'Your salary is in', detail: '${s.done.length} of ${s.list.length} payday steps done', onTap: () => app.goPlan(Plan.payday)));
-    }
-    if (dayIn(b.today) >= 7) {
-      for (final x in b.shares.where((x) => !x.arrived)) {
-        lines.add(Line(lead: Badge(Ico.heart, l.hue('pink')), title: '${x.who}’s share', detail: '${r0(x.want - x.got)} has not arrived', onTap: () => app.goPlan(Plan.shared)));
-      }
-    }
-    final n = b.toReview.length;
-    if (n > 0) lines.add(Line(lead: Badge(Ico.tag, l.violet), title: '${many(n, 'payment')} to sort', detail: 'A tap each', onTap: () => app.go(Tab.review)));
-    if (nextExtra(b, app.device.captures) case final x?) lines.add(Line(lead: Badge(x.icon, l.primary), title: x.title, detail: x.short, onTap: () => openExtra(context, x)));
+    final app = context.app, lines = [...moneyNeeds(context), if (nextExtra(app.book, app.device.captures) case final x?) Line(lead: Badge(x.icon, context.look.primary), title: x.title, detail: x.short, onTap: () => openExtra(context, x))];
     return lines.isEmpty ? const SizedBox() : Panel(child: Column(children: lines.take(3).toList()));
   }
+}
+
+/// What waits for you in Money, the most pressing first. Today shows it too.
+List<Widget> moneyNeeds(BuildContext context) {
+  final app = context.app, b = app.book, l = context.look, lines = <Widget>[], error = str(b.s, 'syncError').isNotEmpty;
+  if (app.device.captures && !b.isNew) {
+    if (!b.reads) lines.add(Line(lead: Badge(Ico.msg, l.warn), title: 'Turn on bank SMS', detail: 'So that payments add themselves', onTap: () => app.go(Tab.setup)));
+    if (error) lines.add(Line(lead: Badge(Ico.alert, l.warn), title: 'Check your data file', detail: str(b.s, 'syncError'), onTap: () => app.go(Tab.setup)));
+    if ((map(b.s, 'hidden') ?? const {}).isNotEmpty) lines.add(Line(lead: Badge(Ico.alert, l.warn), title: 'Android is hiding some alerts', detail: 'See how to fix it', onTap: () => openHidden(context)));
+  } else if (error) {
+    lines.add(Line(lead: Badge(Ico.alert, l.warn), title: 'Check your data file', detail: str(b.s, 'syncError'), onTap: () => app.go(Tab.setup)));
+  }
+  if (app.device.captures) lines.addAll([for (final x in newSenders(b).take(1)) senderLine(context, x)]);
+  if (!b.isNew && b.inHand <= 0) lines.add(Line(lead: Badge(Ico.wallet, l.good), title: 'Add your take-home pay', detail: 'To see what is safe to spend', onTap: () => app.goPlan(Plan.payday)));
+  if (app.device.linksFile && !error && b.all.isNotEmpty && notInCloud(b)) lines.add(Line(lead: Badge(Ico.swap, l.primary), title: 'Back up to Google Drive', detail: 'It is only on this device so far', onTap: () => openDrive(context)));
+  final bills = [for (final x in b.upcoming) if (whole(x, 'in') <= 10 && x['src'] != 'seen') x];
+  if (bills.isNotEmpty) {
+    final x = bills.first;
+    lines.add(Line(lead: Badge(Ico.bell, l.primary), title: str(x, 'name'), detail: '${whenDue(whole(x, 'in'))}${bills.length > 1 ? ', and ${bills.length - 1} more' : ''}', value: r0(whole(x, 'paise')), onTap: () => bills.length > 1 ? openBills(context) : openBill(context, x)));
+  }
+  if (b.payday.fresh && b.inHand > 0) {
+    final s = b.steps(b.payday.month);
+    if (s.done.length < s.list.length) lines.add(Line(lead: Mini(s.done.length / s.list.length, color: l.good), title: 'Your salary is in', detail: '${s.done.length} of ${s.list.length} payday steps done', onTap: () => app.goPlan(Plan.payday)));
+  }
+  if (dayIn(b.today) >= 7) {
+    for (final x in b.shares.where((x) => !x.arrived)) {
+      lines.add(Line(lead: Badge(Ico.heart, l.hue('pink')), title: '${x.who}’s share', detail: '${r0(x.want - x.got)} has not arrived', onTap: () => app.goPlan(Plan.shared)));
+    }
+  }
+  final n = b.toReview.length;
+  if (n > 0) lines.add(Line(lead: Badge(Ico.tag, l.violet), title: '${many(n, 'payment')} to sort', detail: 'A tap each', onTap: () => app.go(Tab.review)));
+  return lines;
 }
 
 /// One picture of the month, with a switch between four.

@@ -8,6 +8,8 @@ import 'package:share_plus/share_plus.dart';
 
 /// Files on a computer or an iPhone.
 class Files {
+  /// Can keep pictures and PDFs in a folder of the app.
+  static const keepsBytes = true;
   static final linked = Platform.isLinux || Platform.isMacOS || Platform.isWindows;
 
   /// Where the app keeps its own files. Android says so itself, because it also works without a window.
@@ -39,6 +41,19 @@ class Files {
     if (await f.exists()) await f.rename((await _own(to)).path);
   }
 
+  /// A file of its own kind, such as a photo, in a folder of the app.
+  static Future<Uint8List?> readBytes(String name) async {
+    final f = await _own(name);
+    return await f.exists() ? f.readAsBytes() : null;
+  }
+
+  static Future<void> writeBytes(String name, List<int> data) async {
+    final f = await _own(name), part = File('${f.path}.part');
+    await f.parent.create(recursive: true);
+    await part.writeAsBytes(data, flush: true);
+    await part.rename(f.path);
+  }
+
   static Future<void> setAside(String name) async => (await _own(name)).rename((await _own('${DateTime.now().millisecondsSinceEpoch}-unreadable-$name')).path);
 
   // ---- The file you picked ----
@@ -63,9 +78,11 @@ class Files {
   }
 
   /// Any files, because phones and browsers name the kinds of a statement in many ways.
-  static Future<List<({String name, Uint8List bytes})>> pickAny() async {
+  static Future<List<({String name, Uint8List bytes})>> pickAny({bool papers = false, bool zip = false}) async {
     const kinds = XTypeGroup(label: 'Statements', extensions: ['pdf', 'xlsx', 'xls', 'csv', 'txt'], uniformTypeIdentifiers: ['com.adobe.pdf', 'org.openxmlformats.spreadsheetml.sheet', 'com.microsoft.excel.xls', 'public.comma-separated-values-text', 'public.plain-text']);
-    final files = await openFiles(acceptedTypeGroups: Platform.isAndroid ? const [] : const [kinds]), out = [for (final f in files) (name: f.name, bytes: await f.readAsBytes())];
+    const archive = XTypeGroup(label: 'Copy of documents', extensions: ['zip'], mimeTypes: ['application/zip', 'application/octet-stream'], uniformTypeIdentifiers: ['public.zip-archive']);
+    const pictures = XTypeGroup(label: 'Documents', extensions: ['pdf', 'jpg', 'jpeg', 'png', 'webp'], mimeTypes: ['application/pdf', 'image/*'], uniformTypeIdentifiers: ['com.adobe.pdf', 'public.image']);
+    final files = papers || zip ? [?await openFile(acceptedTypeGroups: [if (papers) pictures else archive])] : await openFiles(acceptedTypeGroups: Platform.isAndroid ? const [] : const [kinds]), out = [for (final f in files) (name: f.name, bytes: await f.readAsBytes())];
     // Phones hand over a copy. It is not needed any more.
     if (!linked) {
       for (final f in files) {
@@ -77,6 +94,30 @@ class Files {
       }
     }
     return out;
+  }
+
+  /// Writes any file at a place you chose, and checks what arrived.
+  static Future<void> writeBytesAt(String path, List<int> data) async {
+    await File(path).writeAsBytes(data, flush: true);
+    if (await File(path).length() != data.length) throw const FileSystemException('differs');
+  }
+
+  /// A place for a file of this name, on a computer. Null when it was called off.
+  static Future<String?> placeFor(String name) async => (await getSaveLocation(suggestedName: name))?.path;
+
+  /// Hands files to an app that you pick. They wait in a folder of their own, which is emptied before the next time.
+  static Future<bool> share(List<({String name, Uint8List bytes})> files) async {
+    final dir = Directory('${(await getTemporaryDirectory()).path}/share');
+    if (await dir.exists()) await dir.delete(recursive: true);
+    await dir.create(recursive: true);
+    final out = <XFile>[];
+    for (final f in files) {
+      final at = File('${dir.path}/${f.name}');
+      await at.writeAsBytes(f.bytes, flush: true);
+      out.add(XFile(at.path, mimeType: f.name.endsWith('.pdf') ? 'application/pdf' : f.name.endsWith('.png') ? 'image/png' : 'image/jpeg'));
+    }
+    if (Platform.isLinux) return false;
+    return (await SharePlus.instance.share(ShareParams(files: out))).status != ShareResultStatus.unavailable;
   }
 
   /// Asks where to save. Returns the place, or null when it was called off.

@@ -62,7 +62,19 @@ Map<String, dynamic> samplePrefs(String today) => {
   'accounts': ['HDFC Bank', 'HDFC card', 'SBI', 'ICICI card'],
   'loans': [{'id': 'sample', 'name': 'Bike loan', 'original_amount': 90000, 'balance': 52000, 'balance_as_of': today, 'emi': 3400, 'emi_day': 7, 'yearly_rate': .105}],
   'assets': [{'id': 'sample', 'name': 'Scooter', 'value': 55000, 'as_of': today}],
+  for (final (id, kind, name, days, cost, paper) in const [
+    ('a1', 'puc', 'PUC certificate', 6, 110, true), ('a2', 'car', 'Car insurance', 12, 14200, true), ('a3', 'rent', 'Rent agreement', 34, 0, true), ('a4', 'health', 'Health insurance', 52, 21500, true),
+    ('a5', 'plan', 'Streaming, yearly plan', 84, 1499, false), ('a6', 'warranty', 'Washing machine warranty', 137, 0, true), ('a7', 'licence', 'Driving licence', 1688, 0, true),
+  ])
+    'renew:$id': {'kind': kind, 'name': name, 'due': dayOf(dayNumber(today) + days), if (cost > 0) 'cost': cost, if (paper) 'paper': id},
   'owe:sample': {'name': 'Meera', 'amount': 320, 'note': 'Movie night', 'upi': 'meera@bank', 'day': dayOf(dayNumber(today) - 2)},
+};
+/// Documents of the sample person. They have no pictures, so the app draws a page.
+Json samplePapers(String today, int now) => {
+  for (final (i, (id, kind, name, days, number)) in const [
+    ('a6', 'warranty', 'Washing machine', 137, ''), ('a1', 'puc', 'PUC certificate', 6, ''), ('a2', 'car', 'Car insurance', 12, '2311/2004471'), ('a4', 'health', 'Health insurance', 52, 'HI-88217'), ('a3', 'rent', 'Rent agreement', 34, ''), ('a7', 'licence', 'Driving licence', 1688, 'MH12 20110000382'), ('a8', 'pan', 'PAN card', 0, 'ABCDE1234F'),
+  ].indexed)
+    id: <String, dynamic>{'kind': kind, 'name': name, if (days > 0) 'due': dayOf(dayNumber(today) + days), if (number.isNotEmpty) 'number': number, 'at': now - i * 86400000, 'renewal': id},
 };
 const sampleLimits = {'Eating out and delivery': 9000, 'Groceries': 8000, 'Shopping': 5000, 'Fuel and car': 5000, 'Travel and entertainment': 4000};
 

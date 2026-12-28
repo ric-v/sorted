@@ -11,10 +11,13 @@ import '../core/json.dart';
 import '../core/ledger.dart';
 import '../core/own_things.dart' show pfSender;
 import '../core/parser.dart' show bankSender;
+import '../core/tables.dart' show isPdf;
 import '../say.dart';
+import 'device.dart';
 import 'files.dart';
 import 'local_device.dart';
 import 'notices.dart';
+import 'papers.dart';
 
 /// Android: also reads payment alerts and bank SMS, tells about bills and budgets, and saves to a file in a cloud app.
 ///
@@ -145,7 +148,14 @@ class AndroidDevice extends LocalDevice {
       case 'tag':
         await _tag(a[0] as String, a[1] as String);
       case 'sync':
-        return link.isEmpty || await syncNow();
+        final saved = link.isEmpty || await syncNow();
+        return await savePapers() && saved;
+      case 'photo':
+        _photo?.complete((a[0] is Uint8List ? a[0] as Uint8List : null, a[1] as String));
+        _photo = null;
+      case 'unlocked':
+        _unlock?.complete(a[0] as String);
+        _unlock = null;
       case 'rights':
         await _look();
         show();
@@ -358,8 +368,10 @@ class AndroidDevice extends LocalDevice {
   /// A job of the phone saves, so that it also happens when the app is closed or offline now.
   @override
   void queue() {
-    if (link.isNotEmpty) unawaited(_phone.invokeMethod<void>('schedule').catchError((Object e) => debugPrint('no save planned')));
+    if (link.isNotEmpty) _plan();
   }
+
+  void _plan() => unawaited(_phone.invokeMethod<void>('schedule').catchError((Object e) => debugPrint('no save planned')));
 
   @override
   Future<Uint8List> readShared(String at) => _asCloud(() async => (await _cloud.invokeMethod<Uint8List>('readFile', [at, true]))!);
@@ -415,6 +427,17 @@ class AndroidDevice extends LocalDevice {
           // It is reported as a file that cannot be read.
         }
         if (await load(text)) queue();
+      case 'papers':
+        if (refused.isNotEmpty) return paperProblem('That place does not let the app save in the background. Choose another, such as Google Drive.');
+        await paperPlace(at, _place(app));
+      case 'bring':
+        Uint8List? data;
+        try {
+          data = await _cloud.invokeMethod<Uint8List>('readFile', [at, false]);
+        } catch (_) {
+          // It is reported as a file that cannot be read.
+        }
+        await takePapers(data ?? Uint8List(0));
       case 'copy':
         try {
           await _cloud.invokeMethod<void>('writeFile', [at, utf8.encode((await copyOfAll(which))!), false]);
@@ -438,6 +461,53 @@ class AndroidDevice extends LocalDevice {
     await Files.deleteAt(at);
     queue();
   }
+
+  // ---- Documents ----
+  Completer<(Uint8List?, String)>? _photo;
+  Completer<String>? _unlock;
+  @override
+  bool get hasCamera => true;
+  @override
+  bool get locks => true;
+  @override
+  bool get copiesPapers => true;
+
+  @override
+  Future<Picked?> photograph() async {
+    _photo?.complete((null, 'off'));
+    final c = _photo = Completer();
+    await _phone.invokeMethod('photo');
+    final (data, why) = await c.future;
+    if (data == null && why != 'off') throw const FormatException('photo');
+    return data == null ? null : (name: 'photo.jpg', bytes: data);
+  }
+
+  /// Pictures are turned upright and made smaller, which leaves out where they were taken too.
+  @override
+  Future<Picked?> pickPaper() async {
+    final f = await super.pickPaper();
+    if (f == null || isPdf(f.bytes)) return f;
+    final small = await _cloud.invokeMethod<Uint8List>('page', [f.bytes]).catchError((Object e) => null);
+    if (small == null) throw const FormatException('picture');
+    return (name: f.name, bytes: small);
+  }
+
+  @override
+  Future<Unlocked> unlock(String why) async {
+    _unlock?.complete('refused');
+    final c = _unlock = Completer();
+    await _phone.invokeMethod('unlock', [say(why)]);
+    return switch (await c.future) { 'open' => Unlocked.open, 'none' => Unlocked.noLock, _ => Unlocked.refused };
+  }
+
+  @override
+  void queuePapers() => _plan();
+  @override
+  Future<void> askPaperPlace() => _phone.invokeMethod('pick', ['papers', Papers.copyName, '']);
+  @override
+  Future<void> writePapers(String at, Uint8List data) => _asCloud(() => _cloud.invokeMethod<void>('writeFile', [at, data, true]));
+  @override
+  Future<void> bringPapers() => _phone.invokeMethod('pick', ['bring', '', '']);
 
   // ---- What the pages ask ----
   @override

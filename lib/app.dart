@@ -5,12 +5,17 @@ import 'package:material_ui/material_ui.dart';
 
 import 'book.dart';
 import 'core/categories.dart' show groupOf;
+import 'core/renewals.dart' show Part;
 import 'device/device.dart';
 import 'device/memory_device.dart' show SampleDevice;
 import 'say.dart';
 import 'words.dart';
 
-enum Tab { home, money, find, payments, plan, review, setup }
+/// The pages. Home is the first one of Money.
+enum Tab { today, home, money, find, payments, plan, review, renewals, documents, setup }
+
+/// Those in Money, with buttons at the top to go between them.
+const moneyTabs = {Tab.home, Tab.money, Tab.payments, Tab.plan, Tab.review};
 
 enum Plan { overview, budget, payday, loan, wealth, subs, week, shared, fo, tax }
 
@@ -38,7 +43,7 @@ class App extends ChangeNotifier {
   bool get sample => !identical(device, _own);
   Book? _book;
   bool opened = false;
-  Tab tab = Tab.home, _from = Tab.home;
+  Tab tab = Tab.today, _from = Tab.today;
   Plan plan = Plan.overview;
   Filter filter = const Filter();
   String month = '', words = '';
@@ -53,6 +58,12 @@ class App extends ChangeNotifier {
   /// What was just tagged along, for the message at the bottom.
   ({int count, String like, String category})? tagged;
   Timer? _toast;
+
+  /// A part of the app that is switched on, where this device can do it.
+  bool shows(Part p) => book.on(p) && (p != Part.documents || device.keepsPapers);
+
+  /// Switches a part on or off. Nothing in it is deleted.
+  Future<void> setPart(Part p, bool on) => device.pref('parts', {'off': [for (final x in Part.values) if (x == p ? !on : !book.on(x)) x.name]});
 
   Book get book => _book ??= Book(device.state, device.history);
 
@@ -70,6 +81,7 @@ class App extends ChangeNotifier {
 
   Future<void> resumed() async {
     if (!opened) return;
+    _back();
     await _own.resumed();
     _changed();
     await _wanted();
@@ -94,7 +106,7 @@ class App extends ChangeNotifier {
     guide = s;
     _own.setNote('guide', s?.name ?? 'over');
     if (s == null) {
-      tab = Tab.home;
+      tab = Tab.today;
       month = book.thisMonth;
       visit++;
     }
@@ -113,7 +125,7 @@ class App extends ChangeNotifier {
     if (sample) device.dispose();
     device = d..addListener(_changed);
     _book = null;
-    tab = Tab.home;
+    tab = Tab.today;
     filter = const Filter();
     month = book.thisMonth;
     _turn(0);
@@ -131,12 +143,19 @@ class App extends ChangeNotifier {
         go(Tab.review);
       case 'plan':
         goPlan(Plan.budget);
+      case 'today':
+        go(Tab.today);
       case 'home':
         go(Tab.home);
+      case 'renewals':
+        go(Tab.renewals);
       case 'week' || 'payday' || 'shared':
         goPlan(Plan.values.byName(p));
+      case _ when p.startsWith('renew:'):
+        go(Tab.renewals);
+        ask.value = p;
       default:
-        go(Tab.review);
+        go(p == 'add' ? Tab.today : Tab.review);
         ask.value = p.startsWith('entry:') ? p.substring(6) : p;
     }
   }
@@ -202,10 +221,10 @@ class App extends ChangeNotifier {
       goPlan(Plan.overview);
     } else if (tab == Tab.find) {
       go(_from);
-    } else if (tab != Tab.home) {
-      go(Tab.home);
-    } else {
+    } else if (tab == Tab.today) {
       return false;
+    } else {
+      go(moneyTabs.contains(tab) && tab != Tab.home ? Tab.home : Tab.today);
     }
     return true;
   }
@@ -214,6 +233,44 @@ class App extends ChangeNotifier {
     dark = on;
     _own.setNote('mode', on ? 'dark' : 'light');
     _own.ask('theme', [!on]);
+    notifyListeners();
+  }
+
+  // ---- A message at the bottom ----
+  /// What was just done, with a way back where there is one.
+  ({String text, Future<void> Function()? undo})? done;
+  void tell(String text, [Future<void> Function()? undo]) {
+    hideToast();
+    done = (text: text, undo: undo);
+    _toast = Timer(const Duration(seconds: 8), hideToast);
+    notifyListeners();
+  }
+
+  Future<void> undoDone() async {
+    final u = done?.undo;
+    hideToast();
+    await u?.call();
+  }
+
+  /// Until when the IDs are open. They lock again when the app was left for a minute.
+  bool unlocked = false;
+  DateTime? _left;
+  void left() => _left = DateTime.now();
+  void _back() {
+    if (_left != null && DateTime.now().difference(_left!).inSeconds >= 60) unlocked = false;
+    _left = null;
+  }
+
+  /// True when the IDs may show.
+  Future<Unlocked> unlock() async {
+    final r = unlocked || !device.locks ? Unlocked.open : await device.unlock('Unlock your IDs');
+    unlocked = r != Unlocked.refused;
+    notifyListeners();
+    return r;
+  }
+
+  void lock() {
+    unlocked = false;
     notifyListeners();
   }
 
@@ -230,6 +287,7 @@ class App extends ChangeNotifier {
   Future<void> spread(Entry e, String c) async {
     final n = passesOn(c) && e.out ? await device.similar(e.id) : 0;
     _toast?.cancel();
+    done = null;
     tagged = n > 0 ? (count: n, like: e.payee, category: c) : null;
     if (n > 0) _toast = Timer(const Duration(seconds: 12), hideToast);
     notifyListeners();
@@ -237,8 +295,9 @@ class App extends ChangeNotifier {
 
   void hideToast() {
     _toast?.cancel();
-    if (tagged == null) return;
+    if (tagged == null && done == null) return;
     tagged = null;
+    done = null;
     notifyListeners();
   }
 

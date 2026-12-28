@@ -1,11 +1,15 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:sorted/core/finance_file.dart';
 import 'package:sorted/core/intake.dart';
 import 'package:sorted/core/json.dart';
+import 'package:sorted/core/sample_data.dart';
+import 'package:sorted/core/tables.dart' show isPdf;
 import 'package:sorted/device/device.dart';
 import 'package:sorted/device/memory_device.dart';
+import 'package:sorted/device/pdf.dart';
 
 /// Half past eight in the evening of 26 December 2026.
 final _now = DateTime(2026, 12, 26, 20, 30).millisecondsSinceEpoch;
@@ -17,6 +21,16 @@ class FakeDevice extends MemoryDevice {
   FakeDevice({bool file = true, this.phone = false, Json? extra}) : extra = extra ?? {} {
     if (file) take(jsonEncode(sample()));
     show();
+  }
+  /// With renewals and documents of a made-up person as well.
+  factory FakeDevice.full({bool phone = true}) {
+    final d = FakeDevice(phone: phone);
+    for (final e in samplePrefs('2026-12-26').entries) {
+      if (e.key.startsWith('renew:')) d.ledger.pref(e.key, e.value, _now);
+    }
+    d.papers = samplePapers('2026-12-26', _now);
+    d.show();
+    return d;
   }
   final bool phone;
   final Json extra;
@@ -65,6 +79,38 @@ class FakeDevice extends MemoryDevice {
 
   /// What happens when the bank messages are allowed.
   void Function()? onSms;
+
+  /// What the camera and the picker give, one after the other, and what is written on them.
+  final photos = <Picked>[];
+  final written = <String>[];
+  Unlocked lock = Unlocked.open;
+  final sent = <Picked>[];
+  @override
+  bool get hasCamera => phone;
+  @override
+  bool get locks => phone;
+  @override
+  bool get copiesPapers => phone;
+  @override
+  Future<Picked?> photograph() async => photos.isEmpty ? null : photos.removeAt(0);
+  @override
+  Future<Picked?> pickPaper() async => photograph();
+  @override
+  Future<List<String>> linesOfPaper(Uint8List bytes, String password) async => isPdf(bytes) ? [for (final l in await readPdf(bytes, password)) l.text] : written.isEmpty ? const [] : written.removeAt(0).split('\n');
+  @override
+  Future<Unlocked> unlock(String why) async => lock;
+  @override
+  Future<bool> share(List<Picked> files) async {
+    sent.addAll(files);
+    return true;
+  }
+
+  @override
+  Future<void> copyPapers(bool on) async {
+    asked.add('copyPapers $on');
+    extra['paperCopy'] = on ? {'on': true, 'where': 'Google Drive', 'at': _now} : null;
+    show();
+  }
 
   /// What the file picker gives back.
   List<Picked> picked = [];

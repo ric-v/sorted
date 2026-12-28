@@ -4,8 +4,12 @@ import '../core/imports.dart' show Import;
 import '../core/json.dart';
 import '../core/invest.dart' show Report;
 import '../core/statement.dart' show Statement;
+import '../core/tables.dart' show StatementProblem;
 
 typedef Picked = ({String name, Uint8List bytes});
+
+/// [open] also stands for a phone without any lock, and [refused] for one that was not opened.
+enum Unlocked { open, noLock, refused }
 
 /// What the screens need from the device: the data, ways to change it, and what the device itself can do.
 ///
@@ -80,6 +84,41 @@ abstract class Device extends ChangeNotifier {
   Future<void> saveCopy([String name = '']);
   Future<List<String>> copies();
   Future<void> sync();
+
+  // ---- Documents. They stay on this device, apart from the data file. ----
+  /// Can keep documents. What it keeps is in state['papers'], by id.
+  bool get keepsPapers => false;
+  bool get hasCamera => false;
+
+  /// Asks for a fingerprint, or the screen lock, before an ID shows.
+  bool get locks => false;
+
+  /// Can also keep a copy of the documents in a file somewhere else, such as in Google Drive. How that goes is in state['paperCopy'].
+  bool get copiesPapers => false;
+
+  /// Takes a photo. Null when it was called off.
+  Future<Picked?> photograph() async => null;
+
+  /// Lets you choose a picture or PDF.
+  Future<Picked?> pickPaper() async => null;
+
+  /// The text of a picture or PDF, read on this device. Empty when there is no reader for it. Throws a [StatementProblem] when a password is needed.
+  Future<List<String>> linesOfPaper(Uint8List bytes, String password) async => const [];
+
+  /// Saves a document. New [pages] go behind those it has.
+  Future<bool> keepPaper(String id, Json paper, [List<Picked> pages = const []]) async => false;
+  Future<void> dropPaper(String id) async {}
+
+  /// A page of a document: a picture or a PDF. Null when it is gone.
+  Future<Uint8List?> paperPage(String name) async => null;
+  Future<Unlocked> unlock(String why) async => Unlocked.open;
+  Future<bool> share(List<Picked> files) async => false;
+
+  /// Switches the copy on, after you choose its place, or off. The file that is there stays.
+  Future<void> copyPapers(bool on) async {}
+
+  /// Brings the documents of a copy back. Those that are here already stay.
+  Future<void> bringPapers() async {}
 
   // ---- Small things to remember, such as the look ----
   Future<String?> note(String k);

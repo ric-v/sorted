@@ -43,7 +43,9 @@ void main() {
 
   testWidgets('adds an expense with a split and a tag', (t) async {
     final d = FakeDevice(), app = await start(t, d), before = app.book.safe!.today;
-    await tap(t, key('Add an expense'));
+    await tap(t, key('Add something'));
+    await shot(t, 'sheet-plus');
+    await tap(t, find.text('An expense'));
     await shot(t, 'sheet-add');
     await t.enterText(find.byType(TextField).at(1), '500');
     await t.enterText(find.byType(TextField).at(2), 'Corner Cafe');
@@ -407,6 +409,8 @@ void main() {
     await t.pumpAndSettle();
     expect(app.opened, true);
     expect(find.text('Safe to spend today'), findsOneWidget);
+    await tap(t, find.text('Safe to spend today'));
+    expect(app.tab, Tab.home);
     await tap(t, find.text('Safe to spend today'));
     expect(find.text('How it is worked out'), findsOneWidget);
   });
@@ -865,7 +869,10 @@ void main() {
     expect(app.book.budget('2026-12').firstWhere((r) => r.name == 'Groceries').limit, 400000);
     await shot(t, 'guide-7-done');
     await tap(t, find.text('Open Sorted'));
-    expect((app.guide, d.notes['guide'], app.tab), (null, 'over', Tab.home));
+    expect((app.guide, d.notes['guide'], app.tab), (null, 'over', Tab.today));
+    await shot(t, 'guide-8-today');
+    app.go(Tab.home);
+    await t.pumpAndSettle();
     await through(t, 'guide-8-home');
     app.go(Tab.setup);
     await t.pumpAndSettle();
@@ -920,7 +927,7 @@ void main() {
     d.extra['smsOn'] = true;
     d.show();
     await tap(t, find.text('Continue'));
-    expect((app.guide, app.tab), (null, Tab.home));
+    expect((app.guide, app.tab), (null, Tab.today));
   });
 
   testWidgets('sample data can be tried without changing anything', (t) async {

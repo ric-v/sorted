@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ffi';
 import 'dart:isolate';
 import 'dart:math';
@@ -9,8 +10,19 @@ import 'package:pdfium_flutter/pdfium_flutter.dart';
 import '../core/statement.dart';
 import '../core/tables.dart';
 
+Future<void> _last = Future.value();
+
+/// PDFium can do one thing at a time. Two at once end the whole app, so each waits for the one before it.
+Future<T> _alone<T>(Future<T> Function() work) => Zone.root.run(() {
+  final r = _last.then((_) => work());
+  _last = r.then((_) {}, onError: (_) {});
+  return r;
+});
+
 /// A page as a picture, with four bytes for each point. Null when the PDF has no such page.
-Future<({Uint8List data, int w, int h})?> drawPage(Uint8List b, String password, int page) => Isolate.run(() {
+Future<({Uint8List data, int w, int h})?> drawPage(Uint8List b, String password, int page) => _alone(() => Isolate.run(() => _draw(b, password, page)));
+
+({Uint8List data, int w, int h})? _draw(Uint8List b, String password, int page) {
   final pdf = pdfiumBindings..FPDF_InitLibrary();
   return using((a) {
     final data = a<Uint8>(b.length)..asTypedList(b.length).setAll(0, b);
@@ -38,17 +50,17 @@ Future<({Uint8List data, int w, int h})?> drawPage(Uint8List b, String password,
       pdf.FPDF_CloseDocument(doc);
     }
   });
-});
+}
 
 /// The text of a PDF with the place of every letter. It runs away from the screens, and on this device only.
 Future<List<TextLine>> readPdf(Uint8List b, String password) async {
-  final r = await Isolate.run(() {
+  final r = await _alone(() => Isolate.run(() {
     try {
       return (_read(b, password), null);
     } on StatementProblem catch (e) {
       return (const <TextLine>[], e);
     }
-  });
+  }));
   return r.$2 == null ? r.$1 : throw r.$2!;
 }
 

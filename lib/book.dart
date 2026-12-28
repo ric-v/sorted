@@ -6,6 +6,7 @@ import 'core/fund_values.dart';
 import 'core/json.dart';
 import 'core/ledger.dart' show keyOf;
 import 'core/own_things.dart';
+import 'core/renewals.dart';
 import 'core/rows.dart' show lineCategories, others;
 import 'words.dart';
 
@@ -96,6 +97,21 @@ class Entry {
     'payee': payee, 'account': account, 'note': note, 'category': category, 'tags': tags, 'split': split,
     if (onStatement) ...{'d': day, 'paise': paise, 'out': out, 'from': from, 'was': was, 'u': updated},
   };
+}
+
+/// A document: a bill, a policy, an ID.
+class Paper {
+  Paper(this.id, this.x);
+  final String id;
+  final Json x;
+  LifeKind get kind => lifeKind(str(x, 'kind'));
+  String get name => str(x, 'name', kind.paperName);
+
+  /// When it ends, or empty.
+  String get due => str(x, 'due');
+  String get number => str(x, 'number');
+  List<String> get pages => [for (final p in list(x, 'pages') ?? const []) '$p'];
+  String get searchText => '$name ${kind.name} ${kind.paperName} ${kind.group} ${str(x, 'by')} document'.toLowerCase();
 }
 
 int total(Iterable<Entry> l) => l.fold(0, (t, e) => t + e.signed);
@@ -238,6 +254,19 @@ class Book {
   // ---- Starting out ----
   /// There is no data file yet: the app asks to start new or to open one.
   bool get isNew => hist == null;
+
+  // ---- The parts of the app, and things with an end date ----
+  late final Set<Part> off = partsOff(pref('parts'));
+  bool on(Part p) => !off.contains(p);
+  late final List<Renewal> renewals = renewalsIn(map(s, 'prefs'), today);
+  Renewal? renewal(String id) => renewals.where((r) => r.id == id).firstOrNull;
+
+  /// Those that end within 30 days, or have ended and wait for a word from you.
+  late final List<Renewal> ending = [for (final r in renewals) if (r.days <= 30) r];
+
+  /// The documents on this device, the newest first.
+  late final List<Paper> papers = sorted([for (final e in (map(s, 'papers') ?? const {}).entries) if (e.value is Map) Paper(e.key, (e.value as Map).cast<String, dynamic>())], (a, b) => whole(b.x, 'at') - whole(a.x, 'at'));
+  Paper? paper(String id) => papers.where((p) => p.id == id).firstOrNull;
 
   // ---- Names ----
   /// Built-in categories, then your own, made here or in the file. Those you switched off are left out.

@@ -65,6 +65,9 @@ enum Ico {
   globe('M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c4 5 4 13 0 18M12 3c-4 5-4 13 0 18'),
   aup('M12 19V5M6 11l6-6 6 6'),
   adown('M12 5v14M6 13l6 6 6-6'),
+  cal('M4 6h16v14H4zM4 10.500h16M8 3v4M16 3v4'),
+  doc('M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6'),
+  lock('M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3'),
   swap('M4 9h14l-3-3M20 15H6l3 3');
 
   const Ico(this.data);

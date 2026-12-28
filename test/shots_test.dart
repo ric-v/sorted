@@ -32,7 +32,7 @@ Future<void> shot(WidgetTester t, String name) async {
   await expectLater(find.byType(MaterialApp), matchesGoldenFile('$out/$name.png'));
 }
 
-Future<App> start(WidgetTester t, FakeDevice d, {Size size = const Size(390, 844), bool dark = true, bool guide = false}) async {
+Future<App> start(WidgetTester t, FakeDevice d, {Size size = const Size(390, 844), bool dark = true, bool guide = false, Tab tab = Tab.home}) async {
   if (!guide) d.notes['guide'] = 'over';
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
@@ -41,6 +41,10 @@ Future<App> start(WidgetTester t, FakeDevice d, {Size size = const Size(390, 844
   final app = App(d);
   await t.pumpWidget(SortedApp(app, hello: false));
   await t.pumpAndSettle();
+  if (!guide && tab != Tab.today) {
+    app.go(tab);
+    await t.pumpAndSettle();
+  }
   return app;
 }
 
@@ -60,8 +64,8 @@ void main() {
   setUpAll(loadFonts);
   for (final (look, size, dark) in [('dark', const Size(390, 844), true), ('light', const Size(390, 844), false), ('small', const Size(320, 640), true), ('wide', const Size(1280, 800), true)]) {
     testWidgets('every page opens, $look', (t) async {
-      final app = await start(t, FakeDevice(), size: size, dark: dark);
-      await through(t, '$look-home');
+      final app = await start(t, FakeDevice.full(), size: size, dark: dark, tab: Tab.today);
+      await through(t, '$look-today');
       for (final tab in Tab.values.skip(1)) {
         tab == Tab.payments ? app.openList(const Filter()) : app.go(tab);
         await t.pumpAndSettle();

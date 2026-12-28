@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import '../core/bills.dart';
 import '../core/finance_file.dart';
@@ -11,6 +12,7 @@ import '../core/similar.dart';
 import '../core/holdings.dart';
 import '../core/invest.dart' show Report;
 import '../core/statement.dart' show Statement;
+import '../core/tables.dart' show isPdf;
 import 'device.dart';
 
 /// Keeps everything in memory only. The sample data uses it, and so do the tests.
@@ -27,6 +29,26 @@ class MemoryDevice extends Device {
   /// What the device tells about itself.
   Json get about => const {};
 
+  // ---- Documents, in memory too ----
+  Json papers = {};
+  final pictures = <String, Uint8List>{};
+  @override
+  bool get keepsPapers => true;
+  @override
+  Future<bool> keepPaper(String id, Json paper, [List<Picked> pages = const []]) async => put(() {
+    final names = [...?list(paper, 'pages')];
+    for (final p in pages) {
+      final name = '$id-${names.length + 1}.${isPdf(p.bytes) ? 'pdf' : 'jpg'}';
+      pictures[name] = p.bytes;
+      names.add(name);
+    }
+    papers = {...papers, id: {...paper, 'pages': names}};
+  });
+  @override
+  Future<void> dropPaper(String id) async => put(() => papers = {...papers}..remove(id));
+  @override
+  Future<Uint8List?> paperPage(String name) async => pictures[name];
+
   void take(String s) {
     text = s;
     history = historyOf(jsonDecode(s) as Json);
@@ -35,7 +57,7 @@ class MemoryDevice extends Device {
 
   void show() {
     dup = index?.match(ledger.entries) ?? {};
-    state = {...ledger.d, 'dup': dup, 'now': now, 'full': history != null, 'upcoming': upcomingBills(ledger, allPayments(history, ledger, dup), dayAt(now)), ...about};
+    state = {...ledger.d, 'papers': papers, 'dup': dup, 'now': now, 'full': history != null, 'upcoming': upcomingBills(ledger, allPayments(history, ledger, dup), dayAt(now)), ...about};
     notifyListeners();
   }
 
@@ -123,6 +145,7 @@ class SampleDevice extends MemoryDevice {
     samplePrefs(today).forEach((id, v) => ledger.pref(id, v, now));
     sampleLimits.forEach((c, v) => ledger.limit({'category': c, 'limit': v, 'now': 0}, now));
     sampleCards(ledger, today, now);
+    papers = samplePapers(today, now);
     for (final (payee, amount, split) in [('Lakeside Grill', 1240, true), ('Paper Moon Books', 560, false)]) {
       ledger.addManual({
         'payee': payee, 'amount': amount, 'category': split ? 'Eating out and delivery' : '', 'account': 'HDFC Bank', 'note': '', 'tags': '',

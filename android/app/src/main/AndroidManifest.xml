@@ -10,6 +10,8 @@
   <uses-feature android:name="android.hardware.telephony" android:required="false"/>
   <!-- For the daily reminder and the questions about a payment. -->
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+  <!-- Asks for the fingerprint before an ID shows. The camera needs no permission, because the phone's own camera app takes the photo. -->
+  <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
   <queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent><intent><action android:name="android.intent.action.VIEW"/><data android:scheme="upi"/></intent></queries>
   <application android:label="Sorted" android:icon="@mipmap/icon" android:allowBackup="false" android:theme="@style/App" android:usesCleartextTraffic="false">
     <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize" android:hardwareAccelerated="true" android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode">
@@ -31,6 +33,10 @@
     <receiver android:name=".Sms" android:exported="true" android:permission="android.permission.BROADCAST_SMS">
       <intent-filter><action android:name="android.provider.Telephony.SMS_RECEIVED"/></intent-filter>
     </receiver>
+    <!-- Where the camera app puts the photo of a document. -->
+    <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.shots" android:exported="false" android:grantUriPermissions="true">
+      <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/shots"/>
+    </provider>
     <service android:name=".SyncJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
     <!-- The text reader would send usage figures to Google. Without these parts it cannot. -->
     <service android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery" tools:node="remove"/>

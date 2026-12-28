@@ -6,7 +6,7 @@ import 'package:web/web.dart' as web;
 
 /// Files in a browser. The data stays in this browser until you save a copy.
 class Files {
-  static const linked = false;
+  static const linked = false, keepsBytes = false;
   static String? home;
   static String _key(String name) => 'sorted:$name';
   static Future<String?> read(String name) async => web.window.localStorage.getItem(_key(name));
@@ -30,9 +30,15 @@ class Files {
   }
 
   /// Any files, because phones and browsers name the kinds of a statement in many ways.
-  static Future<List<({String name, Uint8List bytes})>> pickAny() async {
+  static Future<List<({String name, Uint8List bytes})>> pickAny({bool papers = false, bool zip = false}) async {
     return [for (final f in await openFiles(acceptedTypeGroups: const [XTypeGroup(label: 'Statements', extensions: ['pdf', 'xlsx', 'xls', 'csv', 'txt'])])) (name: f.name, bytes: await f.readAsBytes())];
   }
+
+  static Future<Uint8List?> readBytes(String name) async => null;
+  static Future<void> writeBytes(String name, List<int> data) => throw UnsupportedError('no files');
+  static Future<void> writeBytesAt(String path, List<int> data) => throw UnsupportedError('no linked file');
+  static Future<String?> placeFor(String name) async => null;
+  static Future<bool> share(List<({String name, Uint8List bytes})> files) async => false;
 
   static Future<String?> save(String name, String text) async {
     await XFile.fromData(utf8.encode(text), mimeType: 'application/json', name: name).saveTo(name);
