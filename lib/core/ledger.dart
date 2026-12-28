@@ -219,13 +219,13 @@ class Ledger {
     final k = keyOf(payee);
     if (k.isEmpty) return builtin;
     for (final m in ['payees', 'learn']) {
-      if (str(box(m), k).isNotEmpty) return str(box(m), k);
+      if (str(box(m), k).isNotEmpty) return finer(str(box(m), k), payee);
     }
     // A name like one you have tagged. "exact" holds the names whose lookalikes were undone.
     final n = similarName(payee);
     if (n.isEmpty) return builtin;
     for (final MapEntry(key: other, value: c) in box('payees').entries) {
-      if (!box('exact').containsKey(other) && spreads('$c') && alike(n, similarName(other))) return '$c';
+      if (!box('exact').containsKey(other) && spreads('$c') && alike(n, similarName(other))) return finer('$c', payee);
     }
     return builtin;
   }

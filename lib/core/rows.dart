@@ -33,12 +33,13 @@ List<Payment> allPayments(Json? hist, Ledger l, Json dup) {
       if (str(x, 'category').isNotEmpty) c = str(x, 'category');
       if (str(x, 'payee').isNotEmpty) payee = str(x, 'payee');
     }
+    c = finer(c, payee);
     final r = Payment(id: id, day: a[1] as String, account: a[2] as String, payee: payee, was: was, category: c, paise: v.abs(), out: v < 0, fromFile: true, ref: str(m, 'r'), everyday: groupOf(c) == 'everyday', split: newer && x.containsKey('split') ? list(x, 'split') : list(m, 'w'));
     out.add(by[id] = r);
   }
   for (final e in l.entries) {
     if (e['status'] != 'ok') continue;
-    final s = by[str(dup, str(e, 'id'))], c = str(e, 'category'), split = list(e, 'split');
+    final s = by[str(dup, str(e, 'id'))], c = finer(str(e, 'category'), str(e, 'payee'), str(e, 'text')), split = list(e, 'split');
     if (s != null) {
       if (he.containsKey('h:${s.id}')) continue;
       if (s.mine == s.paise) s.mine = s.paise - others(split);
@@ -65,10 +66,12 @@ List<String> lineCategories(Json line) {
   final c = list(line, 'categories'), n = str(line, 'category'), k = n.toLowerCase();
   if (c != null) return c.cast<String>();
   return [
-    k.startsWith('rent')
+    startCategories.contains(n)
+        ? n
+        : k.startsWith('rent')
         ? 'Rent'
         : k.startsWith('internet')
-        ? subscriptions
+        ? 'Internet, rentals, subscriptions'
         : k.startsWith('other day')
         ? loose
         : k.contains('not itemised')
@@ -83,30 +86,33 @@ double sharedCost(Json? hist) => (map(map(hist, 'plan'), 'fixed_costs') ?? const
 List<BudgetLine> budgetOf(Json? hist, Ledger l, List<Payment> rows, String month) {
   final limits = l.box('limits'), lines = [...(list(hist, 'budget') ?? const []).cast<Json>()], names = {for (final x in lines) x['category']};
   lines.addAll([for (final n in limits.keys) if (!names.contains(n)) <String, dynamic>{'category': n, 'limit': 0}]);
-  final share = sharedCost(hist), spent = List.filled(lines.length, 0), byCat = <String, int>{}, byPayee = <String, int>{};
+  double limitOf(Json x) {
+    final m = map(limits, str(x, 'category'));
+    return m != null && whole(m, 'ut') > whole(x, 'u') ? real(m, 'limit') : real(x, 'limit');
+  }
+
+  final cats = [for (final x in lines) isRetired(lineCategories(x), limitOf(x)) ? const <String>[] : lineCategories(x)];
+  final share = sharedCost(hist), spent = List.filled(lines.length, 0), byPayee = <String, int>{};
   for (var i = lines.length - 1; i >= 0; i--) {
-    for (final c in lineCategories(lines[i])) {
-      byCat[c] = i;
-    }
     for (final p in list(lines[i], 'payees') ?? const []) {
       byPayee[keyOf('$p')] = i;
     }
   }
   for (final r in rows) {
     if (!r.everyday || !r.day.startsWith(month)) continue;
-    final k = byPayee.isEmpty ? '' : keyOf(r.payee), n = byPayee.entries.where((p) => k.contains(p.key)).firstOrNull?.value ?? byCat[r.category];
-    if (n != null) spent[n] += r.out ? r.mine : -r.mine;
+    final k = byPayee.isEmpty ? '' : keyOf(r.payee), n = byPayee.entries.where((p) => k.contains(p.key)).firstOrNull?.value ?? lineOf(cats, r.category);
+    if (n >= 0) spent[n] += r.out ? r.mine : -r.mine;
   }
   return [
     for (final (i, x) in lines.indexed)
       () {
-        final name = str(x, 'category'), cats = lineCategories(x), rent = cats.contains('Rent'), m = map(limits, name), limit = m != null && whole(m, 'ut') > whole(x, 'u') ? real(m, 'limit') : real(x, 'limit');
+        final name = str(x, 'category'), cats = lineCategories(x), rent = cats.contains('Rent'), limit = limitOf(x);
         return BudgetLine(name, rent ? 'Rent and home costs' : cats.length == 1 ? cats[0] : name, roundUp((limit + (rent ? share : 0)) * 100), spent[i]);
       }(),
   ];
 }
 
-final _fixed = RegExp(r'^(Rent.*|Car loan.*|Insurance|Internet.*)$');
+final _fixed = RegExp(r'^(Rent.*|Car loan.*|Insurance|Internet.*|Subscriptions|Rentals)$');
 
 /// Lines that have just passed 80% or 100% of their limit this month. Each step is told once.
 List<String> warnings(List<BudgetLine> budget, Ledger l, String month) {

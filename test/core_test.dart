@@ -49,18 +49,18 @@ void main() {
     reads(false, m, hdfc, 'Spent Rs.499 On HDFC Bank Card 1234 At SWIGGY INSTAMART On 2026-12-26:13:22:11.Not You? To Block+Reissue Call 18002586161', amount: 499, payee: 'SWIGGY INSTAMART', account: 'HDFC card', category: 'Groceries');
     reads(false, m, 'JD-ICICIT-S', 'INR 1,499.00 spent using ICICI Bank Card XX1234 on 26-Dec-26 on AMAZON PAY IN. Avl Limit: INR 1,23,456.00. If not you, call 1800 2662/SMS BLOCK 1234 to 9215676766.', amount: 1499, payee: 'AMAZON PAY IN', account: 'ICICI card', category: 'Shopping');
     reads(false, m, 'JX-IDFCFB-S', 'Transaction Successful! INR 245.00 spent on your IDFC FIRST Bank Credit Card ending XX1234 at ZOMATO on 26 DEC 2026 at 01:12 PM Avbl Limit: INR 98,000.00', amount: 245, payee: 'ZOMATO', account: 'IDFC card', category: eating);
-    reads(false, m, 'AD-YESBNK-S', 'INR 500.00 spent on YES BANK Card X1234 @UPI_SHELL INDIA 26-12-2026 01:12:00 pm. Avl Lmt INR 40,000.00', amount: 500, payee: 'UPI_SHELL INDIA', account: 'Yes Bank card', category: 'Fuel and car');
+    reads(false, m, 'AD-YESBNK-S', 'INR 500.00 spent on YES BANK Card X1234 @UPI_SHELL INDIA 26-12-2026 01:12:00 pm. Avl Lmt INR 40,000.00', amount: 500, payee: 'UPI_SHELL INDIA', account: 'Yes Bank card', category: 'Fuel');
     reads(false, m, 'AD-YESBNK-S', 'Your A/C XX2222 with YES BANK is debited for INR 9,500.00 on 03-12-2026 towards ABCB LOAN. Avl bal INR 1,20,000.00', amount: 9500, payee: 'ABCB LOAN', account: 'Yes Bank');
     reads(false, m, kotak, '123456 is your OTP for Rs.2,000 txn at AMAZON on Kotak Bank card 1234. Do not share', drop: true);
     reads(true, own, own, 'Use login code 445566 to sign in', drop: true);
-    reads(true, own, 'Payment successful', '₹120 paid to Rapido from Kotak Bank a/c XX1111', amount: 120, payee: 'Rapido', account: 'Kotak', category: 'Travel and entertainment');
+    reads(true, own, 'Payment successful', '₹120 paid to Rapido from Kotak Bank a/c XX1111', amount: 120, payee: 'Rapido', account: 'Kotak', category: 'Cabs');
     reads(true, own, 'Money received', '₹900 credited to your account XX1111 from MEERA K', out: false, amount: 900, payee: 'MEERA K', account: 'Kotak', category: 'Money in');
     reads(true, own, 'Grab it', 'Get flat ₹200 off on your first card payment', drop: true);
     reads(true, own, 'Payment failed', 'Your payment of ₹120 to Rapido failed', drop: true);
     reads(true, 'HDFC Bank', 'Bill due', 'Your HDFC Bank Credit Card bill of Rs 43,000 is due on 04-01-2027', drop: true);
     reads(true, pay, pay, 'You paid ₹80.00 to Varun Tester', amount: 80, payee: 'Varun Tester');
     reads(true, pay, pay, 'MEERA paid you ₹80.00', out: false, amount: 80, payee: 'MEERA', category: 'Money in');
-    reads(true, 'Scapia', 'Transaction alert', '₹1,234 spent at INDIGO on your Scapia Federal credit card ending 1234', amount: 1234, payee: 'INDIGO', account: 'Scapia card', category: 'Travel and entertainment');
+    reads(true, 'Scapia', 'Transaction alert', '₹1,234 spent at INDIGO on your Scapia Federal credit card ending 1234', amount: 1234, payee: 'INDIGO', account: 'Scapia card', category: 'Trips');
     reads(false, m, 'Mum', 'I paid Rs 500 to the plumber today', drop: true);
     reads(false, 'WhatsApp', 'Group', 'Kotak is giving Rs 500 cashback', drop: true);
     reads(false, m, kotak, 'Rs.250.00 refund credited to your Kotak Bank AC X1111 from MYNTRA on 26-12-26', out: false, amount: 250, payee: 'MYNTRA', account: 'Kotak', category: 'Money in');
@@ -71,7 +71,7 @@ void main() {
     // Wordings that people posted from real messages, with made-up figures.
     reads(false, m, 'VK-SBIUPI-S', 'Dear UPI user A/C X1234 debited by 450.0 on date 17Dec26 trf to SWIGGY Refno 418212345678. If not u? call 1800111109. -SBI', amount: 450, payee: 'SWIGGY', account: 'SBI', category: eating);
     reads(false, m, 'VK-SBIUPI-S', 'Dear SBI User, your A/c X1234-credited by Rs.450 on 17Dec26 transfer from RAVI KUMAR Ref No 418212345678 -SBI', out: false, amount: 450, payee: 'RAVI KUMAR', account: 'SBI', category: 'Money in');
-    reads(false, m, 'CP-SBICRD-S', 'Transaction of Rs.799.00 made on your SBI Credit Card ending 3456 at NETFLIX COM on 20/10/26.', amount: 799, payee: 'NETFLIX COM', account: 'SBI card', category: 'Internet, rentals, subscriptions');
+    reads(false, m, 'CP-SBICRD-S', 'Transaction of Rs.799.00 made on your SBI Credit Card ending 3456 at NETFLIX COM on 20/10/26.', amount: 799, payee: 'NETFLIX COM', account: 'SBI card', category: 'Subscriptions');
     reads(false, m, 'AX-AXISBK-S', 'INR 60.00 debited\nA/c no. XX5555\n22-10-26, 09:14:22\nUPI/P2M/629555556666/CHAAYOS\nNot you? SMS BLOCKUPI Cust ID to 919900000000\nAxis Bank', amount: 60, payee: 'CHAAYOS', account: 'Axis Bank', category: eating);
     reads(false, m, 'VM-BOBTXN-S', 'Rs.78.00 Dr. from A/C XXXXXX1055 and Cr. to chaipoint@ptys. Ref:631512345678. AvlBal:Rs1,234.50(2026:11:11 10:28:46). Not you? Call 18005700-BOB', amount: 78, payee: 'chaipoint@ptys', account: 'Bank of Baroda', category: '');
     reads(false, m, 'JD-PNBSMS-S', 'A/c X0298 debited INR 141.50 Dt 28-05-26 00:51:33 to MEERA TESTER thru UPI:612345678901.Bal INR 263.50 Not u?-PNB', amount: 141.5, payee: 'MEERA TESTER', account: 'PNB');

@@ -58,7 +58,7 @@ List<({String category, int usual, int limit})> likelyLimits(Book b) {
   final has = {for (final r in b.budget(b.thisMonth)) if (r.limit != null) ...r.categories}, sums = <String, int>{};
   for (final m in months) {
     for (final (c, v) in Book.byCategory(b.spendingIn(m))) {
-      if (c != noCategory && c != subscriptions && !fixed.contains(c) && !has.contains(c)) sums[c] = (sums[c] ?? 0) + v;
+      if (c != noCategory && !regular.contains(c) && !fixed.contains(c) && !has.contains(c)) sums[c] = (sums[c] ?? 0) + v;
     }
   }
   final l = [for (final x in sums.entries) (category: x.key, usual: x.value ~/ months.length, limit: _up(x.value ~/ months.length))];

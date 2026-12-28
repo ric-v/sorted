@@ -11,9 +11,9 @@ import 'core/rows.dart' show lineCategories, others;
 import 'core/transfers.dart' show notOwn, notOwnPref, ownNamesPref, pairsIn, ownTransfer;
 import 'words.dart';
 
-export 'core/categories.dart' show loose, subscriptions, noDetails;
+export 'core/categories.dart' show loose, subscriptions, internet, rentals, regular, noDetails;
 
-const builtIn = ['Eating out and delivery', 'Shopping', 'Groceries', loose, 'Rent', 'Car loan EMI', 'Insurance', subscriptions, 'Fuel and car', 'Travel and entertainment', 'Health', 'Wedding', 'House move', 'One-off purchase'];
+const builtIn = ['Eating out and delivery', 'Shopping', 'Groceries', loose, 'Rent', 'Car loan EMI', 'Insurance', internet, subscriptions, rentals, 'Fuel', 'Car', 'Cabs', 'Public transport', 'Trips', 'Entertainment', 'Health', ...newerCategories, 'Wedding', 'House move', 'One-off purchase'];
 const _oneOffs = ['Wedding', 'House move', 'One-off purchase', 'One-off money back', 'To confirm'];
 const _in = ['Salary', 'Other money in', 'Interest', 'Money in'], _investing = ['Investment', 'Investment money back'], _moves = ['Own transfer', 'Card bill (itemised)', 'Card bill'];
 
@@ -34,9 +34,8 @@ String plainName(String c) => switch (c) {
 };
 String shortName(String c) => str(ownLook(c), 'name').isNotEmpty ? categoryName(c) : switch (c) {
   'Eating out and delivery' => 'Eating out',
-  subscriptions => 'Subscriptions',
+  internet => 'Internet',
   noDetails => 'Card bills',
-  'Travel and entertainment' => 'Travel and fun',
   loose => 'Day-to-day',
   _ => categoryName(c),
 };
@@ -140,9 +139,12 @@ class Pot {
 bool isCard(String account) => account.toLowerCase().contains('card');
 
 class BudgetRow {
-  BudgetRow(this.name, this.categories, this.payees, this.net, this.note, this.updated);
+  BudgetRow(this.name, this.own, this.payees, this.net, this.note, this.updated);
   final String name, note;
-  final List<String> categories, payees;
+
+  /// The categories as the line names them. [categories] also has the parts of a wide one.
+  final List<String> own, payees;
+  late final List<String> categories = withParts(own);
 
   /// The limit in the file, in rupees. Null when the line has none.
   final double? net;
@@ -155,7 +157,7 @@ class BudgetRow {
   late final int spent = total(entries);
   int? get left => limit == null ? null : limit! - spent;
   bool get isFixed => categories.any(fixed.contains);
-  String get title => categories.length == 1 && categories[0].isNotEmpty && payees.isEmpty ? categoryName(categories[0]) : categories.contains('Rent') ? 'Rent and home costs' : name;
+  String get title => own.length == 1 && own[0].isNotEmpty && payees.isEmpty ? categoryName(own[0]) : categories.contains('Rent') ? 'Rent and home costs' : name;
 }
 
 typedef Flow = ({int into, int out, int movedIn, int movedOut});
@@ -205,11 +207,12 @@ class Book {
         if (str(x, 'payee').isNotEmpty) e.payee = str(x, 'payee');
         e.note = str(x, 'note');
       }
+      e.category = finer(e.category, e.payee);
       rows.add(by[id] = e);
     }
     for (final x in (list(s, 'entries') ?? const []).cast<Json>()) {
       if (x['status'] == 'ignored') continue;
-      final e = Entry(id: str(x, 'id'), day: dayAt(whole(x, 'at')), at: whole(x, 'at'), paise: whole(x, 'paise'), out: yes(x, 'out'), payee: str(x, 'payee'), was: str(x, 'payee'), account: str(x, 'account'), category: str(x, 'category'), note: str(x, 'note'), tags: str(x, 'tags'), split: list(x, 'split') ?? const [], status: str(x, 'status'), text: str(x, 'text'), spending: yes(x, 'spending'), byHand: yes(x, 'manual'), touched: yes(x, 'edited') || yes(x, 'manual'), foreign: yes(x, 'fxSure') ? '' : str(x, 'fx'), ref: str(x, 'ref'));
+      final e = Entry(id: str(x, 'id'), day: dayAt(whole(x, 'at')), at: whole(x, 'at'), paise: whole(x, 'paise'), out: yes(x, 'out'), payee: str(x, 'payee'), was: str(x, 'payee'), account: str(x, 'account'), category: finer(str(x, 'category'), str(x, 'payee'), str(x, 'text')), note: str(x, 'note'), tags: str(x, 'tags'), split: list(x, 'split') ?? const [], status: str(x, 'status'), text: str(x, 'text'), spending: yes(x, 'spending'), byHand: yes(x, 'manual'), touched: yes(x, 'edited') || yes(x, 'manual'), foreign: yes(x, 'fxSure') ? '' : str(x, 'fx'), ref: str(x, 'ref'));
       final m = by[dup[e.id]];
       if (m == null) {
         rows.add(e);
@@ -294,7 +297,7 @@ class Book {
   late final Set<String> hidden = {for (final c in pref('hiddenCats') is List ? pref('hiddenCats') as List : const []) '$c'};
   late final List<String> allCategories = [
     ...builtIn.where((c) => !eventCategories.contains(c) || [...?list(hist, 'cats'), ...?list(s, 'cats')].contains(c)),
-    ...{for (final c in [...?list(hist, 'cats'), ...?list(s, 'cats')]) '$c'}.where((c) => !builtIn.contains(c) && c != noDetails && !_oneOffs.contains(c) && !_in.contains(c) && !_investing.contains(c) && !_moves.contains(c) && !isFamily(c)),
+    ...{for (final c in [...?list(hist, 'cats'), ...?list(s, 'cats')]) '$c'}.where((c) => !builtIn.contains(c) && !wide.containsKey(c) && c != noDetails && !_oneOffs.contains(c) && !_in.contains(c) && !_investing.contains(c) && !_moves.contains(c) && !isFamily(c)),
   ].where((c) => !isGone(c)).toList();
   late final String sentToFamily = [for (final c in section('categories')) str(c, 'name')].where((c) => isFamily(c) && c.startsWith('Sent')).firstOrNull ?? 'Sent to family';
 
@@ -396,19 +399,34 @@ class Book {
       if (!rows.any((r) => r.name == n)) rows.add(BudgetRow(n, [n], const [], real(map(limits, n), 'limit'), '', 0));
     }
     rows.removeWhere((r) => r.payees.isEmpty && r.categories.isNotEmpty && r.categories.every(isGone));
+    rows.removeWhere((r) => r.payees.isEmpty && isRetired(r.own, r.net));
     // Someone else's share is already taken off the limit, but the full payment leaves the account. So the page shows the full cost.
     final share = (map(planned, 'fixed_costs') ?? const {}).values.fold(0.0, (t, v) => v is num && v < 0 ? t - v : t);
     for (final r in rows) {
       if (r.categories.contains('Rent')) r.share = share;
     }
-    final named = rows.where((r) => r.payees.isNotEmpty).toList();
+    final own = [for (final r in rows) r.own], named = rows.where((r) => r.payees.isNotEmpty).toList();
     for (final e in spendingIn(m)) {
       final p = named.isEmpty ? '' : keyOf(e.payee);
-      var r = named.where((r) => r.payees.any(p.contains)).firstOrNull ?? rows.where((r) => r.categories.contains(e.category)).firstOrNull;
-      if (r == null) rows.add(r = BudgetRow(e.category.isEmpty ? noCategory : e.category, [e.category], const [], null, '', 0));
+      final at = lineOf(own, e.category);
+      var r = named.where((r) => r.payees.any(p.contains)).firstOrNull ?? (at < 0 ? null : rows[at]);
+      if (r == null) {
+        rows.add(r = BudgetRow(e.category.isEmpty ? noCategory : e.category, [e.category], const [], null, '', 0));
+        own.add(r.own);
+      }
       r.entries.add(e);
     }
     return rows;
+  }
+
+  /// What the limit of a wide category comes to for each of its parts, by what they usually cost. In paise, and empty when it cannot be told.
+  List<(String, int)> partLimits(String line) {
+    final r = budget(thisMonth).where((r) => r.name == line).firstOrNull, limit = r?.limit ?? 0;
+    if (r == null || limit <= 0 || r.payees.isNotEmpty || r.own.length != 1 || !wide.containsKey(r.own.single)) return const [];
+    final by = Book.byCategory([for (final m in {...usualMonths, thisMonth}) ...?budget(m).where((x) => x.name == line).firstOrNull?.entries]).where((x) => x.$2 > 0).toList(), sum = by.fold(0, (t, x) => t + x.$2);
+    if (by.length < 2) return const [];
+    final out = <(String, int)>[for (final (c, v) in by.skip(1)) (c, max<int>(10000, (limit * v / sum / 10000).round() * 10000))], rest = limit - out.fold<int>(0, (t, x) => t + x.$2);
+    return rest <= 0 ? const [] : [(by.first.$1, rest), ...out];
   }
 
   late final String? starts = str(planned, 'starts').isEmpty ? null : str(planned, 'starts');
@@ -677,7 +695,7 @@ class Book {
   late final List<Subscription> subs = () {
     final by = <String, List<Entry>>{}, out = <Subscription>[], from = addDays(today, -400), recent = addDays(today, -150);
     for (final e in all) {
-      if (e.out && e.isOk && e.payee.isNotEmpty && e.day.compareTo(from) > 0 && e.category == subscriptions) (by[keyOf(e.payee)] ??= []).add(e);
+      if (e.out && e.isOk && e.payee.isNotEmpty && e.day.compareTo(from) > 0 && regular.contains(e.category)) (by[keyOf(e.payee)] ??= []).add(e);
     }
     for (final MapEntry(key: key, value: es) in by.entries) {
       final used = <Entry>{}, active = <(Entry, List<Entry>)>[];

@@ -54,7 +54,7 @@ Notice askAbout(Json e, List<Payment> rows, String today) {
   );
 }
 
-const _fixed = {'Rent', 'Car loan EMI', 'Insurance', subscriptions, noDetails, 'Wedding', 'House move', 'One-off purchase', 'One-off money back', 'To confirm'};
+const _fixed = {'Rent', 'Car loan EMI', 'Insurance', ...regular, noDetails, 'Wedding', 'House move', 'One-off purchase', 'One-off money back', 'To confirm'};
 
 /// The three categories used most in the last 60 days, for the buttons.
 List<String> usual(List<Payment> rows, String had, String today) {
@@ -72,10 +72,8 @@ String _brief(String c) => str(ownLook(c), 'name').isNotEmpty
     ? str(ownLook(c), 'name')
     : c.startsWith('Eating')
     ? 'Eating out'
-    : c.startsWith('Travel')
-    ? 'Travel'
-    : c.startsWith('Fuel')
-    ? 'Fuel'
+    : c == 'Public transport'
+    ? 'Transport'
     : c;
 
 const _months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];

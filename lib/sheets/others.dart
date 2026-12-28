@@ -62,7 +62,7 @@ void openDay(BuildContext context, String day) {
 void openBudgetLine(BuildContext context, String name) => openSheet(context, (c) {
   final app = c.app, b = app.book, l = c.look, r = b.budget(app.month).where((r) => r.name == name).firstOrNull;
   if (r == null) return const [SheetTop('This line is empty now')];
-  final us = b.usualMonths, avg = us.isEmpty ? 0.0 : us.fold(0, (t, m) => t + (b.budget(m).where((x) => x.name == name).firstOrNull?.spent ?? 0)) / us.length, es = sorted(r.entries, (a, b) => b.paise.compareTo(a.paise)), cat = r.categories.first, over = (r.left ?? 0) < 0;
+  final us = b.usualMonths, avg = us.isEmpty ? 0.0 : us.fold(0, (t, m) => t + (b.budget(m).where((x) => x.name == name).firstOrNull?.spent ?? 0)) / us.length, es = sorted(r.entries, (a, b) => b.paise.compareTo(a.paise)), cat = r.categories.first, over = (r.left ?? 0) < 0, by = Book.byCategory(r.entries), parts = b.partLimits(name);
   return [
     SheetTop(r.title, above: monthYear(app.month)),
     Wells([('Spent', r0(r.spent), null), (over ? 'Over' : 'Left', r.left == null ? 'No limit' : r0(r.left!.abs()), over ? l.bad : null), ('Usual month', avg == 0 ? 'Not known' : r0(avg), null)]),
@@ -76,6 +76,20 @@ void openBudgetLine(BuildContext context, String name) => openSheet(context, (c)
         c.act.device.limit({'category': r.name, 'limit': plain(v - r.share), 'now': plain(avg / 100), 'u': r.updated});
         Navigator.pop(c);
       }),
+    if (parts.isNotEmpty) ...[
+      const SizedBox(height: 12),
+      Btn('Split this limit', () async {
+        final d = c.act.device, act = c.act;
+        Navigator.pop(c);
+        for (final (n, v) in parts) {
+          if (!await d.limit({'category': n, 'limit': plain(v / 100), 'now': 0})) return;
+        }
+        // The wide line stays in the file without a limit, so that its parts can take its place.
+        if (await d.limit({'category': r.name, 'limit': 0, 'now': 0, 'u': r.updated})) act.tell('Limit split into ${parts.length} parts');
+      }, wide: true),
+      Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 0), child: Txt.quiet('Each part gets its own limit, by what you usually spend on it: ${parts.map((x) => '${say(categoryName(x.$1))} ${r0(x.$2)}').join(', ')}.', size: 14)),
+    ],
+    if (by.length > 1) Panel(title: 'What it was for', pad: true, child: CategoryBars(r.entries, app.month)),
     Panel(title: 'Largest payments', right: Txt.quiet('${es.length} in all'), child: es.isEmpty ? const Nothing(Ico.wallet, 'Nothing spent yet', 'No payments on this line this month.') : Column(children: [for (final e in es.take(8)) PaymentLine(e)])),
     if (es.length > 8 && r.categories.length == 1 && r.payees.isEmpty) ...[const SizedBox(height: 12), Btn('See all', () => toList(c, Filter(show: Group.spending.name, category: cat, month: app.month)), wide: true)],
   ];

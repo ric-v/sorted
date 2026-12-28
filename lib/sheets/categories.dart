@@ -91,11 +91,11 @@ Future<String?> openCategory(BuildContext context, [String? category]) async {
 }
 
 const _icons = [
-  Ico.tag, Ico.food, Ico.cup, Ico.cake, Ico.cart, Ico.bag, Ico.shirt, Ico.gift, Ico.key, Ico.bed, Ico.bolt, Ico.drop, Ico.wifi, Ico.phone, Ico.laptop, Ico.tool, Ico.car, Ico.bike, Ico.bus, Ico.fuel, Ico.plane, Ico.globe, Ico.film, Ico.music, Ico.game, Ico.prize, //
+  Ico.tag, Ico.food, Ico.cup, Ico.cake, Ico.cart, Ico.bag, Ico.shirt, Ico.gift, Ico.key, Ico.bed, Ico.bolt, Ico.drop, Ico.wifi, Ico.phone, Ico.laptop, Ico.tool, Ico.car, Ico.cab, Ico.bike, Ico.bus, Ico.fuel, Ico.plane, Ico.globe, Ico.film, Ico.music, Ico.game, Ico.prize, //
   Ico.heart, Ico.pill, Ico.gym, Ico.cut, Ico.pram, Ico.paw, Ico.leaf, Ico.split, Ico.book, Ico.cap, Ico.work, Ico.lamp, Ico.star, Ico.sun, Ico.cam, Ico.bell, Ico.wallet, Ico.shield,
 ];
 const _iconNames = {
-  Ico.tag: 'Label', Ico.food: 'Food', Ico.cup: 'Coffee', Ico.cake: 'Cake', Ico.cart: 'Cart', Ico.bag: 'Shopping bag', Ico.shirt: 'Clothes', Ico.gift: 'Gift', Ico.key: 'House', Ico.bed: 'Bed', Ico.bolt: 'Electricity', Ico.drop: 'Water', Ico.wifi: 'Internet', Ico.phone: 'Phone', Ico.laptop: 'Computer', Ico.tool: 'Repairs', Ico.car: 'Car', Ico.bike: 'Bicycle', Ico.bus: 'Bus', Ico.fuel: 'Fuel', Ico.plane: 'Travel', Ico.globe: 'World', Ico.film: 'Film', Ico.music: 'Music', Ico.game: 'Games', Ico.prize: 'Trophy', //
+  Ico.tag: 'Label', Ico.food: 'Food', Ico.cup: 'Coffee', Ico.cake: 'Cake', Ico.cart: 'Cart', Ico.bag: 'Shopping bag', Ico.shirt: 'Clothes', Ico.gift: 'Gift', Ico.key: 'House', Ico.bed: 'Bed', Ico.bolt: 'Electricity', Ico.drop: 'Water', Ico.wifi: 'Internet', Ico.phone: 'Phone', Ico.laptop: 'Computer', Ico.tool: 'Repairs', Ico.car: 'Car', Ico.cab: 'Taxi', Ico.bike: 'Bicycle', Ico.bus: 'Bus', Ico.fuel: 'Fuel', Ico.plane: 'Travel', Ico.globe: 'World', Ico.film: 'Film', Ico.music: 'Music', Ico.game: 'Games', Ico.prize: 'Trophy', //
   Ico.heart: 'Heart', Ico.pill: 'Medicine', Ico.gym: 'Gym', Ico.cut: 'Scissors', Ico.pram: 'Baby', Ico.paw: 'Pet', Ico.leaf: 'Plant', Ico.split: 'People', Ico.book: 'Book', Ico.cap: 'Education', Ico.work: 'Work', Ico.lamp: 'Lamp', Ico.star: 'Star', Ico.sun: 'Sun', Ico.cam: 'Camera', Ico.bell: 'Bell', Ico.wallet: 'Wallet', Ico.shield: 'Shield',
 };
 

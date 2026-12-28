@@ -20,8 +20,8 @@ String sampleFile(String format, String today) {
   const bank = 'HDFC Bank', card = 'HDFC card', saving = 'SBI', other = 'ICICI card';
   const often = [
     ('Corner Cafe', 'Eating out and delivery', 120, 420, 3), ('Spice Route', 'Eating out and delivery', 350, 1100, 7), ('Swiggy', 'Eating out and delivery', 220, 640, 4),
-    ('Fresh Basket', 'Groceries', 380, 1500, 5), ('Daily Mart', 'Groceries', 90, 450, 6), ('Metro Card', 'Travel and entertainment', 100, 200, 9),
-    ('City Fuels', 'Fuel and car', 800, 2000, 11), ('Myntra', 'Shopping', 700, 2600, 13), ('Green Cross Pharmacy', 'Health', 150, 700, 17), ('Star Cinemas', 'Travel and entertainment', 400, 900, 19),
+    ('Fresh Basket', 'Groceries', 380, 1500, 5), ('Daily Mart', 'Groceries', 90, 450, 6), ('Metro Card', 'Public transport', 100, 200, 9),
+    ('City Fuels', 'Fuel', 800, 2000, 11), ('Myntra', 'Shopping', 700, 2600, 13), ('Green Cross Pharmacy', 'Health', 150, 700, 17), ('Star Cinemas', 'Entertainment', 400, 900, 19),
   ];
   final first = addMonths('${today.substring(0, 7)}-01', -4, 1);
   for (var m = 0; m < 5; m++) {
@@ -30,9 +30,9 @@ String sampleFile(String format, String today) {
     add(on(2), bank, 'Palm Grove Apartments', -18000, 'Rent');
     add(on(3), bank, 'Mutual fund SIP', -10000, 'Investment');
     add(on(5), bank, 'City Power', -(1100 + dice.nextInt(600)), 'Household bills');
-    add(on(6), bank, 'Home Broadband', -799, 'Internet, rentals, subscriptions');
-    add(on(8), card, 'Netflix', -649, 'Internet, rentals, subscriptions');
-    add(on(12), card, 'Spotify', -139, 'Internet, rentals, subscriptions');
+    add(on(6), bank, 'Home Broadband', -799, 'Internet and phone');
+    add(on(8), card, 'Netflix', -649, 'Subscriptions');
+    add(on(12), card, 'Spotify', -139, 'Subscriptions');
     add(on(4), bank, 'To savings account', -8000, 'Own transfer');
     add(on(4), saving, 'From salary account', 8000, 'Own transfer');
     add(on(18), other, 'Cloud Kitchen', -(380 + dice.nextInt(300)), 'Eating out and delivery');
@@ -80,7 +80,7 @@ Json samplePapers(String today, int now) => {
   ].indexed)
     id: <String, dynamic>{'kind': kind, 'name': name, if (days > 0) 'due': dayOf(dayNumber(today) + days), if (number.isNotEmpty) 'number': number, 'at': now - i * 86400000, 'renewal': id},
 };
-const sampleLimits = {'Eating out and delivery': 9000, 'Groceries': 8000, 'Shopping': 5000, 'Fuel and car': 5000, 'Travel and entertainment': 4000};
+const sampleLimits = {'Eating out and delivery': 9000, 'Groceries': 8000, 'Shopping': 5000, 'Fuel': 5000, 'Entertainment': 2000, 'Public transport': 2000};
 
 /// The bills and card limits that alerts would have told.
 void sampleCards(Ledger l, String today, int now) {

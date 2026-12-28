@@ -53,7 +53,9 @@ Json historyOf(Json f) {
       continue;
     }
     if (str(t, 'status').isNotEmpty) continue;
+    final was = t['category'] as String, c = finer(was, t['payee'] as String, str(t, 'text'));
     final x = <String, dynamic>{
+      if (c != was) 'o': was, // What you change for a payee is kept under the name in the file.
       for (final (k, from) in [('n', 'note'), ('o', 'original_category'), ('r', 'ref')])
         if (str(t, from).isNotEmpty) k: t[from],
       if (t['source'] != 'statement') 's': str(t, 'source'),
@@ -61,7 +63,7 @@ Json historyOf(Json f) {
       'w': ?list(t, 'split'),
       if (stamp(str(t, 'updated_at')) > 0) 'u': stamp(str(t, 'updated_at')),
     };
-    rows.add([t['id'], t['date'], t['account'], t['payee'], p, t['category'], if (x.isNotEmpty) x]);
+    rows.add([t['id'], t['date'], t['account'], t['payee'], p, c, if (x.isNotEmpty) x]);
   }
   // Everything the planning pages may need, so that a new section in the file does not need a new app to be read.
   const not = {'transactions', 'schema', 'guide', 'checks', 'payee_categories', 'budget', 'plan', 'bills', 'settings', 'updated_at'};
