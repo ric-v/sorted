@@ -264,11 +264,12 @@ String? mergeFile(String latest, String? loaded, Ledger l, int now) {
     setOrDrop(t, 'duplicate_of', row);
     _extras(t, e);
     // What you chose for the alert also counts for the statement row that replaces it.
-    if (found && (yes(e, 'edited') || yes(e, 'manual'))) {
+    final mine = yes(e, 'edited') || yes(e, 'manual');
+    if (found && (mine || c == 'Own transfer')) {
       final s = rows[row]!, was = jsonEncode(s), own = he.containsKey('h:$row');
-      if (str(e, 'category').isNotEmpty && yes(e, 'spending') && !own) _category(s, c);
-      if (str(e, 'note').isNotEmpty && str(s, 'note').isEmpty) s['note'] = e['note'];
-      if (list(s, 'tags') == null && list(s, 'split') == null && !own) _extras(s, e);
+      if (!own && carries(str(e, 'category'), str(s, 'category'), mine, yes(e, 'spending'))) _category(s, c);
+      if (mine && str(e, 'note').isNotEmpty && str(s, 'note').isEmpty) s['note'] = e['note'];
+      if (mine && list(s, 'tags') == null && list(s, 'split') == null && !own) _extras(s, e);
       if (jsonEncode(s) != was) s['updated_at'] = iso([whole(e, 'ut'), stamp(str(s, 'updated_at')) + 1000].reduce((a, b) => a > b ? a : b));
     }
   }

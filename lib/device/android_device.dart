@@ -12,6 +12,8 @@ import '../core/ledger.dart';
 import '../core/own_things.dart' show pfSender;
 import '../core/parser.dart' show bankSender;
 import '../core/tables.dart' show isPdf;
+import '../core/transfers.dart' show settleOwn;
+import '../core/finance_file.dart' show StatementIndex;
 import '../say.dart';
 import 'device.dart';
 import 'files.dart';
@@ -194,7 +196,10 @@ class AndroidDevice extends LocalDevice {
     await put((l) {
       l.box('stats')['last'] = now;
       took = takeIn(l, app, yes(from, 'bank'), sms ? 'SMS' : str(from, 'label'), title, body, when);
-      if (took == Took.payment) id = l.touched;
+      if (took == Took.payment) {
+        id = l.touched;
+        settleOwn(history, l, StatementIndex(history ?? const {'rows': <dynamic>[]}).match(l.entries), now);
+      }
       if (took != Took.nothing) toFile();
     }, file: false);
     if (took != Took.nothing) queue();
@@ -325,6 +330,7 @@ class AndroidDevice extends LocalDevice {
         if (k != Took.nothing) got++;
         if (k == Took.payment) paid++;
       }
+      if (paid > 0) settleOwn(history, l, StatementIndex(history ?? const {'rows': <dynamic>[]}).match(l.entries), now);
       if (upto == 0) l.box('sms').addAll({'found': paid, 'since': banks.isEmpty ? at : banks.first[2]});
       l.box('sms')['upto'] = at;
       maybe(l);

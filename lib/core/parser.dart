@@ -25,7 +25,7 @@ class Alert {
 RegExp _p(String s) => RegExp(s, caseSensitive: false);
 
 const _num = r'([0-9][0-9,]*(?:\.[0-9]{1,2})?)';
-const _end = r'(?=\s+(?:on|via|using|from|for|dated|dt|thru|ref ?no|ref|upi|avl|avbl|bal|not|if|at \d|by (?:upi|using)|is|was|has|credited|successfully|towards)\b|\s*[.;,(\n]|\s*-\s|\s*$)';
+const _end = r'(?=\s+(?:on|via|using|from|for|dated|dt|thru|ref ?no|ref|upi|avl|avbl|bal|not|if|at \d|by (?:upi|using)|is|was|has|credited|successfully|towards)\b|\s*(?:\.(?!\w+@)|[;,(\n])|\s*-\s|\s*$)';
 
 /// Login codes. A match is dropped before anything is kept.
 final _otp = _p(r"\bO\.?T\.?P\b|one[- ]?time[- ]?(pass|pin|code)|verification code|security code|login code|passcode|\b(code|password|pin) (is|:)|\bis (your|the) .{0,30}(code|password|pin)\b|(do not|don't|never) share (this|the|your) (code|pin|password)");

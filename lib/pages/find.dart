@@ -71,6 +71,7 @@ List<_Page> _moneyPages(BuildContext c, void Function(String) setup) {
     ('One-off payments', 'wedding house', Ico.star, () => app.openList(Filter(show: Group.oneOff.name))),
     ('Family', 'sent received', Ico.heart, () => app.openList(Filter(show: Group.family.name))),
     ('Transfers', 'own card bill payments', Ico.swap, () => app.openList(Filter(show: Group.transfer.name))),
+    ('Between your own accounts', 'self transfer own name upi id ignore', Ico.swap, () => setup('Between your own accounts')),
     ('Google Drive', 'sync backup cloud other devices computer laptop connect', Ico.swap, () => openDrive(c)),
     ('Your data file', 'google drive sync save data load monthly update earlier versions copy finance.json', Ico.wallet, () => setup('Your data')),
     if (phone) ('Notifications and reminders', 'alerts daily time', Ico.bell, () => setup('Notifications')),

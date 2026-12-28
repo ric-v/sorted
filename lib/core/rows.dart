@@ -4,8 +4,8 @@ import 'ledger.dart';
 
 /// One payment, from a statement or an alert, with every edit applied.
 class Payment {
-  Payment({required this.id, required this.day, required this.payee, required this.was, required this.account, required this.category, required this.paise, required this.out, required this.fromFile, this.everyday = false, List? split}) : mine = paise - others(split);
-  final String id, day, was, account;
+  Payment({required this.id, required this.day, required this.payee, required this.was, required this.account, required this.category, required this.paise, required this.out, required this.fromFile, this.ref = '', this.everyday = false, List? split}) : mine = paise - others(split);
+  final String id, day, was, account, ref;
   final int paise;
   final bool out, fromFile;
   String payee, category;
@@ -33,7 +33,7 @@ List<Payment> allPayments(Json? hist, Ledger l, Json dup) {
       if (str(x, 'category').isNotEmpty) c = str(x, 'category');
       if (str(x, 'payee').isNotEmpty) payee = str(x, 'payee');
     }
-    final r = Payment(id: id, day: a[1] as String, account: a[2] as String, payee: payee, was: was, category: c, paise: v.abs(), out: v < 0, fromFile: true, everyday: groupOf(c) == 'everyday', split: newer && x.containsKey('split') ? list(x, 'split') : list(m, 'w'));
+    final r = Payment(id: id, day: a[1] as String, account: a[2] as String, payee: payee, was: was, category: c, paise: v.abs(), out: v < 0, fromFile: true, ref: str(m, 'r'), everyday: groupOf(c) == 'everyday', split: newer && x.containsKey('split') ? list(x, 'split') : list(m, 'w'));
     out.add(by[id] = r);
   }
   for (final e in l.entries) {
@@ -42,14 +42,14 @@ List<Payment> allPayments(Json? hist, Ledger l, Json dup) {
     if (s != null) {
       if (he.containsKey('h:${s.id}')) continue;
       if (s.mine == s.paise) s.mine = s.paise - others(split);
-      if (s.id != e['dup'] && (yes(e, 'edited') || yes(e, 'manual')) && c.isNotEmpty && yes(e, 'spending')) {
+      if (s.id != e['dup'] && carries(c, s.category, yes(e, 'edited') || yes(e, 'manual'), yes(e, 'spending'))) {
         s.category = c;
         s.everyday = groupOf(c) == 'everyday';
       }
       continue;
     }
     final p = str(e, 'payee'), o = yes(e, 'out');
-    out.add(Payment(id: str(e, 'id'), day: dayAt(whole(e, 'at')), payee: p, was: p, account: str(e, 'account'), paise: whole(e, 'paise'), out: o, category: c, fromFile: false, everyday: o && yes(e, 'spending') && groupOf(c) == 'everyday', split: split));
+    out.add(Payment(id: str(e, 'id'), day: dayAt(whole(e, 'at')), payee: p, was: p, account: str(e, 'account'), paise: whole(e, 'paise'), out: o, category: c, fromFile: false, ref: str(e, 'ref'), everyday: o && yes(e, 'spending') && groupOf(c) == 'everyday', split: split));
   }
   return out;
 }

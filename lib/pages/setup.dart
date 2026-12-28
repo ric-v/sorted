@@ -18,6 +18,7 @@ import '../sheets/own.dart';
 import '../sheets/payment.dart';
 import '../sheets/sheet.dart';
 import '../sheets/statements.dart';
+import '../sheets/transfers.dart';
 import '../ui.dart';
 import 'life_look.dart';
 import '../words.dart';
@@ -78,6 +79,7 @@ List<Widget> setupPage(BuildContext context) {
       Txt.quiet(b.myAccounts.isEmpty && !b.section('accounts').any((a) => a['name'] != 'Cash') ? 'Pick the ones you use, or wait: they add themselves with their first alert.' : [for (final a in b.section('accounts')) if (a['name'] != 'Cash') str(a, 'name'), for (final a in b.myAccounts) if (!b.section('accounts').any((x) => x['name'] == a)) a].join(', ')),
       Pills([Btn('Choose', () => openAccounts(context)), if (app.device.captures && yes(b.s, 'smsOn')) Btn('My bank’s SMS is missing', () => openSenders(context))]),
     ]),
+    Fold('Between your own accounts', right: b.ownNames.isEmpty ? null : many(b.ownNames.length, 'name'), const [OwnNames()]),
     Fold('Your categories', right: '${added.length} added', [
       const Txt.quiet('Tap one to change its name, icon or colour, or to hide it.'),
       const OwnCategories(),

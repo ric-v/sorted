@@ -8,6 +8,7 @@ import '../look.dart';
 import '../parts.dart';
 import '../sheets/others.dart';
 import '../sheets/payment.dart';
+import '../sheets/transfers.dart';
 import '../ui.dart';
 import '../words.dart';
 
@@ -74,8 +75,11 @@ class _ReviewPageState extends State<ReviewPage> with SingleTickerProviderStateM
               ],
             ),
           ),
-        if (es.isEmpty)
+        if (b.ownPairs.isNotEmpty) const OwnPairs(),
+        if (es.isEmpty && b.ownPairs.isEmpty)
           Panel(child: Nothing(Ico.ok, 'All sorted', done.isNotEmpty ? 'Every payment has a category.' : 'New payments that need a category show here.'))
+        else if (es.isEmpty)
+          const SizedBox()
         else if (asList)
           ..._list(b, es)
         else

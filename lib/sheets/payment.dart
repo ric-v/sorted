@@ -5,6 +5,7 @@ import '../ui.dart';
 import '../app.dart';
 import '../book.dart';
 import '../core/json.dart';
+import '../core/transfers.dart' show canBeOwnName, ownTransfer;
 import '../icons.dart';
 import '../look.dart';
 import '../marks.dart';
@@ -124,6 +125,7 @@ class _PaymentState extends State<_Payment> {
   late String category = e?.category ?? '', account = e?.account ?? 'Cash';
   late final tags = [...?e?.tagList], split = [for (final s in e?.split ?? const []) copyOf(s as Json)];
   late bool spending = e?.spending ?? true, more = widget.startSplit || tags.isNotEmpty || split.isNotEmpty;
+  late bool own = e?.isOwn ?? false;
   bool remember = true, newTag = false, adding = false;
   String wrong = '';
   late String day = context.act.book.today;
@@ -188,6 +190,13 @@ class _PaymentState extends State<_Payment> {
       nav.pop();
       return;
     }
+    if (own != e!.isOwn) {
+      // Its other details first. What it counts as comes with the switch.
+      final y = {...x, 'category': e!.category}, ok = await app.device.edit(e!.id, e!.onStatement ? {...e!.toEdit(), ...y, 'account': e!.account} : y);
+      if (!ok) return;
+      nav.pop();
+      return app.own([e!], own, name: remember ? payee.text.trim() : '');
+    }
     // An uncategorised payment passes its new category on, which counts what it changes and can be undone.
     final passes = e!.out && remember && App.passesOn(category) && category != e!.category && (e!.category.isEmpty || e!.category == loose), rule = remember && !passes;
     final ok = await app.device.edit(e!.id, e!.onStatement ? {...e!.toEdit(), ...x, 'account': e!.account} : {...x, 'status': 'ok', 'spending': spending, if (e!.foreign.isNotEmpty && (amountOf(amount.text) ?? 0) > 0) 'paise': (amountOf(amount.text)! * 100).round()}, remember: rule);
@@ -221,10 +230,17 @@ class _PaymentState extends State<_Payment> {
           ]),
         if (e == null) Field(label: 'Amount', text: amount, node: amountNode, hint: '₹0', number: true, big: true, focus: true, changed: (_) => setState(() {})),
         Field(label: e != null && !e.out ? 'From' : 'Paid to', text: payee, max: 80),
+        if (e != null && !isCard(e.account)) ...[
+          const SizedBox(height: 8),
+          SwitchLine('Between my own accounts', own, (v) => setState(() => own = v)),
+          if (own) const Txt.quiet('Counts as neither spending nor income.'),
+        ],
+        if (!own) ...[
         const SizedBox(height: 14),
         const Txt.quiet('Category'),
         const SizedBox(height: 10),
-        CategoryPicker(options: [if (category.isNotEmpty && !options.contains(category)) category, ...options], value: category, pick: (c) => setState(() => category = c == category ? '' : c)),
+        CategoryPicker(options: [if (category.isNotEmpty && category != ownTransfer && !options.contains(category)) category, ...options], value: category, pick: (c) => setState(() => category = c == category ? '' : c)),
+        ],
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -277,8 +293,8 @@ class _PaymentState extends State<_Payment> {
             ],
           ),
         ),
-        if (e != null && e.out && !e.onStatement) SwitchLine('Count as spending', spending, (v) => setState(() => spending = v)),
-        if (e != null && (e.out || e.onStatement)) SwitchLine('Use for payments like this', remember, (v) => setState(() => remember = v)),
+        if (e != null && e.out && !e.onStatement && !own && !e.isOwn) SwitchLine('Count as spending', spending, (v) => setState(() => spending = v)),
+        if (e != null && (own != e.isOwn ? canBeOwnName(payee.text) : !own && (e.out || e.onStatement))) SwitchLine('Use for payments like this', remember, (v) => setState(() => remember = v)),
         Two(
           e != null && !e.onStatement
               ? Btn('Not a payment', () {

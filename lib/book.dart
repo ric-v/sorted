@@ -8,6 +8,7 @@ import 'core/ledger.dart' show keyOf;
 import 'core/own_things.dart';
 import 'core/renewals.dart';
 import 'core/rows.dart' show lineCategories, others;
+import 'core/transfers.dart' show notOwn, notOwnPref, ownNamesPref, pairsIn, ownTransfer;
 import 'words.dart';
 
 export 'core/categories.dart' show loose, subscriptions, noDetails;
@@ -44,8 +45,8 @@ enum Group { spending, oneOff, moneyIn, investing, family, transfer }
 
 /// One payment as the screens show it.
 class Entry {
-  Entry({required this.id, required this.day, required this.at, required this.paise, required this.out, required this.payee, required this.was, required this.account, required this.category, this.from = '', this.updated = 0, this.note = '', this.tags = '', this.split = const [], this.status = 'ok', this.text = '', this.onStatement = false, this.spending = true, this.byHand = false, this.touched = false, this.foreign = ''});
-  final String id, day, was, account, from, status, text;
+  Entry({required this.id, required this.day, required this.at, required this.paise, required this.out, required this.payee, required this.was, required this.account, required this.category, this.from = '', this.updated = 0, this.note = '', this.tags = '', this.split = const [], this.status = 'ok', this.text = '', this.onStatement = false, this.spending = true, this.byHand = false, this.touched = false, this.foreign = '', this.ref = ''});
+  final String id, day, was, account, from, status, text, ref;
 
   /// The amount in another currency. [paise] is a guess until the statement or you say it.
   final String foreign;
@@ -59,6 +60,9 @@ class Entry {
 
   bool get isOk => status == 'ok';
   int get owed => others(split);
+
+  /// Moved between your own accounts, so it is neither spending nor income.
+  bool get isOwn => category == ownTransfer;
 
   /// Your own part of a split payment. Only that counts.
   int get mine => paise - owed;
@@ -193,7 +197,7 @@ class Book {
     for (final r in list(hist, 'rows') ?? const []) {
       final id = r[0] as String, day = r[1] as String, payee = r[3] as String, paise = r[4] as int, c = r[5] as String, m = r.length > 6 ? r[6] as Json : null;
       final x = map(he, 'h:$id'), from = str(m, 'o', c), u = whole(m, 'u'), rule = hr.isEmpty ? '' : '${keyOf(payee)}|$from';
-      final e = Entry(id: 'h:$id', day: day, at: DateTime.parse('$day 12:00').millisecondsSinceEpoch, paise: paise.abs(), out: paise < 0, payee: payee, was: payee, account: r[2] as String, from: from, updated: u, category: x == null && hr.containsKey(rule) && whole(ha, rule) > u ? str(hr, rule) : c, note: str(m, 'n'), tags: str(m, 'g'), split: list(m, 'w') ?? const [], onStatement: true);
+      final e = Entry(id: 'h:$id', day: day, at: DateTime.parse('$day 12:00').millisecondsSinceEpoch, paise: paise.abs(), out: paise < 0, payee: payee, was: payee, account: r[2] as String, from: from, updated: u, category: x == null && hr.containsKey(rule) && whole(ha, rule) > u ? str(hr, rule) : c, note: str(m, 'n'), tags: str(m, 'g'), split: list(m, 'w') ?? const [], ref: str(m, 'r'), onStatement: true);
       if (x != null && whole(x, 'ut') > u) {
         if (x.containsKey('tags')) e.tags = str(x, 'tags');
         e.split = list(x, 'split') ?? e.split;
@@ -205,7 +209,7 @@ class Book {
     }
     for (final x in (list(s, 'entries') ?? const []).cast<Json>()) {
       if (x['status'] == 'ignored') continue;
-      final e = Entry(id: str(x, 'id'), day: dayAt(whole(x, 'at')), at: whole(x, 'at'), paise: whole(x, 'paise'), out: yes(x, 'out'), payee: str(x, 'payee'), was: str(x, 'payee'), account: str(x, 'account'), category: str(x, 'category'), note: str(x, 'note'), tags: str(x, 'tags'), split: list(x, 'split') ?? const [], status: str(x, 'status'), text: str(x, 'text'), spending: yes(x, 'spending'), byHand: yes(x, 'manual'), touched: yes(x, 'edited') || yes(x, 'manual'), foreign: yes(x, 'fxSure') ? '' : str(x, 'fx'));
+      final e = Entry(id: str(x, 'id'), day: dayAt(whole(x, 'at')), at: whole(x, 'at'), paise: whole(x, 'paise'), out: yes(x, 'out'), payee: str(x, 'payee'), was: str(x, 'payee'), account: str(x, 'account'), category: str(x, 'category'), note: str(x, 'note'), tags: str(x, 'tags'), split: list(x, 'split') ?? const [], status: str(x, 'status'), text: str(x, 'text'), spending: yes(x, 'spending'), byHand: yes(x, 'manual'), touched: yes(x, 'edited') || yes(x, 'manual'), foreign: yes(x, 'fxSure') ? '' : str(x, 'fx'), ref: str(x, 'ref'));
       final m = by[dup[e.id]];
       if (m == null) {
         rows.add(e);
@@ -214,9 +218,9 @@ class Book {
       // A captured payment that has reached a statement shows once.
       m.alert = e;
       final own = he.containsKey(m.id);
-      if (str(x, 'dup') != m.id.substring(2) && e.touched) {
-        if (e.category.isNotEmpty && e.spending && !own) m.category = e.category;
-        if (e.note.isNotEmpty && m.note.isEmpty) m.note = e.note;
+      if (str(x, 'dup') != m.id.substring(2)) {
+        if (!own && carries(e.category, m.category, e.touched, e.spending)) m.category = e.category;
+        if (e.touched && e.note.isNotEmpty && m.note.isEmpty) m.note = e.note;
       }
       if (!own && m.tags.isEmpty && m.split.isEmpty) {
         m.tags = e.tags;
@@ -243,7 +247,23 @@ class Book {
   bool isLoose(Entry e) => e.category == loose && e.counts && e.out && e.day.compareTo(_weekAgo) > 0 && !_isSorted(e);
   late final String _weekAgo = addDays(today, -7);
   bool needsLook(Entry e) => e.missing.isNotEmpty || isLoose(e);
-  late final List<Entry> toReview = all.where(needsLook).toList();
+  late final List<Entry> toReview = () {
+    // Those with a question about a transfer wait for its answer.
+    final asked = {for (final p in ownPairs) ...[p.out, p.into]};
+    return all.where((e) => needsLook(e) && !asked.contains(e)).toList();
+  }();
+
+  /// Money that seems to have moved between your own accounts, and that you have not answered about.
+  late final List<({Entry out, Entry into})> ownPairs = () {
+    final by = {for (final e in all) if (e.isOk && e.split.isEmpty && !(e.out && _isSorted(e))) e.id: e};
+    return [
+      for (final p in pairsIn([for (final e in by.values) (id: e.id, day: e.day, paise: e.paise, out: e.out, account: e.account, payee: e.payee, ref: e.ref, category: e.category)], notOwn(pref(notOwnPref))))
+        (out: by[p.out.id]!, into: by[p.into.id]!),
+    ];
+  }();
+
+  /// Your names and UPI IDs, as payments to yourself show them.
+  List<String> get ownNames => [for (final x in pref(ownNamesPref) is List ? pref(ownNamesPref) as List : const []) '$x'];
 
   /// The payments that got the category of one like them.
   List<Entry> get autoTagged {
@@ -278,10 +298,10 @@ class Book {
   ].where((c) => !isGone(c)).toList();
   late final String sentToFamily = [for (final c in section('categories')) str(c, 'name')].where((c) => isFamily(c) && c.startsWith('Sent')).firstOrNull ?? 'Sent to family';
 
-  /// A statement row can also be money in, an investment or a transfer.
-  List<String> get statementCategories => [...categories, 'Other money in', 'Investment', 'Own transfer', sentToFamily];
+  /// A statement row can also be money in or an investment.
+  List<String> get statementCategories => [...categories, 'Other money in', 'Investment', sentToFamily];
   /// What money that came in can be.
-  List<String> get incomeCategories => ['Salary', 'Interest', 'Other money in', 'From family', 'Investment money back', 'One-off money back', 'Own transfer'];
+  List<String> get incomeCategories => ['Salary', 'Interest', 'Other money in', 'From family', 'Investment money back', 'One-off money back'];
   late final List<String> allTags = {for (final e in all) ...e.tagList}.toList();
 
   /// The accounts you picked in the app.

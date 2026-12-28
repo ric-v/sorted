@@ -267,7 +267,7 @@ class _MoneyBar extends StatelessWidget {
   const _MoneyBar();
   @override
   Widget build(BuildContext context) {
-    final app = context.app, waiting = app.book.toReview.length;
+    final app = context.app, waiting = app.book.toReview.length + app.book.ownPairs.length;
     return Center(
       heightFactor: 1,
       child: Container(

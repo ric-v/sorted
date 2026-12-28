@@ -5,6 +5,7 @@ import 'finance_file.dart';
 import 'json.dart';
 import 'ledger.dart';
 import 'statement.dart';
+import 'transfers.dart';
 import 'wording.dart';
 
 // Turns a statement into rows for finance.json.
@@ -25,6 +26,7 @@ Import importOf(String file, Statement s, String account, bool card, Ledger l, i
   }
   final cats = {for (final c in (f['categories'] as List).cast<Json>()) c['name'], ...l.d['cats'] as List};
   final rows = <Json>[], changed = <Json>[], seen = <String, int>{}, hasCard = all.any((t) => '${t['account']}'.toLowerCase().contains('card')) || l.accounts.any((a) => a.toLowerCase().contains('card')) || card;
+  final mine = ownNames(l);
   var known = 0;
   for (final r in s.rows) {
     final k = '${r.day} ${r.signed}';
@@ -48,6 +50,7 @@ Import importOf(String file, Statement s, String account, bool card, Ledger l, i
       c = 'Own transfer';
       if (!w.sure || pair['category'] == loose || pair['category'] == 'Other money in') changed.add(_change(pair, c, now));
     }
+    if (!card && (c == loose || c == 'Other money in') && isOwnName(w.payee, mine)) c = ownTransfer;
     rows.add({
       'id': '$statementId${_hash('$account|$k|$n')}', 'date': r.day, if (r.time.isNotEmpty) 'time': r.time, 'account': account, 'payee': shown(w.payee), 'amount': rupeesOf(r.signed), 'category': c, 'source': 'statement',
       if (w.ref.isNotEmpty) 'ref': w.ref, 'text': mask(r.text), 'updated_at': at,

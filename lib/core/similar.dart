@@ -26,7 +26,7 @@ bool alike(String a, String b) {
 /// One-off payments are single by nature, so they are not passed on.
 bool spreads(String category) => category.isNotEmpty && category != loose && groupOf(category) != 'one_off';
 
-Map<String, List> _raw(Json? hist) => {for (final a in list(hist, 'rows') ?? const []) a[0] as String: a as List};
+Map<String, List> rawRows(Json? hist) => {for (final a in list(hist, 'rows') ?? const []) a[0] as String: a as List};
 
 /// Gives the category of one payment to the uncategorised ones that look like it, and returns how many.
 /// Call it after the payment itself has its category. What was done is kept in "auto" for the count, the list and the undo.
@@ -38,7 +38,7 @@ int applySimilar(Json? hist, Ledger l, Json dup, String id, int now) {
   if (base == null || !base.out || !spreads(base.category)) return 0;
   final n = similarName(base.payee), was = similarName(base.was);
   if (n.isEmpty && was.isEmpty) return 0;
-  final seen = l.box('sorted'), payees = l.box('payees'), raw = _raw(hist), alert = {for (final x in dup.entries) '${x.value}': x.key}, es = {for (final e in l.entries) e['id']: e}, done = <List<String>>[];
+  final seen = l.box('sorted'), payees = l.box('payees'), raw = rawRows(hist), alert = {for (final x in dup.entries) '${x.value}': x.key}, es = {for (final e in l.entries) e['id']: e}, done = <List<String>>[];
   for (final r in rows) {
     if (identical(r, base) || !r.out || r.category.isNotEmpty && r.category != loose) continue;
     final rid = r.fromFile ? 'h:${r.id}' : r.id;
@@ -46,7 +46,7 @@ int applySimilar(Json? hist, Ledger l, Json dup, String id, int now) {
     if (!r.fromFile && !yes(es[r.id], 'spending')) continue;
     final m = similarName(r.payee), o = similarName(r.was);
     if (!alike(m, n) && !alike(o, n) && !alike(m, was) && !alike(o, was)) continue;
-    _put(l, raw[r.id], rid, base.category, now);
+    putCategory(l, raw[r.id], rid, base.category, now);
     done.add([rid, r.category]);
   }
   // New payments like it follow too, in guess().
@@ -57,7 +57,8 @@ int applySimilar(Json? hist, Ledger l, Json dup, String id, int now) {
   return done.length;
 }
 
-void _put(Ledger l, List? a, String id, String category, int now) {
+/// Gives a payment another category. [a] is its row when it is on a statement.
+void putCategory(Ledger l, List? a, String id, String category, int now) {
   if (a == null) return l.edit(id, {'category': category}, false, now);
   final m = a.length > 6 ? a[6] as Json : null, x = map(l.box('hedits'), id), v = a[4] as int;
   final e = x != null && whole(x, 'ut') > whole(m, 'u') ? copyOf(x) : <String, dynamic>{'payee': a[3], 'note': str(m, 'n'), 'tags': ?m?['g'], 'split': ?m?['w']};
@@ -68,10 +69,10 @@ void _put(Ledger l, List? a, String id, String category, int now) {
 void undoSimilarIn(Json? hist, Ledger l, Json dup, int now) {
   final a = map(l.d, 'auto');
   if (a == null) return;
-  final old = {for (final x in a['items'] as List) x[0] as String: x[1] as String}, raw = _raw(hist);
+  final old = {for (final x in a['items'] as List) x[0] as String: x[1] as String}, raw = rawRows(hist);
   for (final r in allPayments(hist, l, dup)) {
     final id = r.fromFile ? 'h:${r.id}' : r.id;
-    if (old.containsKey(id) && r.category == a['cat']) _put(l, raw[r.id], id, old[id]!, now);
+    if (old.containsKey(id) && r.category == a['cat']) putCategory(l, raw[r.id], id, old[id]!, now);
   }
   l.box('exact')[keyOf(str(a, 'payee'))] = true;
   l.d.remove('auto');

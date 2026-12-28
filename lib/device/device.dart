@@ -44,6 +44,13 @@ abstract class Device extends ChangeNotifier {
   Future<bool> joinAccount(String from, String into);
   Future<void> markSorted(String id);
   Future<int> similar(String id);
+
+  /// Says that payments moved between your own accounts, or did not. Returns how many others went along. With a [name], payments with it follow, now and later.
+  Future<int> own(List<String> ids, bool on, {String name = ''});
+
+  /// Two payments of the same sum are no transfer.
+  Future<void> notPair(String out, String into);
+  Future<void> undoOwn();
   Future<void> undoSimilar();
   Future<void> keepSimilar();
 

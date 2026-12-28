@@ -274,6 +274,14 @@ class App extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---- Between your own accounts ----
+  /// Marks payments as moved between your own accounts, or not, and says what went along.
+  Future<void> own(List<Entry> es, bool on, {String name = ''}) async {
+    final n = await device.own([for (final e in es) e.id], on, name: name);
+    if (!on) return tell('Counts again', device.undoOwn);
+    tell(n > 0 ? es.isEmpty ? '${many(n, 'payment')} left out of spending and income' : '${many(n, 'other payment')} left out too' : 'Left out of spending and income', device.undoOwn);
+  }
+
   // ---- Tagging ----
   static bool passesOn(String c) => c.isNotEmpty && c != loose && groupOf(c) != 'one_off';
 

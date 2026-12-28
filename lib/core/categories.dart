@@ -32,6 +32,9 @@ void readLooks(Json? prefs) => _own = {
 };
 bool isGone(String c) => yes(_own[c], 'gone');
 
+/// Whether the category [c] of an alert also counts for the statement row that replaces it, which has [row]. [mine] when you chose it.
+bool carries(String c, String row, bool mine, bool spending) => c == 'Own transfer' ? mine || row == loose || row == 'Other money in' : mine && spending && c.isNotEmpty;
+
 /// How a category counts, by the group names in finance.json.
 String groupOf(String c) => _transfer.contains(c)
     ? 'transfer'

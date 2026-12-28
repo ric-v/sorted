@@ -17,6 +17,8 @@ import '../core/similar.dart';
 import '../core/holdings.dart';
 import '../core/invest.dart' show Report;
 import '../core/statement.dart';
+import '../core/transfers.dart' as transfers;
+import '../core/transfers.dart' show markOwn, refusePair, settleOwn;
 import 'device.dart';
 import 'fetch.dart' as net;
 import 'files.dart';
@@ -29,7 +31,14 @@ typedef _Merged = ({String? out, String history, String ledger});
 
 /// Runs away from the screens, because a merge takes a moment. It throws when the file is wrong.
 _Merged _mergeAll(_Work w) {
-  final l = Ledger(w.ledger), out = mergeFile(w.latest, w.loaded, l, w.now), h = jsonEncode(historyOf(jsonDecode(out ?? w.latest) as Json));
+  final l = Ledger(w.ledger);
+  var out = mergeFile(w.latest, w.loaded, l, w.now), rows = historyOf(jsonDecode(out ?? w.latest) as Json);
+  // New rows can be the other side of a payment that was here already.
+  if (settleOwn(rows, l, StatementIndex(rows).match(l.entries), w.now).isNotEmpty) {
+    out = mergeFile(out ?? w.latest, null, l, w.now) ?? out;
+    rows = historyOf(jsonDecode(out ?? w.latest) as Json);
+  }
+  final h = jsonEncode(rows);
   if (h != w.history) l.history(jsonDecode(h) as Json, w.now);
   return (out: out, history: h, ledger: jsonEncode(l.d));
 }
@@ -302,6 +311,18 @@ class LocalDevice extends Device with Papers {
     await put((l) => n = applySimilar(history, l, _matches, id, now));
     return n;
   }
+
+  @override
+  Future<int> own(List<String> ids, bool on, {String name = ''}) async {
+    var n = 0;
+    await put((l) => n = markOwn(history, l, _matches, ids, on, name, now));
+    return n;
+  }
+
+  @override
+  Future<void> notPair(String out, String into) async => put((l) => refusePair(history, l, _matches, out, into, now));
+  @override
+  Future<void> undoOwn() async => put((l) => transfers.undoOwn(history, l, now));
 
   @override
   Future<void> undoSimilar() => put((l) => undoSimilarIn(history, l, _matches, now));

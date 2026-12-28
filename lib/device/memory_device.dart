@@ -13,6 +13,8 @@ import '../core/holdings.dart';
 import '../core/invest.dart' show Report;
 import '../core/statement.dart' show Statement;
 import '../core/tables.dart' show isPdf;
+import '../core/transfers.dart' as transfers;
+import '../core/transfers.dart' show markOwn, refusePair;
 import 'device.dart';
 
 /// Keeps everything in memory only. The sample data uses it, and so do the tests.
@@ -95,6 +97,18 @@ class MemoryDevice extends Device {
     put(() => n = applySimilar(history, ledger, dup, id, now));
     return n;
   }
+
+  @override
+  Future<int> own(List<String> ids, bool on, {String name = ''}) async {
+    var n = 0;
+    put(() => n = markOwn(history, ledger, dup, ids, on, name, now));
+    return n;
+  }
+
+  @override
+  Future<void> notPair(String out, String into) async => put(() => refusePair(history, ledger, dup, out, into, now));
+  @override
+  Future<void> undoOwn() async => put(() => transfers.undoOwn(history, ledger, now));
 
   @override
   Future<void> undoSimilar() async => put(() => undoSimilarIn(history, ledger, dup, now));

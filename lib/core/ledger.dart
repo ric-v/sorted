@@ -131,6 +131,9 @@ class Ledger {
       final b = str(o, 'account');
       if (identical(o, e) || yes(o, 'edited') || yes(o, 'manual') || o['status'] == 'ignored' || o['paise'] != e['paise'] || o['out'] == e['out']) continue;
       if (b.isEmpty || b == a || (whole(o, 'at') - whole(e, 'at')).abs() > 60 * _minute) continue;
+      // Paying one person while another one pays you the same is no transfer.
+      final x = str(o, 'ref'), y = str(e, 'ref');
+      if (x.length == 12 && y.length == 12 ? x != y : _differentNames(str(o, 'payee'), str(e, 'payee'))) continue;
       final (into, from) = yes(e, 'out') ? (o, e) : (e, o);
       if (into['category'] != 'Money in' || a.contains('card') || b.contains('card') || !yes(from, 'spending')) continue;
       for (final x in [o, e]) {

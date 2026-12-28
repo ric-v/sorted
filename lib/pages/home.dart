@@ -174,6 +174,10 @@ List<Widget> moneyNeeds(BuildContext context) {
       lines.add(Line(lead: Badge(Ico.heart, l.hue('pink')), title: '${x.who}’s share', detail: '${r0(x.want - x.got)} has not arrived', onTap: () => app.goPlan(Plan.shared)));
     }
   }
+  if (b.ownPairs.isNotEmpty) {
+    final p = b.ownPairs.first, more = b.ownPairs.length - 1;
+    lines.add(Line(lead: Badge(Ico.swap, l.primary), title: 'Between your own accounts?', detail: 'From ${p.out.account} to ${p.into.account}${more > 0 ? ', and $more more' : ''}', value: r0(p.out.paise), onTap: () => app.go(Tab.review)));
+  }
   final n = b.toReview.length;
   if (n > 0) lines.add(Line(lead: Badge(Ico.tag, l.violet), title: '${many(n, 'payment')} to sort', detail: 'A tap each', onTap: () => app.go(Tab.review)));
   return lines;

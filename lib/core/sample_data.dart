@@ -44,6 +44,10 @@ String sampleFile(String format, String today) {
       if ((d + i * 2) % every == 0) add(day, i.isEven ? card : bank, name, -(low + dice.nextInt(high - low)), category);
     }
   }
+  // One that nobody has said anything about yet.
+  final moved = dayOf(dayNumber(today) - 2);
+  add(moved, bank, 'Payment', -12000, 'Other day-to-day');
+  add(moved, other, 'Money in', 12000, 'Other money in');
   f['transactions'] = sorted(rows, (a, b) => str(a, 'date').compareTo(str(b, 'date')));
   f['accounts'] = [
     ...(f['accounts'] as List),

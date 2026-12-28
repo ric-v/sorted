@@ -3,6 +3,7 @@ import 'json.dart';
 import 'ledger.dart';
 import 'own_things.dart';
 import 'parser.dart';
+import 'transfers.dart';
 
 enum Took { nothing, payment, other }
 
@@ -31,6 +32,12 @@ Took takeIn(Ledger l, String pkg, bool bank, String label, String title, String 
       if (b['src'] == 'card' && (DateTime.now().millisecondsSinceEpoch - when).abs() < dayMs) l.fresh.add(b);
     }
   } else if (through == null || r.account.isEmpty || dayAt(when).compareTo(str(through, r.account)) > 0) {
+    // Money to or from yourself is neither spending nor income, and never the salary.
+    if (r.kind == Kind.payment && r.account.isNotEmpty && !r.account.contains('card') && (r.spending || r.category == 'Money in') && isOwnName(r.payee, ownNames(l))) {
+      r
+        ..category = ownTransfer
+        ..spending = false;
+    }
     // The salary is money into the usual account that is at least 70% of the last one.
     final pay = l.box('salary');
     if (r.kind == Kind.payment && !r.out && r.category == 'Money in' && pay.containsKey('paise') && r.account == pay['account'] && r.paise * 10 >= whole(pay, 'paise') * 7) r.category = 'Salary';

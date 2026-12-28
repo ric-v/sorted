@@ -27,6 +27,7 @@ The app speaks English and Hindi. Everything else works everywhere: search, tagg
 - **Money, Renewals and Documents can each be switched off** at the top of Setup. That hides them and deletes nothing.
 
 - **Captures payments** from the apps you switch on, and from bank SMS if you allow it. The same payment told by two apps is counted once.
+- **Leaves out money you move between your own accounts.** It is neither spending nor income. The app recognises both sides by the bank's reference or by your own name, and asks when it is only likely. You can switch it on or off for any payment.
 - **Any month or day**: tap the month above the ring in Money.
 - **Splits**: what others owe you and what you owe. Ask for a share with a message that has your UPI ID, or pay yours with your UPI app.
 - **Pay with UPI** (Android): opens the UPI app you choose, and shows the payment here once the bank's alert arrives. UPI does not let other apps start a payment to a person, so you enter the amount there.
