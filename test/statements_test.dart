@@ -119,7 +119,7 @@ void main() {
     final want = (jsonDecode(File('test/statements/want.json').readAsStringSync()) as Map)['hdfc'] as List;
     expect([for (final r in s.rows) [r.day, r.signed]], want.take(s.rows.length));
     expect((s.rows.length, s.doubts.length), (31, 0));
-    expect({for (final r in s.rows) readWording(r.text, out: true, card: false).payee}, containsAll(['Swiggy', 'DTPL Dining', 'Corner Cafe', 'Asha Tester']));
+    expect({for (final r in s.rows) readWording(r.text, out: true, card: false).payee}, containsAll(['Swiggy', 'IKEA Dining', 'Corner Cafe', 'Asha Tester']));
   });
 
   test('passwords and files that are no statement', () async {

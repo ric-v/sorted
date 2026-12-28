@@ -94,7 +94,7 @@ String _shop(String s) {
   return tidy(short.length > 2 ? short : t);
 }
 
-const _capitals = {'KFC', 'PVR', 'LIC', 'IRCTC', 'BSNL', 'BESCOM', 'HDFC', 'ICICI', 'SBI', 'HP', 'IOCL', 'BPCL', 'HPCL', 'ATM', 'CRED', 'DTPL', 'NPS', 'TV', 'UPI', 'MMT', 'IKEA', 'BMTC', 'DMRC', 'BMRCL'};
+const _capitals = {'KFC', 'PVR', 'LIC', 'IRCTC', 'BSNL', 'BESCOM', 'HDFC', 'ICICI', 'SBI', 'HP', 'IOCL', 'BPCL', 'HPCL', 'ATM', 'CRED', 'NPS', 'TV', 'UPI', 'MMT', 'IKEA', 'BMTC', 'DMRC', 'BMRCL'};
 
 /// "MEERA STORES" is written "Meera Stores". Names that have small letters already stay as they are.
 String tidy(String s) {

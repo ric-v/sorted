@@ -26,7 +26,7 @@ What is ready, what to enter, and what only the owner of the developer account c
   > Your data stays yours. Sorted uploads nothing, and has no account and no ads. Everything is in one file that you can keep in your own Google Drive.
 
 - **Category:** Finance. **Pictures:** `docs/images`.
-- **Privacy policy:** https://github.com/ric-v/sorted/blob/main/docs/privacy.md (once this branch is merged)
+- **Privacy policy:** https://github.com/ric-v/sorted/blob/main/docs/privacy.md
 
 ## Permissions declaration: SMS
 

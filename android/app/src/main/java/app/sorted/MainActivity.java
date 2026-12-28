@@ -7,6 +7,7 @@ import android.net.Uri;
 import android.os.*;
 import android.provider.*;
 import android.util.Log;
+import android.view.View;
 import io.flutter.embedding.android.FlutterActivity;
 import io.flutter.embedding.engine.FlutterEngine;
 import java.util.*;
@@ -29,6 +30,9 @@ public class MainActivity extends FlutterActivity {
         Engine.screen = this;
         super.onCreate(b);
         background(light);
+        // Without this, Android lays a grey veil over the whole app after a key press on a keyboard.
+        View all = findViewById(FLUTTER_VIEW_ID);
+        if (all != null && Build.VERSION.SDK_INT >= 26) all.setDefaultFocusHighlightEnabled(false);
         if (b == null) page(getIntent()); else { copy = b.getString("copy"); receiptFor = b.getString("receiptFor"); shot = b.getParcelable("shot"); }
         tell("show");
         if (b == null) offered(getIntent());
