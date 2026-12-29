@@ -1,8 +1,17 @@
 # Privacy policy of Sorted
 
-Last changed: 28 December 2026
+Last changed: 29 December 2026
 
 Sorted finds your payments, sorts them, and keeps them in one file that you own. It also reminds you of things that end, and keeps your documents on your device. It has no account, no ads and no tracking. It uploads nothing by itself. It goes online for prices only, and only if you ask for them: two public lists, described below.
+
+## Why Sorted is local-only
+
+Financial messages and documents are deeply personal. You should not have to hand your bank SMS, spending history, statements, or IDs to someone else's server just to track your money.
+
+- **No Sorted servers or accounts.** There is no sign-in, no cloud database, and no way for the makers of Sorted to see your data.
+- **Processed on your device.** Bank SMS, app alerts, PDF statements, and documents are read directly on your phone.
+- **Never leaves your own account.** Your backups (`finance.json`, and optionally `sorted-documents.zip`) are written only to a place you choose — such as your own Google Drive — using your device's file picker. Nothing is sent outside your own device or account.
+- **Public price lookups only (optional).** If you turn on fund or coin prices, the app downloads the same public price list everyone gets and looks up your holdings locally, without sending what you own.
 
 ## What the app reads
 
