@@ -1,0 +1,809 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sorted — Expense tracking from bank SMS · astrx.dev</title>
+  <meta name="description" content="Sorted finds your payments in bank SMS, sorts them, and plans your month. Local-only, no ads, no account. Built by astrx.dev." />
+  <meta property="og:title" content="Sorted — Expense tracking from bank SMS" />
+  <meta property="og:description" content="Local-only spending tracker from bank SMS. No account, no ads, no cloud servers." />
+  <meta property="og:image" content="play-store-assets/feature-graphic-1024x500.png" />
+  <link rel="icon" type="image/png" href="play-store-assets/app-icon-512.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Gantari:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    @font-face {
+      font-family: "GantariLocal";
+      src: url("Gantari.ttf") format("truetype");
+      font-display: swap;
+    }
+
+    :root {
+      --bg: #ffffff;
+      --fg: #1f2937;
+      --muted: #64748b;
+      --accent: #3b6fb6;
+      --accent-soft: #7aa3dc;
+      --gold: #b89242;
+      --surface-bg: rgba(15, 23, 42, 0.025);
+      --border: rgba(15, 23, 42, 0.09);
+      --depth-light: rgba(255, 255, 255, 0.95);
+      --depth-edge: rgba(255, 255, 255, 1);
+      --depth-shade: rgba(15, 23, 42, 0.05);
+      --depth-shadow: rgba(15, 23, 42, 0.14);
+      --dot-color: rgba(15, 23, 42, 0.075);
+      --glow: rgba(122, 163, 220, 0.18);
+      --nav-bg: rgba(255, 255, 255, 0.78);
+      --pill-bg: rgba(122, 163, 220, 0.1);
+      --pill-fg: #2b5490;
+    }
+
+    .dark {
+      --bg: #09090b;
+      --fg: #f5f6f8;
+      --muted: #98a2b3;
+      --accent: #7aa3dc;
+      --accent-soft: #7aa3dc;
+      --gold: #d6b878;
+      --surface-bg: rgba(255, 255, 255, 0.028);
+      --border: rgba(255, 255, 255, 0.075);
+      --depth-light: rgba(255, 255, 255, 0.06);
+      --depth-edge: rgba(255, 255, 255, 0.09);
+      --depth-shade: rgba(0, 0, 0, 0.45);
+      --depth-shadow: rgba(0, 0, 0, 0.65);
+      --dot-color: rgba(255, 255, 255, 0.06);
+      --glow: rgba(122, 163, 220, 0.15);
+      --nav-bg: rgba(9, 9, 11, 0.76);
+      --pill-bg: rgba(122, 163, 220, 0.12);
+      --pill-fg: #c6dbf6;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: "GantariLocal", "Gantari", system-ui, -apple-system, sans-serif;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      background-image: radial-gradient(var(--dot-color) 1px, transparent 1px);
+      background-size: 26px 26px;
+      transition: background-color 0.35s ease, color 0.35s ease;
+    }
+
+    .mono {
+      font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    /* Ambient top glow */
+    .ambient {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: -1;
+      background:
+        radial-gradient(640px 420px at 78% 12%, var(--glow), transparent 65%),
+        radial-gradient(480px 360px at 14% 24%, rgba(214, 184, 120, 0.07), transparent 70%);
+    }
+
+    /* Raised surface — astrx.dev top-left light depth system */
+    .surface {
+      position: relative;
+      isolation: isolate;
+      background:
+        radial-gradient(120% 90% at 0% 0%, var(--depth-light), transparent 55%),
+        var(--surface-bg);
+      border: 1px solid var(--border);
+      box-shadow:
+        inset 1px 1px 0 var(--depth-edge),
+        inset -1px -1px 0 var(--depth-shade),
+        0 2px 6px color-mix(in srgb, var(--depth-shadow) 24%, transparent),
+        6px 14px 32px -14px var(--depth-shadow);
+      transition:
+        transform 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 0.4s ease,
+        box-shadow 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .surface-hover:hover {
+      transform: translateY(-2px);
+      border-color: color-mix(in srgb, var(--accent) 38%, var(--border));
+    }
+
+    .surface-spot {
+      overflow: hidden;
+    }
+    .surface-spot::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.35s ease;
+      background: radial-gradient(
+        340px circle at var(--mx, 50%) var(--my, 50%),
+        rgba(122, 163, 220, 0.11),
+        transparent 60%
+      );
+    }
+    .surface-spot:hover::before { opacity: 1; }
+    .surface-spot > * { position: relative; z-index: 1; }
+
+    /* Layout */
+    .wrap {
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Sticky nav */
+    header.nav {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      background: var(--nav-bg);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+      gap: 16px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--fg);
+      font-weight: 600;
+      font-size: 16px;
+      letter-spacing: -0.01em;
+    }
+    .brand svg { width: 28px; height: 28px; display: block; }
+    .brand-sep { color: var(--muted); font-weight: 400; font-size: 13px; }
+    .brand-org { color: var(--muted); font-weight: 400; font-size: 13px; }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .nav-links a, .icon-btn {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 13.5px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: transparent;
+      cursor: pointer;
+      font-family: inherit;
+      transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+    }
+    .nav-links a:hover, .icon-btn:hover {
+      color: var(--fg);
+      background: var(--surface-bg);
+      border-color: var(--border);
+    }
+    @media (max-width: 680px) {
+      .nav-links a.hide-sm { display: none; }
+      .brand-sep, .brand-org { display: none; }
+    }
+
+    /* Hero */
+    .hero {
+      padding: 72px 0 64px;
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 56px;
+      align-items: center;
+    }
+    @media (max-width: 900px) {
+      .hero {
+        grid-template-columns: 1fr;
+        padding: 48px 0 40px;
+        gap: 40px;
+      }
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: var(--pill-bg);
+      border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+      color: var(--pill-fg);
+      font-size: 12.5px;
+      letter-spacing: 0.01em;
+      margin-bottom: 24px;
+    }
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--gold);
+      box-shadow: 0 0 10px var(--gold);
+    }
+    h1 {
+      margin: 0 0 18px;
+      font-size: clamp(2.4rem, 5vw, 3.8rem);
+      line-height: 1.06;
+      letter-spacing: -0.03em;
+      font-weight: 600;
+    }
+    .hero-sub {
+      margin: 0 0 30px;
+      color: var(--muted);
+      font-size: clamp(1.02rem, 1.5vw, 1.18rem);
+      max-width: 520px;
+    }
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 12px 20px;
+      border-radius: 12px;
+      font-size: 14.5px;
+      font-weight: 500;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      transition: transform 0.2s ease, opacity 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .btn-primary {
+      background: var(--fg);
+      color: var(--bg);
+      border-color: var(--fg);
+    }
+    .btn-secondary {
+      background: var(--surface-bg);
+      color: var(--fg);
+    }
+    .btn-secondary:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+
+    .trust-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 20px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .trust-row span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .trust-row i {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--accent);
+      display: inline-block;
+    }
+
+    /* Hero phone showcase */
+    .hero-phone-wrap {
+      display: flex;
+      justify-content: center;
+      position: relative;
+    }
+    .phone-frame {
+      width: 296px;
+      max-width: 100%;
+      padding: 10px;
+      border-radius: 38px;
+      background: #141821;
+      border: 1px solid rgba(122, 163, 220, 0.28);
+      box-shadow:
+        0 30px 70px -24px rgba(0, 0, 0, 0.72),
+        0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+    }
+    .phone-frame img {
+      width: 100%;
+      display: block;
+      border-radius: 28px;
+    }
+
+    /* Sections */
+    section {
+      padding: 64px 0;
+    }
+    .eyebrow {
+      font-size: 11.5px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--gold);
+      margin: 0 0 10px;
+    }
+    h2 {
+      margin: 0 0 12px;
+      font-size: clamp(1.65rem, 3vw, 2.25rem);
+      letter-spacing: -0.025em;
+      font-weight: 600;
+    }
+    .sec-lead {
+      margin: 0 0 36px;
+      color: var(--muted);
+      max-width: 600px;
+      font-size: 15.5px;
+    }
+
+    /* Feature grid */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+    @media (max-width: 900px) { .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 600px) { .grid-3 { grid-template-columns: 1fr; } }
+
+    .card {
+      border-radius: 18px;
+      padding: 24px;
+    }
+    .card-kicker {
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+    .card h3 {
+      margin: 0 0 8px;
+      font-size: 17px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    /* Interactive screenshot switcher */
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 22px;
+    }
+    .tab {
+      font-family: inherit;
+      font-size: 13.5px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-bg);
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .tab:hover { color: var(--fg); }
+    .tab.active {
+      background: var(--fg);
+      color: var(--bg);
+      border-color: var(--fg);
+    }
+    .stage {
+      border-radius: 22px;
+      padding: 28px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 32px;
+      align-items: center;
+    }
+    .stage.is-wide {
+      grid-template-columns: 1fr;
+    }
+    @media (max-width: 780px) {
+      .stage { grid-template-columns: 1fr; padding: 20px; }
+    }
+    .stage-copy h3 {
+      margin: 0 0 10px;
+      font-size: 24px;
+      letter-spacing: -0.02em;
+    }
+    .stage-copy p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 15px;
+      max-width: 480px;
+    }
+    .stage-media img {
+      display: block;
+      max-height: 460px;
+      width: auto;
+      max-width: 100%;
+      border-radius: 22px;
+      border: 1px solid rgba(122, 163, 220, 0.22);
+      box-shadow: 0 24px 50px -22px rgba(0, 0, 0, 0.6);
+      margin: 0 auto;
+    }
+    .stage.is-wide .stage-media img {
+      max-height: none;
+      width: 100%;
+      border-radius: 16px;
+    }
+
+    /* Video card */
+    .video-shell {
+      border-radius: 22px;
+      padding: 12px;
+      overflow: hidden;
+    }
+    .video-shell video {
+      width: 100%;
+      display: block;
+      border-radius: 14px;
+      background: #12151c;
+    }
+
+    /* Privacy split */
+    .privacy-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 780px) { .privacy-grid { grid-template-columns: 1fr; } }
+    .privacy-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 14px;
+    }
+    .privacy-list li {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      font-size: 14.5px;
+      color: var(--muted);
+    }
+    .privacy-list strong { color: var(--fg); font-weight: 600; }
+    .check-dot {
+      flex: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      background: var(--pill-bg);
+      color: var(--accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      margin-top: 2px;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 40px 0 56px;
+      margin-top: 24px;
+    }
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+    }
+    .footer-links a {
+      color: var(--muted);
+      text-decoration: none;
+    }
+    .footer-links a:hover { color: var(--fg); }
+  </style>
+</head>
+<body>
+  <div class="ambient"></div>
+
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <a class="brand" href="#top">
+        <svg viewBox="0 0 108 108" aria-hidden="true">
+          <rect width="108" height="108" rx="26" fill="#12151C"/>
+          <path fill="none" stroke="#7AA3DC" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M69.39,38.91A23,23 0 1 1 38.61,38.91"/>
+          <path fill="#D6B878" d="M48.5,33.5a5.5,5.5 0 1 1 11.0,0a5.5,5.5 0 1 1 -11.0,0Z"/>
+          <path fill="none" stroke="#F1F4FA" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" d="M45.5,56.5l6,6L63,51"/>
+        </svg>
+        <span>Sorted</span>
+        <span class="brand-sep">/</span>
+        <span class="brand-org mono">astrx.dev</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#features" class="hide-sm">Features</a>
+        <a href="#screens" class="hide-sm">Screenshots</a>
+        <a href="#privacy" class="hide-sm">Privacy</a>
+        <a href="https://github.com/ric-v/sorted" target="_blank" rel="noreferrer">GitHub</a>
+        <button class="icon-btn mono" id="themeToggle" type="button" aria-label="Toggle theme">light</button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top" class="wrap">
+    <!-- Hero -->
+    <section class="hero">
+      <div>
+        <div class="status-pill mono">
+          <span class="status-dot"></span>
+          Now shipping · v0.18 · Android
+        </div>
+        <h1>Spending from bank SMS.<br />Kept on your phone.</h1>
+        <p class="hero-sub">
+          Sorted reads the bank SMS you already get, categorizes your payments, and shows what is safe to spend today. No cloud database, no sign-in, no ads.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="#screens">Explore the app</a>
+          <a class="btn btn-secondary" href="https://github.com/ric-v/sorted" target="_blank" rel="noreferrer">View source</a>
+        </div>
+        <div class="trust-row mono">
+          <span><i></i>Local-only</span>
+          <span><i></i>No account</span>
+          <span><i></i>No ads</span>
+          <span><i></i>Open source</span>
+        </div>
+      </div>
+
+      <div class="hero-phone-wrap">
+        <div class="phone-frame">
+          <img src="images/home.png" alt="Sorted overview showing safe to spend today and monthly spending ring" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section id="features">
+      <p class="eyebrow mono">Capabilities</p>
+      <h2>Calm money tracking, without handing over your inbox.</h2>
+      <p class="sec-lead">
+        Built for everyday Indian banking SMS, card statements, recurring bills, and personal documents — all processed directly on your device.
+      </p>
+
+      <div class="grid-3">
+        <article class="card surface surface-hover surface-spot">
+          <div class="card-kicker mono">01 · Overview</div>
+          <h3>Safe to spend today</h3>
+          <p>See what's left for the day after rent, EMIs, and upcoming bills — calculated automatically from bank messages.</p>
+        </article>
+        <article class="card surface surface-hover surface-spot">
+          <div class="card-kicker mono">02 · Sorting</div>
+          <h3>Say once what a shop is</h3>
+          <p>Categorize a merchant in one tap and every past and future payment from that shop is sorted automatically.</p>
+        </article>
+        <article class="card surface surface-hover surface-spot">
+          <div class="card-kicker mono">03 · Planning</div>
+          <h3>Bills, limits &amp; splits</h3>
+          <p>Track monthly budgets, subscriptions, loans, net worth, and who owes you on shared expenses.</p>
+        </article>
+        <article class="card surface surface-hover surface-spot">
+          <div class="card-kicker mono">04 · Imports</div>
+          <h3>PDF &amp; Excel statements</h3>
+          <p>Import bank and card statements directly on your device. Passwords and source files are never kept.</p>
+        </article>
+        <article class="card surface surface-hover surface-spot">
+          <div class="card-kicker mono">05 · Renewals</div>
+          <h3>Reminders before expiry</h3>
+          <p>Stay ahead of car insurance, PUC certificates, warranties, and ID renewals with quiet local reminders.</p>
+        </article>
+        <article class="card surface surface-hover surface-spot">
+          <div class="card-kicker mono">06 · Documents</div>
+          <h3>Policies &amp; IDs on-device</h3>
+          <p>Keep bills, policies, and IDs at hand, hidden behind Android's fingerprint, face, or screen lock.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- Screenshots -->
+    <section id="screens">
+      <p class="eyebrow mono">Screenshots</p>
+      <h2>Designed for phones, foldables, tablets &amp; web.</h2>
+      <p class="sec-lead">Click through the real views of Sorted.</p>
+
+      <div class="tabs" role="tablist" aria-label="App screens">
+        <button class="tab active" data-screen="home" role="tab">Overview</button>
+        <button class="tab" data-screen="today" role="tab">Today</button>
+        <button class="tab" data-screen="budget" role="tab">Budget</button>
+        <button class="tab" data-screen="plan" role="tab">Plan</button>
+        <button class="tab" data-screen="review" role="tab">Review</button>
+        <button class="tab" data-screen="renewals" role="tab">Renewals</button>
+        <button class="tab" data-screen="documents" role="tab">Documents</button>
+        <button class="tab" data-screen="wide" role="tab">Wide / Tablet</button>
+      </div>
+
+      <div class="stage surface" id="screenStage">
+        <div class="stage-copy">
+          <p class="eyebrow mono" id="stageKicker">OVERVIEW</p>
+          <h3 id="stageTitle">Safe to spend today</h3>
+          <p id="stageDesc">Your spending ring, top categories, and quick prompts to back up or sort pending payments — updated directly from bank SMS.</p>
+        </div>
+        <div class="stage-media">
+          <img id="stageImg" src="images/home.png" alt="Sorted Overview screen" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Promo video -->
+    <section id="demo">
+      <p class="eyebrow mono">Walkthrough</p>
+      <h2>23 seconds to see the whole app.</h2>
+      <div class="video-shell surface">
+        <video controls playsinline preload="metadata" poster="play-store-assets/feature-graphic-1024x500.png">
+          <source src="play-store-assets/sorted-promo-1080p.mp4" type="video/mp4" />
+        </video>
+      </div>
+    </section>
+
+    <!-- Privacy -->
+    <section id="privacy">
+      <p class="eyebrow mono">Privacy model</p>
+      <h2>Why Sorted is local-only.</h2>
+      <p class="sec-lead">
+        Financial messages and documents are deeply personal. You shouldn't have to hand them to someone else's server just to track your money.
+      </p>
+
+      <div class="privacy-grid">
+        <div class="card surface surface-spot">
+          <ul class="privacy-list">
+            <li><span class="check-dot">✓</span><div><strong>No Sorted servers or accounts.</strong> No sign-in, no cloud database, and no way for the makers of Sorted to see your data.</div></li>
+            <li><span class="check-dot">✓</span><div><strong>Processed on your device.</strong> Bank SMS, app alerts, PDF statements, and documents are read directly on your phone.</div></li>
+            <li><span class="check-dot">✓</span><div><strong>Never leaves your own account.</strong> Backups (<code>finance.json</code>) go only to a place you pick — such as your own Google Drive.</div></li>
+            <li><span class="check-dot">✓</span><div><strong>Login codes dropped.</strong> Only messages from banks and EPFO are opened. OTPs are ignored.</div></li>
+          </ul>
+        </div>
+        <div class="card surface surface-spot">
+          <div class="card-kicker mono">Plain-text policy</div>
+          <h3>Everything is documented openly.</h3>
+          <p style="margin-bottom:18px;">
+            Optional mutual fund and crypto price updates download the same public price lists everyone gets and look up your holdings locally — without sending what you own.
+          </p>
+          <a class="btn btn-secondary" href="privacy.html">Read the privacy policy</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap footer-inner">
+      <div>
+        <strong style="color:var(--fg);">Sorted</strong> by <a href="https://astrx.dev" style="color:var(--fg);text-decoration:none;">astrx.dev</a> ·
+        <span class="mono" style="font-size:12px;">Small tools, made carefully.</span>
+      </div>
+      <div class="footer-links mono">
+        <a href="privacy.html">privacy</a>
+        <a href="https://github.com/ric-v/sorted" target="_blank" rel="noreferrer">github</a>
+        <a href="https://github.com/ric-v/sorted/issues" target="_blank" rel="noreferrer">issues</a>
+        <a href="mailto:support@astrx.dev">support@astrx.dev</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // Theme toggle (matches astrx.dev dark/light system)
+    const root = document.documentElement;
+    const toggle = document.getElementById("themeToggle");
+    const saved = localStorage.getItem("sorted-theme");
+    if (saved === "light") root.classList.remove("dark");
+    const syncLabel = () => {
+      toggle.textContent = root.classList.contains("dark") ? "light" : "dark";
+    };
+    syncLabel();
+    toggle.addEventListener("click", () => {
+      root.classList.toggle("dark");
+      localStorage.setItem("sorted-theme", root.classList.contains("dark") ? "dark" : "light");
+      syncLabel();
+    });
+
+    // Cursor spotlight on .surface-spot cards (astrx.dev depth system)
+    document.querySelectorAll(".surface-spot").forEach((el) => {
+      el.addEventListener("pointermove", (e) => {
+        const r = el.getBoundingClientRect();
+        el.style.setProperty("--mx", (e.clientX - r.left) + "px");
+        el.style.setProperty("--my", (e.clientY - r.top) + "px");
+      });
+    });
+
+    // Interactive screenshot switcher
+    const SCREENS = {
+      home: {
+        kicker: "OVERVIEW",
+        title: "Safe to spend today",
+        desc: "Your spending ring, top categories, and quick prompts to back up or sort pending payments — updated directly from bank SMS.",
+        src: "images/home.png",
+        wide: false,
+      },
+      today: {
+        kicker: "TODAY",
+        title: "Everything that needs you",
+        desc: "Upcoming renewals, insurance reminders, backup status, and today's safe-to-spend balance in one calm view.",
+        src: "images/today.png",
+        wide: false,
+      },
+      budget: {
+        kicker: "BUDGET",
+        title: "Monthly limits, clearly",
+        desc: "Track rent, loan EMIs, eating out, and every category automatically with pacing against the days left in the month.",
+        src: "images/budget.png",
+        wide: false,
+      },
+      plan: {
+        kicker: "PLAN",
+        title: "Plan your whole month",
+        desc: "Bills, subscriptions, payday checklist, loans, and net worth in one structured place.",
+        src: "images/plan.png",
+        wide: false,
+      },
+      review: {
+        kicker: "REVIEW",
+        title: "One tap to sort",
+        desc: "Tell Sorted once what a shop is. Every payment there is sorted automatically.",
+        src: "images/review.png",
+        wide: false,
+      },
+      renewals: {
+        kicker: "RENEWALS",
+        title: "Never miss a due date",
+        desc: "Quiet reminders before insurance, warranties, PUC certificates, and IDs expire.",
+        src: "images/renewals.png",
+        wide: false,
+      },
+      documents: {
+        kicker: "DOCUMENTS",
+        title: "Kept on your phone",
+        desc: "Bills, policies, and IDs stay local — locked behind your fingerprint, face, or screen lock.",
+        src: "images/documents.png",
+        wide: false,
+      },
+      wide: {
+        kicker: "TABLET & WEB",
+        title: "Built for wide screens too",
+        desc: "A clean navigation rail and spacious card layout for tablets, foldables, and desktop browsers.",
+        src: "images/wide.png",
+        wide: true,
+      },
+    };
+
+    const stage = document.getElementById("screenStage");
+    const kicker = document.getElementById("stageKicker");
+    const title = document.getElementById("stageTitle");
+    const desc = document.getElementById("stageDesc");
+    const img = document.getElementById("stageImg");
+
+    document.querySelectorAll(".tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const s = SCREENS[btn.dataset.screen];
+        if (!s) return;
+        document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        kicker.textContent = s.kicker;
+        title.textContent = s.title;
+        desc.textContent = s.desc;
+        img.src = s.src;
+        img.alt = "Sorted " + s.title;
+        stage.classList.toggle("is-wide", s.wide);
+      });
+    });
+  </script>
+</body>
+</html>

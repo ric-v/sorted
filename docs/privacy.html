@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy Policy — Sorted · astrx.dev</title>
+  <meta name="description" content="Sorted is privacy-focused and local-only. No account, no ads, no cloud servers. Read the full privacy policy." />
+  <link rel="icon" type="image/png" href="play-store-assets/app-icon-512.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Gantari:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    @font-face {
+      font-family: "GantariLocal";
+      src: url("Gantari.ttf") format("truetype");
+      font-display: swap;
+    }
+
+    :root {
+      --bg: #ffffff;
+      --fg: #1f2937;
+      --muted: #64748b;
+      --accent: #3b6fb6;
+      --gold: #b89242;
+      --surface-bg: rgba(15, 23, 42, 0.025);
+      --border: rgba(15, 23, 42, 0.09);
+      --depth-light: rgba(255, 255, 255, 0.95);
+      --depth-edge: rgba(255, 255, 255, 1);
+      --depth-shade: rgba(15, 23, 42, 0.05);
+      --depth-shadow: rgba(15, 23, 42, 0.14);
+      --dot-color: rgba(15, 23, 42, 0.075);
+      --glow: rgba(122, 163, 220, 0.16);
+      --nav-bg: rgba(255, 255, 255, 0.78);
+      --pill-bg: rgba(122, 163, 220, 0.1);
+      --pill-fg: #2b5490;
+      --code-bg: rgba(15, 23, 42, 0.06);
+    }
+
+    .dark {
+      --bg: #09090b;
+      --fg: #f5f6f8;
+      --muted: #98a2b3;
+      --accent: #7aa3dc;
+      --gold: #d6b878;
+      --surface-bg: rgba(255, 255, 255, 0.028);
+      --border: rgba(255, 255, 255, 0.075);
+      --depth-light: rgba(255, 255, 255, 0.06);
+      --depth-edge: rgba(255, 255, 255, 0.09);
+      --depth-shade: rgba(0, 0, 0, 0.45);
+      --depth-shadow: rgba(0, 0, 0, 0.65);
+      --dot-color: rgba(255, 255, 255, 0.06);
+      --glow: rgba(122, 163, 220, 0.13);
+      --nav-bg: rgba(9, 9, 11, 0.76);
+      --pill-bg: rgba(122, 163, 220, 0.12);
+      --pill-fg: #c6dbf6;
+      --code-bg: rgba(255, 255, 255, 0.07);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: "GantariLocal", "Gantari", system-ui, -apple-system, sans-serif;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+      background-image: radial-gradient(var(--dot-color) 1px, transparent 1px);
+      background-size: 26px 26px;
+      transition: background-color 0.35s ease, color 0.35s ease;
+    }
+
+    .mono { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+    .ambient {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: -1;
+      background:
+        radial-gradient(560px 380px at 80% 10%, var(--glow), transparent 65%),
+        radial-gradient(420px 320px at 15% 22%, rgba(214, 184, 120, 0.06), transparent 70%);
+    }
+
+    .wrap {
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    .doc-wrap {
+      width: 100%;
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 56px 24px 80px;
+    }
+
+    /* Sticky nav */
+    header.nav {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      background: var(--nav-bg);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+      gap: 16px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--fg);
+      font-weight: 600;
+      font-size: 16px;
+    }
+    .brand svg { width: 28px; height: 28px; display: block; }
+    .brand-sep, .brand-org { color: var(--muted); font-weight: 400; font-size: 13px; }
+    .nav-links { display: flex; align-items: center; gap: 6px; }
+    .nav-links a, .icon-btn {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 13.5px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: transparent;
+      cursor: pointer;
+      font-family: inherit;
+      transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+    }
+    .nav-links a:hover, .icon-btn:hover {
+      color: var(--fg);
+      background: var(--surface-bg);
+      border-color: var(--border);
+    }
+    @media (max-width: 680px) {
+      .brand-sep, .brand-org { display: none; }
+    }
+
+    .surface {
+      background:
+        radial-gradient(120% 90% at 0% 0%, var(--depth-light), transparent 55%),
+        var(--surface-bg);
+      border: 1px solid var(--border);
+      box-shadow:
+        inset 1px 1px 0 var(--depth-edge),
+        inset -1px -1px 0 var(--depth-shade),
+        6px 14px 32px -14px var(--depth-shadow);
+      border-radius: 18px;
+      padding: 24px 28px;
+    }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--muted);
+      text-decoration: none;
+      margin-bottom: 24px;
+    }
+    .back-link:hover { color: var(--fg); }
+
+    .eyebrow {
+      font-size: 11.5px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--gold);
+      margin: 0 0 10px;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(2rem, 4vw, 2.8rem);
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      font-weight: 600;
+    }
+
+    .updated {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin: 0 0 28px;
+    }
+
+    .lead {
+      font-size: 16.5px;
+      color: var(--fg);
+      margin: 0 0 36px;
+    }
+
+    h2 {
+      margin: 44px 0 14px;
+      font-size: 21px;
+      letter-spacing: -0.02em;
+      font-weight: 600;
+      padding-top: 8px;
+    }
+
+    p {
+      margin: 0 0 14px;
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    p strong, li strong {
+      color: var(--fg);
+      font-weight: 600;
+    }
+
+    ul {
+      margin: 0 0 16px;
+      padding-left: 20px;
+      display: grid;
+      gap: 10px;
+    }
+
+    li {
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    code {
+      font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      background: var(--code-bg);
+      color: var(--fg);
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+
+    a.inline {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    a.inline:hover { text-decoration: underline; }
+
+    /* Highlight box for local-only promise */
+    .summary-card {
+      margin: 28px 0 36px;
+    }
+    .summary-card ul {
+      list-style: none;
+      padding: 0;
+      margin: 12px 0 0;
+      gap: 12px;
+    }
+    .summary-card li {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+    }
+    .check-dot {
+      flex: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      background: var(--pill-bg);
+      color: var(--accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      margin-top: 3px;
+    }
+
+    /* Permissions table */
+    .table-wrap {
+      overflow-x: auto;
+      margin: 16px 0 18px;
+      padding: 0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14.5px;
+    }
+    th, td {
+      text-align: left;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      font-family: "Geist Mono", ui-monospace, monospace;
+      font-size: 11.5px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-weight: 500;
+    }
+    tr:last-child td { border-bottom: none; }
+    td:first-child { color: var(--fg); font-weight: 500; width: 34%; }
+    td:last-child { color: var(--muted); }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 36px 0 52px;
+    }
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 20px; }
+    .footer-links a { color: var(--muted); text-decoration: none; }
+    .footer-links a:hover { color: var(--fg); }
+  </style>
+</head>
+<body>
+  <div class="ambient"></div>
+
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <a class="brand" href="index.html">
+        <svg viewBox="0 0 108 108" aria-hidden="true">
+          <rect width="108" height="108" rx="26" fill="#12151C"/>
+          <path fill="none" stroke="#7AA3DC" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M69.39,38.91A23,23 0 1 1 38.61,38.91"/>
+          <path fill="#D6B878" d="M48.5,33.5a5.5,5.5 0 1 1 11.0,0a5.5,5.5 0 1 1 -11.0,0Z"/>
+          <path fill="none" stroke="#F1F4FA" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" d="M45.5,56.5l6,6L63,51"/>
+        </svg>
+        <span>Sorted</span>
+        <span class="brand-sep">/</span>
+        <span class="brand-org mono">astrx.dev</span>
+      </a>
+      <nav class="nav-links">
+        <a href="index.html">Home</a>
+        <a href="https://github.com/ric-v/sorted" target="_blank" rel="noreferrer">GitHub</a>
+        <button class="icon-btn mono" id="themeToggle" type="button" aria-label="Toggle theme">light</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="doc-wrap">
+    <a class="back-link mono" href="index.html">← Back to Sorted</a>
+    <p class="eyebrow mono">Privacy Policy</p>
+    <h1>Privacy policy of Sorted</h1>
+    <p class="updated mono">Last changed: 29 December 2026</p>
+
+    <p class="lead">
+      Sorted finds your payments, sorts them, and keeps them in one file that you own. It also reminds you of things that end, and keeps your documents on your device. It has no account, no ads and no tracking. It uploads nothing by itself. It goes online for prices only, and only if you ask for them: two public lists, described below.
+    </p>
+
+    <div class="surface summary-card">
+      <h2 style="margin:0 0 6px;padding:0;font-size:18px;">Why Sorted is local-only</h2>
+      <p style="margin:0 0 6px;">
+        Financial messages and documents are deeply personal. You should not have to hand your bank SMS, spending history, statements, or IDs to someone else's server just to track your money.
+      </p>
+      <ul>
+        <li><span class="check-dot">✓</span><div><strong>No Sorted servers or accounts.</strong> There is no sign-in, no cloud database, and no way for the makers of Sorted to see your data.</div></li>
+        <li><span class="check-dot">✓</span><div><strong>Processed on your device.</strong> Bank SMS, app alerts, PDF statements, and documents are read directly on your phone.</div></li>
+        <li><span class="check-dot">✓</span><div><strong>Never leaves your own account.</strong> Your backups (<code>finance.json</code>, and optionally <code>sorted-documents.zip</code>) are written only to a place you choose — such as your own Google Drive — using your device's file picker. Nothing is sent outside your own device or account.</div></li>
+        <li><span class="check-dot">✓</span><div><strong>Public price lookups only (optional).</strong> If you turn on fund or coin prices, the app downloads the same public price list everyone gets and looks up your holdings locally, without sending what you own.</div></li>
+      </ul>
+    </div>
+
+    <h2>What the app reads</h2>
+    <ul>
+      <li><strong>Bank SMS (Android, only after you turn it on).</strong> The app looks at who sent a message, and opens only messages from the senders of banks and card issuers, and those of the provident fund (EPFO). Of EPFO's messages it keeps only the balance, its date and the last digits of the member number. It reads those of the last 90 days once (up to 120 days when your statements are older), and new ones as they arrive, also while the app is closed. It uses them to list your payments, bills and balances. Messages with login codes are dropped. When a sender's name looks like a bank that the app does not know, the app keeps that name and the number of its messages, and asks you whether it is your bank. It opens those messages only after you say so.</li>
+      <li><strong>Alerts of apps (Android, only after you allow notification access).</strong> Only alerts of the apps you switch on in Setup are read. All others are ignored.</li>
+      <li><strong>Statements of banks, cards and investments that you choose.</strong> They are read on your device. The files and their passwords are not kept.</li>
+      <li><strong>The names of the apps on your phone (Android).</strong> They are used to suggest your bank and UPI apps. They are not saved, except for those you switch on.</li>
+      <li><strong>Receipt photos that you add (Android).</strong> They stay on the phone.</li>
+      <li><strong>Documents that you photograph or choose</strong>, such as bills, policies and IDs. They are read on your device to find the dates, the price and the number. Photos are taken by your phone's own camera app and handed to Sorted. They are not put in your gallery.</li>
+    </ul>
+
+    <h2>What the app keeps</h2>
+    <p>
+      Payments, bills, balances, limits and plans, with the text of the bank message behind a payment. They are kept in the app's own storage on your device, and in <code>finance.json</code>. So are your renewals: their name, end date, price and reminders.
+    </p>
+    <p>
+      Documents, their numbers and the passwords of PDF files are kept only in the app's own storage, not in <code>finance.json</code>. On Android, IDs show only after you unlock them with your fingerprint, face or screen lock. The lock hides them in the app. It is not an extra encryption on top of the one your phone has.
+    </p>
+
+    <h2>Where your data goes</h2>
+    <p>
+      Nowhere, unless you send it. When you choose a place for <code>finance.json</code>, such as your own Google Drive, the app of that service uploads the file under its own terms. When you ask someone for their share of a bill, the message goes to the app you pick. When you share a document, it goes to the app you pick. The makers of Sorted receive nothing and cannot see your data.
+    </p>
+    <p>
+      <strong>A copy of your documents (Android, optional, off at first).</strong> When you switch it on, you choose a place, such as your own Google Drive. The app writes all documents there as one file, <code>sorted-documents.zip</code>, and again after each change. It has your IDs and their numbers in it, without a lock, so anyone who can open that place can open them. Passwords of PDF files are left out. Switching it off leaves the last file where it is until you delete it.
+    </p>
+
+    <h2>Prices from the internet (optional, off at first)</h2>
+    <p>
+      When you tap a button for it or switch on the daily update, the app loads the day's list of fund values from the Association of Mutual Funds in India (<code>portal.amfiindia.com</code>). It also works out the price of gold and silver from it.
+    </p>
+    <p>
+      Crypto prices are separate. When you turn them on, or tap "Get the price from CoinDCX", the app loads the list of all coin prices from CoinDCX (<code>api.coindcx.com</code>).
+    </p>
+    <p>
+      Both lists are the same for everyone. What you own is looked up in them on your device. The requests have no name, account or list of what you own in them. As with any website, the server can see the internet address that the request comes from.
+    </p>
+
+    <h2>Permissions</h2>
+    <div class="surface table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Permission</th>
+            <th>Why</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Read and receive SMS</td>
+            <td>To list payments from bank messages. Optional.</td>
+          </tr>
+          <tr>
+            <td>Notification access</td>
+            <td>To list payments from bank and UPI apps. Optional.</td>
+          </tr>
+          <tr>
+            <td>Notifications</td>
+            <td>For reminders and questions about a payment. Optional.</td>
+          </tr>
+          <tr>
+            <td>Fingerprint, face or screen lock</td>
+            <td>To show your IDs. Android does the check. Sorted only hears yes or no.</td>
+          </tr>
+          <tr>
+            <td>Internet</td>
+            <td>Only for the lists of fund values and coin prices, when you ask for them.</td>
+          </tr>
+          <tr>
+            <td>Start after a restart, network state</td>
+            <td>To set reminders again, and to save your file when you are online.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p>You can take each permission back in Android's settings at any time.</p>
+
+    <h2>Deleting your data</h2>
+    <p>
+      Uninstall the app to delete all it keeps on your device. Delete <code>finance.json</code> and <code>sorted-documents.zip</code> where you saved them. There is nothing else to delete, because nobody else has a copy.
+    </p>
+
+    <h2>Children</h2>
+    <p>Sorted is not made for children.</p>
+
+    <h2>Contact</h2>
+    <p>
+      Open an issue at <a class="inline" href="https://github.com/ric-v/sorted/issues" target="_blank" rel="noreferrer">github.com/ric-v/sorted/issues</a> or email <a class="inline" href="mailto:support@astrx.dev">support@astrx.dev</a>. Do not post bank messages, documents or other personal details there.
+    </p>
+  </main>
+
+  <footer>
+    <div class="wrap footer-inner">
+      <div>
+        <strong style="color:var(--fg);">Sorted</strong> by <a href="https://astrx.dev" style="color:var(--fg);text-decoration:none;">astrx.dev</a> ·
+        <span class="mono" style="font-size:12px;">Small tools, made carefully.</span>
+      </div>
+      <div class="footer-links mono">
+        <a href="index.html">home</a>
+        <a href="privacy.html">privacy</a>
+        <a href="https://github.com/ric-v/sorted" target="_blank" rel="noreferrer">github</a>
+        <a href="https://github.com/ric-v/sorted/issues" target="_blank" rel="noreferrer">issues</a>
+        <a href="mailto:support@astrx.dev">support@astrx.dev</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const root = document.documentElement;
+    const toggle = document.getElementById("themeToggle");
+    const saved = localStorage.getItem("sorted-theme");
+    if (saved === "light") root.classList.remove("dark");
+    const syncLabel = () => {
+      toggle.textContent = root.classList.contains("dark") ? "light" : "dark";
+    };
+    syncLabel();
+    toggle.addEventListener("click", () => {
+      root.classList.toggle("dark");
+      localStorage.setItem("sorted-theme", root.classList.contains("dark") ? "dark" : "light");
+      syncLabel();
+    });
+  </script>
+</body>
+</html>
