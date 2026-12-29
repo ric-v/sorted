@@ -28,7 +28,7 @@ void main() {
 
   test('each payment goes to its part', () {
     for (final (wide, part, payees) in [
-      (fuelCar, 'Fuel', ['Shell', 'Lakeview Fuels', 'INDIAN OIL COR', 'Star Petro Zone', 'Fuel surcharge', 'ALLIANCE PETROLEUM']),
+      (fuelCar, 'Fuel', ['Shell', 'Lakeview Fuels', 'INDIAN OIL COR', 'Lakeview Petro Mart', 'Fuel surcharge', 'RIVERSIDE PETROLEUM']),
       (fuelCar, 'Car', ['Lakeview Motors', 'Parkplus', 'Car wash corner', 'City Honda']),
       (fun, 'Cabs', ['Uber', 'OLA', 'Rapido', 'Namma Yatri', 'ROPPEN']),
       (fun, 'Public transport', ['Namma Metro', 'BMTC', 'KSRTC', 'DMRC Recharge']),
@@ -36,7 +36,7 @@ void main() {
       (fun, 'Entertainment', ['PVR', 'BookMyShow', 'PlayStation', 'District', 'Lakeview Arcade']),
       (net, internet, ['Reliance Jio I', 'JIO Recharge', 'Airtel', 'BSNL']),
       (net, rentals, ['Rentomojo', 'Furlenco']),
-      (net, subscriptions, ['Netflix', 'Google', 'Claude', 'JioHotstar', 'Smart P']),
+      (net, subscriptions, ['Netflix', 'Google', 'Claude', 'JioHotstar', 'Happy Tunes']),
       (net, loose, ['Debit card annual fee']),
     ]) {
       for (final p in payees) {
@@ -46,7 +46,7 @@ void main() {
     expect(finer('Shopping', 'Shell'), 'Shopping');
     expect(finer('Car', 'Shell'), 'Car', reason: 'what you picked stays');
     expect(finer(fun, 'UPI payment', 'ATL/LAKEVIEW RAILWAY'), 'Trips', reason: 'the bank text helps when the name does not');
-    expect(finer(net, 'Smart P', 'UPICC/DR/#/Smart P/JIOP/#'), subscriptions, reason: 'JIOP is a bank code');
+    expect(finer(net, 'Happy Tunes', 'UPICC/DR/#/Happy Tunes/JIOP/#'), subscriptions, reason: 'JIOP is a bank code');
     expect([for (final x in ['Shell', 'Uber', 'City Honda', 'Namma Metro', 'IRCTC', 'Netflix', 'Airtel']) categoryOf(x)], ['Fuel', 'Cabs', 'Car', 'Public transport', 'Trips', subscriptions, internet]);
     expect(startCategories.any(wide.containsKey), false);
   });
