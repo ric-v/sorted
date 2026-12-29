@@ -1,0 +1,58 @@
+# Builds a signed Android App Bundle (.aab) for Google Play.
+# Trigger manually from GitHub Actions -> "Release Android" -> "Run workflow".
+# Required repository secrets:
+#   ANDROID_KEYSTORE_BASE64    base64-encoded ~/sorted.p12
+#   ANDROID_KEYSTORE_PASSWORD  contents of ~/sorted.pass
+# Optional repository secret (defaults to "app"):
+#   ANDROID_KEY_ALIAS
+name: Release Android
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  FLUTTER: 3.50.4
+  APP_ID: dev.astrx.sorted
+
+jobs:
+  appbundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: git clone -q --depth 1 -b "$FLUTTER" https://github.com/flutter/flutter "$RUNNER_TEMP/flutter" && echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Configure signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Missing ANDROID_KEYSTORE_BASE64 or ANDROID_KEYSTORE_PASSWORD secret."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/sorted.p12"
+          printf '%s' "$KEYSTORE_PASSWORD" > "$RUNNER_TEMP/sorted.pass"
+          cat > android/own.properties <<EOF
+          package=$APP_ID
+          storeFile=$RUNNER_TEMP/sorted.p12
+          passwordFile=$RUNNER_TEMP/sorted.pass
+          keyAlias=${KEY_ALIAS:-app}
+          EOF
+
+      - name: Build release app bundle
+        run: flutter build appbundle --release
+
+      - name: Clean up signing files
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sorted.p12" "$RUNNER_TEMP/sorted.pass" android/own.properties
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sorted-android-release-aab
+          path: build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
