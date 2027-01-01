@@ -84,6 +84,8 @@ class MemoryDevice extends Device {
   @override
   Future<void> billDone(String key, String due) async => put(() => due.isEmpty ? ledger.box('billsOff')[key] = true : ledger.box('billsPaid')['$key|$due'] = true);
   @override
+  Future<void> leaveGap(String key, [bool on = true]) async => put(() => on ? ledger.box('gapsOff')[key] = now : ledger.box('gapsOff').remove(key));
+  @override
   Future<bool> category(String name) async => put(() => (ledger.d['cats'] as List).add(name));
   @override
   Future<bool> moveCategory(String from, String to, Map<String, Json> rows) async => put(() => ledger.moveCategory(from, to, rows, now));

@@ -5,6 +5,7 @@ import 'core/categories.dart';
 import 'core/fund_values.dart';
 import 'core/json.dart';
 import 'core/ledger.dart' show keyOf;
+import 'core/missing.dart';
 import 'core/own_things.dart';
 import 'core/renewals.dart';
 import 'core/rows.dart' show lineCategories, others;
@@ -582,6 +583,9 @@ class Book {
       return c != 0 ? c : d != 0 ? d : y.flow.out.compareTo(x.flow.out);
     });
   }
+
+  /// Payments that are missing here, by the balances that the banks state. The newest first.
+  late final List<Gap> gaps = map(s, 'marks') == null ? const [] : findGaps(map(s, 'marks')!, map(s, 'gapsOff') ?? const {}, list(hist, 'rows') ?? const [], (list(s, 'entries') ?? const []).cast<Json>(), map(s, 'dup') ?? const {}, now - 30 * 86400000);
 
   /// What is in all bank accounts together, or null when no balance is known.
   int? get inAccounts => balances.keys.any((a) => !isCard(a)) ? worth.inBanks : null;

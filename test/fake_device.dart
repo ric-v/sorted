@@ -112,6 +112,11 @@ class FakeDevice extends MemoryDevice {
     show();
   }
 
+  /// What another app shared.
+  List<Picked> shareds = [];
+  @override
+  Future<List<Picked>> offered() async => shareds;
+
   /// What the file picker gives back.
   List<Picked> picked = [];
   @override
@@ -151,6 +156,6 @@ class FakeDevice extends MemoryDevice {
       return show();
     }
     if (what == 'upiApps') return jsonEncode(upi);
-    return what == 'apps' ? jsonEncode([for (final (p, n) in [('com.kotak', 'Kotak811'), ('com.hdfc', 'HDFC Bank'), ('com.msg', 'Messages'), ('com.game', 'Chess')]) {'pkg': p, 'label': n}]) : null;
+    return what == 'apps' ? jsonEncode([for (final (p, n) in [('com.kotak', 'Kotak811'), ('com.hdfc', 'HDFC Bank'), ('com.msg', 'Messages'), ('com.google.android.gm', 'Gmail'), ('com.game', 'Chess')]) {'pkg': p, 'label': n}]) : null;
   }
 }

@@ -5,7 +5,9 @@ import '../ui.dart';
 import '../app.dart';
 import '../book.dart';
 import '../core/json.dart';
+import '../core/typed.dart';
 import '../core/transfers.dart' show canBeOwnName, ownTransfer;
+import '../device/device.dart' show Picked;
 import '../icons.dart';
 import '../look.dart';
 import '../marks.dart';
@@ -104,15 +106,17 @@ class _OneLineFormState extends State<OneLineForm> {
 }
 
 /// Opens one payment to look at or change, or an empty one to add when [e] is null.
-/// With [split] it starts at the name of the person to split it with.
-Future<void> openPayment(BuildContext context, Entry? e, {bool split = false}) {
+/// With [split] it starts at the name of the person to split it with. [draft] is what is known of a new one, and [from] the picture it was read from.
+Future<void> openPayment(BuildContext context, Entry? e, {bool split = false, Draft? draft, Picked? from}) {
   context.act.hideToast();
-  return openSheet(context, (_) => [_Payment(e, split)]);
+  return openSheet(context, (_) => [_Payment(e, split, draft, from)]);
 }
 
 class _Payment extends StatefulWidget {
-  const _Payment(this.e, this.startSplit);
+  const _Payment(this.e, this.startSplit, this.draft, this.picture);
   final Entry? e;
+  final Draft? draft;
+  final Picked? picture;
   final bool startSplit;
   @override
   State<_Payment> createState() => _PaymentState();
@@ -120,15 +124,19 @@ class _Payment extends StatefulWidget {
 
 class _PaymentState extends State<_Payment> {
   Entry? get e => widget.e;
-  late final amount = TextEditingController(), payee = TextEditingController(text: e?.payee ?? ''), note = TextEditingController(text: e?.note ?? ''), name = TextEditingController(), owes = TextEditingController();
+  Draft? get draft => widget.draft;
+
+  /// Money that came in. A new payment is one that went out, unless the draft says otherwise.
+  bool get into => e == null ? draft?.out == false : !e!.out;
+  late final amount = TextEditingController(text: (draft?.paise ?? 0) > 0 ? numberText(draft!.paise / 100) : ''), payee = TextEditingController(text: e?.payee ?? draft?.payee ?? ''), note = TextEditingController(text: e?.note ?? ''), name = TextEditingController(), owes = TextEditingController();
   final amountNode = FocusNode(), nameNode = FocusNode();
-  late String category = e?.category ?? '', account = e?.account ?? 'Cash';
+  late String category = e?.category ?? draft?.category ?? '', account = e?.account ?? (draft == null ? 'Cash' : draft!.account);
   late final tags = [...?e?.tagList], split = [for (final s in e?.split ?? const []) copyOf(s as Json)];
   late bool spending = e?.spending ?? true, more = widget.startSplit || tags.isNotEmpty || split.isNotEmpty;
   late bool own = e?.isOwn ?? false;
   bool remember = true, newTag = false, adding = false;
   String wrong = '';
-  late String day = context.act.book.today;
+  late String day = draft == null || draft!.day.isEmpty ? context.act.book.today : draft!.day;
 
   @override
   void initState() {
@@ -185,8 +193,9 @@ class _PaymentState extends State<_Payment> {
     if (e == null) {
       final v = amountOf(amount.text);
       if (v == null || v <= 0) return amountNode.requestFocus();
-      final now = DateTime.now(), d = DateTime.parse(day);
-      if (!await app.device.add({...x, 'amount': plain(v), if (day != app.book.today) 'at': DateTime(d.year, d.month, d.day, now.hour, now.minute).millisecondsSinceEpoch})) return;
+      final now = DateTime.now(), d = DateTime.parse(day), gap = draft != null && draft!.at > 0 && day == draft!.day && account == draft!.account;
+      if (account.isEmpty) return setState(() => wrong = into ? 'Choose the account it went into.' : 'Choose what you paid with.');
+      if (!await app.device.add({...x, 'amount': plain(v), if (into) 'out': false, if ((draft?.ref ?? '').isNotEmpty) 'ref': draft!.ref, if (gap) ...{'at': draft!.at, 'exact': true, 'since': draft!.since} else if (day != app.book.today) 'at': DateTime(d.year, d.month, d.day, now.hour, now.minute).millisecondsSinceEpoch})) return;
       nav.pop();
       return;
     }
@@ -208,13 +217,13 @@ class _PaymentState extends State<_Payment> {
 
   @override
   Widget build(BuildContext context) {
-    final l = context.look, b = context.app.book, e = this.e, all = {...tags, ...b.allTags}, options = e != null && e.onStatement ? b.statementCategories : e != null && !e.out ? b.incomeCategories : b.categories;
+    final l = context.look, b = context.app.book, e = this.e, all = {...tags, ...b.allTags}, options = e != null && e.onStatement ? b.statementCategories : into ? b.incomeCategories : b.categories;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SheetTop(
-          e == null ? 'Add an expense' : '${rs(e.paise)}${e.out ? ' paid' : ' received'}',
-          above: e == null ? 'Cash or anything missed' : '${dayName(b, e.day)}, ${e.onStatement ? e.account : clockAt(e.at)}',
+          e == null ? into ? 'Add money that came in' : 'Add an expense' : '${rs(e.paise)}${e.out ? ' paid' : ' received'}',
+          above: e == null ? draft?.paise == null || draft!.paise == 0 ? 'Cash or anything missed' : 'Check it before you save' : '${dayName(b, e.day)}, ${e.onStatement ? e.account : clockAt(e.at)}',
           lead: e == null ? null : Badge(l.signOf(e).$1, l.signOf(e).$2),
         ),
         if (e != null && e.text.isNotEmpty)
@@ -223,13 +232,14 @@ class _PaymentState extends State<_Payment> {
           Field(label: 'Amount in rupees', text: amount, node: amountNode, hint: rs(e.paise), number: true),
           Note('This was ${e.foreign}. The amount in rupees is a guess until your card statement is in. You can type the right one here.', line: 'Why the amount is only about right', inset: 4),
         ],
-        if (e == null)
+        if (e == null && widget.picture != null) _Shared(widget.picture!),
+        if (e == null && draft == null)
           Pills([
             if (context.act.device.captures) Btn('Pay with UPI', () => _instead(openPay), icon: Ico.phone),
             Btn('I owe', () => _instead(openOwing), icon: Ico.split),
           ]),
-        if (e == null) Field(label: 'Amount', text: amount, node: amountNode, hint: '₹0', number: true, big: true, focus: true, changed: (_) => setState(() {})),
-        Field(label: e != null && !e.out ? 'From' : 'Paid to', text: payee, max: 80),
+        if (e == null) Field(label: 'Amount', text: amount, node: amountNode, hint: '₹0', number: true, big: true, focus: (draft?.paise ?? 0) == 0, changed: (_) => setState(() {})),
+        Field(label: into ? 'From' : 'Paid to', text: payee, max: 80),
         if (e != null && !isCard(e.account)) ...[
           const SizedBox(height: 8),
           SwitchLine('Between my own accounts', own, (v) => setState(() => own = v)),
@@ -250,13 +260,14 @@ class _PaymentState extends State<_Payment> {
                       padding: const EdgeInsets.only(top: 14),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Txt.quiet(e.out ? 'Paid with' : 'Into'), const SizedBox(height: 6), Container(height: 50, width: double.infinity, alignment: Alignment.centerLeft, padding: const EdgeInsets.symmetric(horizontal: 14), decoration: BoxDecoration(color: l.lift, borderRadius: BorderRadius.circular(14)), child: Row(children: [BankMark(e.account, size: 26), const SizedBox(width: 9), Expanded(child: Txt(e.account, lines: 1))]))]),
                     )
-                  : ChooseField(label: e != null && !e.out ? 'Into' : 'Paid with', value: account, options: [if (account.isNotEmpty && !b.accounts.contains(account)) account, ...b.accounts], lead: (a) => BankMark(a, size: 26), set: (v) => setState(() => account = v)),
+                  : ChooseField(label: into ? 'Into' : 'Paid with', value: account, options: [if (account.isNotEmpty && !b.accounts.contains(account)) account, ...b.accounts], lead: (a) => BankMark(a, size: 26), set: (v) => setState(() => account = v)),
             ),
             const SizedBox(width: 10),
             Expanded(child: Field(label: 'Note', text: note, max: 120)),
           ],
         ),
         if (e == null) DayField(label: 'Day', value: day, last: b.today, set: (d) => setState(() => day = d)),
+        if (e == null && !adding && wrong.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Txt(wrong, size: 14, color: l.warn)),
         const SizedBox(height: 8),
         Press(
           onTap: () => setState(() => more = !more),
@@ -288,7 +299,7 @@ class _PaymentState extends State<_Payment> {
                 )
               else
                 Pills(top: 0, [for (final t in all) Pill('#$t', () => setState(() => tags.contains(t) ? tags.remove(t) : tags.add(t)), on: tags.contains(t)), Pill('New tag', () => setState(() => newTag = true), icon: Ico.plus)]),
-              if (e == null || e.out) ..._splitPart(l),
+              if (!into) ..._splitPart(l),
               if (e != null && context.act.device.hasReceipts) _Receipt(e),
             ],
           ),
@@ -322,6 +333,17 @@ class _PaymentState extends State<_Payment> {
       ]),
     if (split.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 7), child: Txt.quiet('Your part is ${r0(_total - _owed)}. Only that counts as spending.')),
   ];
+}
+
+/// The screenshot that a payment was read from, to compare. It is not kept.
+class _Shared extends StatelessWidget {
+  const _Shared(this.p);
+  final Picked p;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 14),
+    child: ClipRRect(borderRadius: BorderRadius.circular(14), child: Container(color: context.look.lift, height: 180, child: InteractiveViewer(maxScale: 5, child: Image.memory(p.bytes, fit: BoxFit.contain, semanticLabel: 'Picture', errorBuilder: (_, _, _) => const SizedBox())))),
+  );
 }
 
 /// The photo of a receipt. It stays on the phone.

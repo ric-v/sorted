@@ -36,6 +36,9 @@ abstract class Device extends ChangeNotifier {
   Future<bool> pref(String id, dynamic value);
   Future<bool> bill(Json b);
   Future<void> billDone(String key, String due);
+
+  /// Puts a gap in an account aside, or asks about it again when [on] is false.
+  Future<void> leaveGap(String key, [bool on = true]);
   Future<bool> category(String name);
 
   /// Gives payments of one category another one. [rows] holds each payment as it is now, by id.
@@ -61,6 +64,9 @@ abstract class Device extends ChangeNotifier {
 
   /// Makes an empty finance.json, for someone who has none.
   Future<void> startFresh();
+
+  /// Files that another app shared with this one, until they are asked for.
+  Future<List<Picked>> offered() async => const [];
 
   // ---- Statements ----
   /// Lets you choose bank or card statements. They are read here and not kept.

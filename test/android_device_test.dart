@@ -24,6 +24,10 @@ class Phone {
   final shown = <String, Json>{}, inbox = <List<Object?>>[], opened = <Object?>[], calls = <String>[];
   List<Object?> watching = const [], alarms = const [];
   List<int> cloud = [];
+
+  /// What the home screen widget says, or null when there is none.
+  String? widget;
+  List<List<Object?>> offered = const [];
   int writes = 0, planned = 0;
 
   /// The next write stops after so many bytes.
@@ -42,6 +46,12 @@ class Phone {
         return rights;
       case 'apps':
         return [['com.hdfc', 'HDFC Bank'], ['com.upi', 'Google Pay'], ['com.game', 'Chess']];
+      case 'hasWidget':
+        return widget != null;
+      case 'widget':
+        widget = a[0] as String;
+      case 'offered':
+        return offered;
       case 'watch':
         watching = a;
       case 'alarms':
@@ -134,6 +144,31 @@ void main() {
       expect([entries().single['category'], phone.shown], ['Groceries', isEmpty]);
       await bank(paid('somebody@ybl', ref: '636112345679', amount: '90.00'));
       expect([entries().last['category'], phone.shown], ['Groceries', isEmpty], reason: 'it knows the payee now');
+    });
+    test('a payment that no alert told about is named in the evening', () async {
+      await start();
+      await bank('Rs.100.00 debited from Kotak Bank A/c XX1111 to Lotus Books on 26-12-26. Avl Bal Rs.5000.00', ago: 7200000);
+      await bank('Rs.300.00 debited from Kotak Bank A/c XX1111 to Green Basket on 26-12-26. Avl Bal Rs.4460.00', ago: 3600000);
+      await phone.tell('evening');
+      expect(phone.shown['daily']!['text'], endsWith('₹240 from Kotak is not listed.'));
+    });
+    test('the widget follows a payment, also without a window', () async {
+      phone.widget = '';
+      await start({'prefs': {'inHand': {'value': 50000, 'ut': 1000}}});
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      final before = phone.widget;
+      await bank(paid('somebody@ybl'));
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      expect(before, contains('Safe to spend today'));
+      expect(phone.widget, isNot(before));
+    });
+    test('what another app shared is read once it is asked for', () async {
+      await start();
+      phone
+        ..offered = [['content://x/1', 'statement.csv']]
+        ..cloud = [1, 2, 3];
+      final f = await d.offered();
+      expect((f.single.name, [...f.single.bytes].join(' ')), ('statement.csv', '1 2 3'));
     });
     test('a login code leaves nothing but a count', () async {
       await start();

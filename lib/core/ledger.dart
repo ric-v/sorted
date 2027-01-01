@@ -4,11 +4,15 @@ import 'dart:math';
 import 'banks.dart';
 import 'categories.dart';
 import 'json.dart';
+import 'missing.dart' show joinMarks;
 import 'parser.dart';
 import 'similar.dart';
 
 const _minute = 60000;
 final _other = RegExp('[^a-z0-9@]+');
+
+/// Mail apps. An email can come long after the SMS about the same payment.
+final _mail = RegExp(r'android\.gm$|mail|outlook');
 
 /// A name without case, signs or spacing, to compare names by.
 String keyOf(String s) => s.toLowerCase().replaceAll(_other, ' ').trim();
@@ -19,7 +23,7 @@ String newId() => [for (var i = 0; i < 11; i++) _random.nextInt(16).toRadixStrin
 /// All captured payments, edits and settings on this device.
 class Ledger {
   Ledger([String? json]) : d = json == null || json.isEmpty ? {} : jsonDecode(json) as Json {
-    const maps = ['sources', 'payees', 'hidden', 'stats', 'learn', 'hedits', 'hrules', 'hruleAt', 'limits', 'sorted', 'remind', 'warned', 'balances', 'billsOff', 'billsPaid', 'sms', 'receipts', 'home', 'exact', 'prefs', 'salary', 'nudged', 'numbers', 'joined'];
+    const maps = ['sources', 'payees', 'hidden', 'stats', 'learn', 'hedits', 'hrules', 'hruleAt', 'limits', 'sorted', 'remind', 'warned', 'balances', 'billsOff', 'billsPaid', 'sms', 'receipts', 'home', 'exact', 'prefs', 'salary', 'nudged', 'numbers', 'joined', 'marks', 'gapsOff'];
     for (final k in maps) {
       d[k] ??= <String, dynamic>{};
     }
@@ -97,6 +101,7 @@ class Ledger {
     box('numbers')[into] = <dynamic>{...numbersOf(into), ...numbersOf(from)}.toList();
     final a = map(box('balances'), from), b = map(box('balances'), into);
     if (a != null && whole(a, 'at') > whole(b, 'at')) box('balances')[into] = a;
+    joinMarks(box('marks'), from, into);
     for (final k in ['numbers', 'balances']) {
       box(k).remove(from);
     }
@@ -156,7 +161,9 @@ class Ledger {
     int? best;
     var sure = false;
     for (final e in entries.toList().reversed) {
-      if (yes(e, 'manual') || e['paise'] != r.paise) continue;
+      // One that you filled in for a gap is this payment, if the alert comes after all.
+      final filled = yes(e, 'exact') && when > whole(e, 'since') - 10 * _minute && when < whole(e, 'at') + 10 * _minute;
+      if (yes(e, 'manual') && !filled || e['paise'] != r.paise) continue;
       final gap = (whole(e, 'at') - when).abs(), same = (e['src'] as List).where((s) => s is Map && s['p'] == pkg);
       // The same alert shown again, by a refresh or after a restart.
       if (same.any((s) => s['h'] == h && ((s['w'] as int) - when).abs() < 2 * _minute)) return false;
@@ -172,7 +179,7 @@ class Ledger {
       // One of the two may not say which of your accounts at that bank it was.
       final clash = acct.isNotEmpty && r.account.isNotEmpty && acct != r.account && !(_kin(acct, r.account) && (r.number.isEmpty || str(e, 'no').isEmpty));
       // The same payment told by a second app, such as the bank app and an SMS.
-      if (same.isEmpty && gap <= 15 * _minute && (best == null || gap < best) && !clash && !_differentNames(str(e, 'payee'), r.payee)) {
+      if (same.isEmpty && (filled || gap <= 15 * _minute && !_differentNames(str(e, 'payee'), r.payee) || gap <= 180 * _minute && _mail.hasMatch(pkg) && r.payee.isNotEmpty && keyOf(r.payee) == keyOf(str(e, 'payee'))) && (best == null || gap < best) && !clash) {
         match = e;
         best = gap;
       }
@@ -233,9 +240,10 @@ class Ledger {
   String addManual(Json x, int now) {
     final paise = roundUp(real(x, 'amount') * 100);
     if (paise <= 0) throw const FormatException('amount');
+    final out = x['out'] != false, c = str(x, 'category');
     final e = <String, dynamic>{
-      'id': newId(), 'at': whole(x, 'at', now), 'paise': paise, 'out': true, 'payee': str(x, 'payee'), 'account': str(x, 'account', 'Cash'), 'ref': '', 'spending': true,
-      'category': str(x, 'category'), 'status': 'ok', 'text': '', 'note': str(x, 'note'), 'manual': true, 'src': <dynamic>[], 'tags': str(x, 'tags'), 'split': ?list(x, 'split'),
+      'id': newId(), 'at': whole(x, 'at', now), 'paise': paise, 'out': out, 'payee': str(x, 'payee'), 'account': str(x, 'account', 'Cash'), 'ref': str(x, 'ref'), 'spending': out, if (yes(x, 'exact')) ...{'exact': true, 'since': whole(x, 'since')},
+      'category': out || c.isNotEmpty ? c : 'Money in', 'status': 'ok', 'text': '', 'note': str(x, 'note'), 'manual': true, 'src': <dynamic>[], 'tags': str(x, 'tags'), 'split': ?list(x, 'split'),
     };
     touch(e, now);
     (d['entries'] as List).add(e);

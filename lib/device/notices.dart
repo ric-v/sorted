@@ -2,6 +2,7 @@ import '../core/bills.dart';
 import '../core/categories.dart';
 import '../core/json.dart';
 import '../core/ledger.dart';
+import '../core/missing.dart';
 import '../core/renewals.dart';
 import '../core/rows.dart';
 import '../say.dart';
@@ -96,9 +97,11 @@ Notice? budgetNews(Json? hist, Ledger l, List<Payment> rows, String month) {
 }
 
 /// The daily reminder: what was spent, and how many payments need a look.
-Notice evening(Ledger l, int now) {
+/// With [gaps] it also names what the balances say is missing.
+Notice evening(Ledger l, int now, [List<Gap> gaps = const []]) {
   final (spent, look) = l.day(now);
-  final text = '${spent == 0 ? 'Nothing spent today.' : '${rupees(spent)} today.'} Tap to finish the day.';
+  final late = [for (final g in gaps) if (now - g.to < 36 * 3600000) g];
+  final text = '${spent == 0 ? 'Nothing spent today.' : '${rupees(spent)} today.'} ${late.isEmpty ? 'Tap to finish the day.' : late.length > 1 ? '${late.length} payments are not listed.' : '${rupees(late.single.paise)} ${late.single.out ? 'from' : 'into'} ${late.single.account} is not listed.'}';
   return Notice(
     tag: 'daily',
     channel: 'daily',
@@ -110,7 +113,7 @@ Notice evening(Ledger l, int now) {
         : '$look payments to sort today',
     text: text,
     plain: 'Time to check today\'s payments',
-    page: 'review',
+    page: look == 0 && late.isNotEmpty ? 'gaps' : 'review',
     buttons: const [{'label': 'Add a payment', 'page': 'add'}],
   );
 }

@@ -36,6 +36,9 @@ Future<void> addPaper(BuildContext context, {bool camera = false, String renewal
   }
 }
 
+/// Opens what is found in a file that is here already.
+Future<void> openFoundPaper(BuildContext context, Picked p) => openSheet(context, (_) => [_Found(p, camera: false, renewal: '')]);
+
 class _Found extends StatefulWidget {
   const _Found(this.first, {required this.camera, required this.renewal});
   final Picked first;

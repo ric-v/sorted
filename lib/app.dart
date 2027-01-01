@@ -155,7 +155,7 @@ class App extends ChangeNotifier {
         go(Tab.renewals);
         ask.value = p;
       default:
-        go(p == 'add' ? Tab.today : Tab.review);
+        go(const {'add', 'quick', 'offered', 'gaps'}.contains(p) ? Tab.today : Tab.review);
         ask.value = p.startsWith('entry:') ? p.substring(6) : p;
     }
   }

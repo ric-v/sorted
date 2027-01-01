@@ -108,6 +108,9 @@ List<_Seen> _daysIn(List<String> lines, int thisYear) {
   return out;
 }
 
+/// The first day in a line, or empty.
+String dayOn(String line, String today) => _daysIn([line], int.parse(today.substring(0, 4))).firstOrNull?.day ?? '';
+
 /// Words between two dates that belong together.
 final _to = _p(r'\b(?:to|till|until|up ?to|and)\b');
 final _end = _p(r'valid(?:ity)?\b(?!.{0,12}from)|\bup ?to\b|\btill\b|\buntil\b|expir|\bto\b\W*$|\bto midnight|\bthru|through\W*$|end(?:s|ing)? ?(?:date|on)?\W*$|renew(?:al)? (?:date|due|on|by)|due (?:date|on)|next service|period to|policy to');

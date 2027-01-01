@@ -16,11 +16,13 @@ import java.util.*;
 
 /** The window for the screens, and what only a window can do: pickers, permissions, settings pages and the camera. */
 public class MainActivity extends FlutterActivity {
-    static final Set<String> ASKS = new HashSet<String>(Arrays.asList("opening", "pick", "askSms", "askPost", "askNotifications", "appInfo", "battery", "clock", "addReceipt", "theme", "photo", "unlock"));
+    static final Set<String> ASKS = new HashSet<String>(Arrays.asList("opening", "pick", "askSms", "askPost", "askNotifications", "appInfo", "battery", "clock", "addReceipt", "theme", "photo", "unlock", "offered", "pinWidget", "addTile"));
     private static final int POST = 5, SMS = 6, CAMERA = 10, PICTURE = 11, PHOTO = 12, LOCK = 13;
     /** What a chosen file is for. The numbers are request codes. */
     private static final List<String> PICKS = Arrays.asList("make", "open", "update", "copy", "papers", "bring");
     private volatile String page = "";
+    /** Files that another app shared, each with its name, until Dart asks for them. */
+    private final List<Object> files = Collections.synchronizedList(new ArrayList<Object>());
     private boolean light;
     private String copy, receiptFor, photo;
     private Uri shot;
@@ -36,8 +38,8 @@ public class MainActivity extends FlutterActivity {
         View all = findViewById(FLUTTER_VIEW_ID);
         if (all != null && Build.VERSION.SDK_INT >= 26) all.setDefaultFocusHighlightEnabled(false);
         if (b == null) page(getIntent()); else { copy = b.getString("copy"); receiptFor = b.getString("receiptFor"); shot = b.getParcelable("shot"); photo = b.getString("photo"); }
-        tell("show");
         if (b == null) offered(getIntent());
+        tell("show");
     }
     @Override protected void onDestroy() { super.onDestroy(); if (Engine.screen == this) { Engine.screen = null; Engine.rest(); } }
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putString("copy", copy); b.putString("receiptFor", receiptFor); b.putParcelable("shot", shot); b.putString("photo", photo); }
@@ -52,23 +54,43 @@ public class MainActivity extends FlutterActivity {
     }
 
     /** A notification opens the app at a page. Anything else in the intent is ignored. */
-    private void page(Intent i) { String p = i == null ? null : i.getStringExtra("page"); if (p != null && p.matches("review|add|plan|home|today|renewals|week|payday|shared|(entry|renew):[0-9a-f]+")) page = p; }
+    private void page(Intent i) { String p = i == null ? null : i.getStringExtra("page"); if (p != null && p.matches("review|add|quick|gaps|plan|home|today|renewals|week|payday|shared|(entry|renew):[0-9a-f]+")) page = p; }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); page(i); offered(i); }
 
     /** A finance.json opened or shared to this app, such as the monthly update in Drive. Any app can send one, so nothing is taken in without a yes. */
     private void offered(Intent i) {
         if (i == null || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        String type = String.valueOf(i.getType());
+        if ((Intent.ACTION_SEND.equals(i.getAction()) || Intent.ACTION_SEND_MULTIPLE.equals(i.getAction())) && !type.equals("application/json")) { shared(i); return; }
         final Uri u = Intent.ACTION_VIEW.equals(i.getAction()) ? i.getData() : Intent.ACTION_SEND.equals(i.getAction()) ? (Uri) i.getParcelableExtra(Intent.EXTRA_STREAM) : null;
         if (u == null || !"content".equals(u.getScheme())) return;
-        String n = null;
-        try { android.database.Cursor q = getContentResolver().query(u, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null); if (q != null) try { if (q.moveToFirst()) n = q.getString(0); } finally { q.close(); } } catch (RuntimeException e) { /* the name is only for show */ }
+        String n = nameOf(u);
         new android.app.AlertDialog.Builder(this).setTitle("Load this update?").setMessage((n == null ? "This file" : n) + "\n\nIts changes are added to your data. Your own edits stay unless the file has a newer version of the same item. Only load a file you asked for.")
             .setNegativeButton("Cancel", null).setPositiveButton("Load", new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int w) { tell("picked", "update", u.toString(), "", "", ""); } }).show();
     }
 
-    /** Dart asks on another thread. Only "opening" has an answer; the rest comes back later as an event of its own. */
+    private String nameOf(Uri u) {
+        try { android.database.Cursor q = getContentResolver().query(u, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null); if (q != null) try { if (q.moveToFirst()) return q.getString(0); } finally { q.close(); } } catch (RuntimeException e) { /* the name is only for show */ }
+        return null;
+    }
+
+    /** Statements, bills and screenshots. Dart reads them and asks what to do. A file of this app itself is never taken from another app. */
+    private void shared(Intent i) {
+        List<Uri> l = new ArrayList<Uri>();
+        if (Intent.ACTION_SEND.equals(i.getAction())) { Uri u = i.getParcelableExtra(Intent.EXTRA_STREAM); if (u != null) l.add(u); }
+        else { List<Uri> m = i.getParcelableArrayListExtra(Intent.EXTRA_STREAM); if (m != null) l.addAll(m); }
+        files.clear();
+        for (Uri u : l) {
+            if (files.size() == 12 || u == null || !"content".equals(u.getScheme()) || String.valueOf(u.getAuthority()).startsWith(getPackageName())) continue;
+            String n = nameOf(u); files.add(Arrays.<Object>asList(u.toString(), n == null ? "Shared file" : n));
+        }
+        if (!l.isEmpty()) page = "offered";
+    }
+
+    /** Dart asks on another thread. Only "opening" and "offered" have an answer; the rest comes back later as an event of its own. */
     Object call(final String name, final List<?> a) throws NoSuchMethodException {
         if (name.equals("opening")) { String p = page; page = ""; return p; }
+        if (name.equals("offered")) { List<Object> l = new ArrayList<Object>(files); files.clear(); return l; }
         if (!ASKS.contains(name)) throw new NoSuchMethodException(name);
         runOnUiThread(new Runnable() { public void run() {
             try { act(name, a); } catch (ActivityNotFoundException e) { Log.w("Sorted", "nothing on this phone for " + name); }
@@ -94,6 +116,8 @@ public class MainActivity extends FlutterActivity {
             case "addReceipt": addReceipt(Phone.text(a, 0), Phone.yes(a, 1)); break;
             case "photo": photo(); break;
             case "unlock": unlock(Phone.text(a, 0)); break;
+            case "pinWidget": android.appwidget.AppWidgetManager.getInstance(this).requestPinAppWidget(new ComponentName(this, Widget.class), null, null); break;
+            case "addTile": if (Build.VERSION.SDK_INT >= 33) Tile.ask(this); break;
             case "theme": theme(Phone.yes(a, 0)); break;
             default:
         }

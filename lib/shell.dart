@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 
 import 'app.dart';
@@ -19,8 +21,11 @@ import 'pages/setup.dart';
 import 'pages/today.dart';
 import 'parts.dart';
 import 'sheets/add.dart';
+import 'sheets/missing.dart';
+import 'sheets/offered.dart';
 import 'sheets/others.dart';
 import 'sheets/payment.dart';
+import 'sheets/quick.dart';
 import 'sheets/renewal.dart';
 import 'say.dart';
 import 'ui.dart';
@@ -120,6 +125,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     final id = app.ask.value;
     if (id.isEmpty) return;
     app.ask.value = '';
+    WidgetsBinding.instance.ensureVisualUpdate();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (id.startsWith(renewPref)) {
@@ -127,6 +133,9 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         return;
       }
       final e = app.book.all.where((e) => e.id == id || e.alert?.id == id).firstOrNull;
+      if (id == 'quick') return unawaited(openQuick(context));
+      if (id == 'offered') return unawaited(openOffered(context));
+      if (id == 'gaps') return openGaps(context);
       if (e != null || id == 'add') openPayment(context, e);
     });
   }

@@ -39,7 +39,12 @@ Future<void> openStatements(BuildContext context) async {
   } catch (_) {
     files = const [];
   }
-  if (files.isEmpty) return;
+  if (files.isNotEmpty && page.mounted) await openStatementFiles(page, files);
+}
+
+/// Goes through statements that are here already, such as those another app shared.
+Future<void> openStatementFiles(BuildContext page, List<Picked> files) async {
+  final d = page.act.device;
   if (d.history == null) await d.startFresh();
   if (page.mounted) await openSheet(page, (_) => [_Statements(files)]);
 }

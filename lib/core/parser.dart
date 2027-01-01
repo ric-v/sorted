@@ -47,8 +47,11 @@ final _acctMask = _p(r'(a/?c|acct?|account|card|ending)\.?\s*(no\.?|number|with|
 final _cardBill = _p(r'payment .{0,60}(received|credited).{0,60}(credit )?card|received .{0,60}towards your .{0,40}card|(credit )?card (bill )?payment|bill ?payment|cred\.?club|\bcred club|card bill');
 final _own = _p(r'own account|self transfer|sweep|to self\b');
 final _invest = _p(r'zerodha|indian clearing|indmoney|bse ?star|groww|nextbillion|upstox|angel (?:one|broking)|5paisa|dhan\b|smallcase|et ?money|kuvera|nse clearing|(?:icici|hdfc|kotak|sbi|axis) ?(?:direct|sec(?:urities)?\b)|mutual fund|\bnach.{0,20}(mf|sip)\b|\bsip\b|\bppf\b|public provident|sukanya|\be?nps\b|national pension|protean|safe ?gold|digi(?:tal)? ?gold|augmont|coin ?dcx|neblio|coin ?switch|bitcipher|wazir ?x|zanmai|zeb ?pay|mudrex|giottus');
-final _ref = _p(r'(?:ref(?:erence)?|rrn|utr|txn id|transaction id|upi)\.?\s*(?:no|id|number)?\.?\s*[:\-#]?\s*(\d{9,16})');
+final _ref = _p(r'(?:ref(?:erence)?|rrn|utr|txn id|transaction id|upi)\.?\s*(?:no|id|number)?\.?\s*(?:is\b)?\s*[:\-#]?\s*(\d{9,16})');
 final _bal = _p(r'\b(?:avl|avbl|avail(?:able)?|clear|closing|current|updated|a/c|net|total)?\.? ?bal(?:ance)?\b[^0-9\n₹]{0,40}?(?:Rs\.?|INR|₹)\s*' + _num);
+
+/// "Available Bal in HDFC Bank A/c XX1234 as on 31-DEC-26 is INR 5,000.00": other figures stand before the balance.
+final _balIn = _p(r'\bbal(?:ance)?\.? (?:in|of|for)\b[^\n₹]{0,40}?\b(?:a/?c|acct?|account)\b[^\n₹]{0,60}?(?:\bis|:) ?(?:Rs\.?|INR|₹)\s*' + _num);
 final _limit = _p(r'\b(?:avl|avbl|avail(?:able)?)\.? ?(?:credit )?(?:limit|lmt|lt)\b[^0-9\n₹]{0,30}?(?:Rs\.?|INR|₹)\s*' + _num);
 /// Axis Bank: UPI/P2M/629555556666/CHAAYOS.
 final _payeeUpi = _p(r'\bUPI[/:-] ?(?:(?:P2[AM]|DR|CR)/)?\d{6,}/([^\n/]{2,60}?)(?=/|\s*\n|\.(?:\s|[A-Z][a-z]|$)|\s+(?:not you|avl|aval|bal|value)|\s*$)');
@@ -59,6 +62,9 @@ final _payeeOut = [
   _payeeUpi,
   _payeeInfo,
   _payeeLine,
+  // Emails of ICICI Bank and of Axis Bank.
+  _p(r'\binfo ?: ?(?!UPI[/:-])([a-z][^\n]{1,58}?)(?=\.(?:\s|$)|\s*\n|\s*$)'),
+  _p(r'\bmerchant name ?: ?([^\n]{2,58}?)(?=\s+(?:(?:' + bankWords + r')\b|card\b|date\b|available\b)|\s*\n|\s*$)'),
   _p(r'\bpayee\s+([^\n]{2,50}?)\s+for\s+(?:rs|inr|₹)'),
   _p(r';\s*([^;\n]{2,50}?)\s+credited\b'),
   _p(r'\b(?:paid|sent|debited|transferred|payment|trf|transfer)\b[^\n]{0,90}?\bto\s+(?!your\b|a/c|ac\b)([^\n]{2,60}?)' + _end),
@@ -184,7 +190,7 @@ String numberIn(String s) {
 
 /// The balance of a bank account, or the limit left on a card, in paise. -1 when the message has none.
 int balance(String body, bool card) {
-  final m = (card ? _limit : _bal).firstMatch(inEnglish(clean(body)));
+  final s = inEnglish(clean(body)), m = card ? _limit.firstMatch(s) : _bal.firstMatch(s) ?? _balIn.firstMatch(s);
   return m == null ? -1 : (double.parse(m[1]!.replaceAll(',', '')) * 100).round();
 }
 
@@ -195,8 +201,9 @@ String clean(String? s) => (s ?? '').replaceAll(_invisible, '').replaceAll('\u00
 
 /// The first amount that is not a balance or a limit.
 int _amount(String s) {
+  final told = _balIn.firstMatch(s);
   for (final m in _amt.allMatches(s)) {
-    if (_balance.hasMatch(s.substring(m.start < 28 ? 0 : m.start - 28, m.start))) continue;
+    if (_balance.hasMatch(s.substring(m.start < 28 ? 0 : m.start - 28, m.start)) || told != null && m.start >= told.start && m.start < told.end) continue;
     final v = double.parse((m[1] ?? m[2])!.replaceAll(',', '')) * 100;
     if (v > 0 && v < 1e11) return v.round();
   }
@@ -204,12 +211,14 @@ int _amount(String s) {
   return bare == null ? 0 : (double.parse(bare[1]!.replaceAll(',', '')) * 100).round();
 }
 
+/// Emails give the UPI address and then the name.
+final _address = RegExp(r'^[\w.-]+@\w+\s+(?=[A-Za-z])');
 final _titles = RegExp(r'^(?:VPA|UPI|M/s\.?|Mr\.?|Ms\.?|Mrs\.?)[\s:]+'), _tail = RegExp(r'[\s*:_-]+$'), _letter = RegExp('[A-Za-z]');
 final _notPayee = _p(r'^(your|the|a/c|ac|acct|account|you|(rs|inr)\b|₹|(kotak|idfc)( first)? ?bank|' + bankWords + r')');
 String _payee(List<RegExp> patterns, String s) {
   for (final p in patterns) {
     for (final m in p.allMatches(s)) {
-      final v = m[1]!.trim().replaceFirst(_titles, '').replaceFirst(_tail, '').trim();
+      final v = m[1]!.trim().replaceFirst(_titles, '').replaceFirst(_address, '').replaceFirst(_tail, '').trim();
       if (v.length < 2 || !_letter.hasMatch(v) || _notPayee.hasMatch(v)) continue;
       return _cut(v, 60);
     }

@@ -4,11 +4,13 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../core/bills.dart' show upcomingBills;
 import '../core/banks.dart' show payingApps, senderName, bankOfSender, maybeBank;
 import '../core/categories.dart';
 import '../core/intake.dart';
 import '../core/json.dart';
 import '../core/ledger.dart';
+import '../core/missing.dart';
 import '../core/own_things.dart' show pfSender;
 import '../core/parser.dart' show bankSender;
 import '../core/tables.dart' show isPdf;
@@ -20,6 +22,7 @@ import 'files.dart';
 import 'local_device.dart';
 import 'notices.dart';
 import 'papers.dart';
+import 'widget.dart';
 
 /// Android: also reads payment alerts and bank SMS, tells about bills and budgets, and saves to a file in a cloud app.
 ///
@@ -127,6 +130,7 @@ class AndroidDevice extends LocalDevice {
   Future<void> _wake() async {
     await _alarms();
     await _catchUp();
+    changed();
   }
 
   /// Whose messages are opened: your banks and the provident fund (EPFO).
@@ -137,12 +141,15 @@ class AndroidDevice extends LocalDevice {
     switch (what) {
       case 'wake':
         await _wake();
+      case 'widget':
+        _shownThere = '';
+        await _widget();
       case 'alert':
         await _alert(a[0] as String, a[1] as String, a[2] as String, a[3] as int);
       case 'isBank':
         return !yes(ledger.box('sms'), 'off') && _opens(a[0] as String);
       case 'evening':
-        if (wants(ledger, 'on')) await _tell(evening(ledger, now));
+        if (wants(ledger, 'on')) await _tell(evening(ledger, now, _gaps));
         await _wake();
       case 'morning':
         await _morning();
@@ -211,6 +218,7 @@ class AndroidDevice extends LocalDevice {
     if (wants(ledger, 'payday')) await _tell(salaryIn(ledger.entry(id)));
   }
 
+  List<Gap> get _gaps => findGaps(ledger.box('marks'), ledger.box('gapsOff'), list(history, 'rows') ?? const [], ledger.entries, matches, now - 30 * dayMs);
   String get _today => dayAt(now);
   Future<void> _tell(Notice? n) async {
     if (n == null) return;
@@ -551,7 +559,7 @@ class AndroidDevice extends LocalDevice {
         final r = ledger.box('remind');
         return _phone.invokeMethod('clock', [whole(r, 'h', 22), whole(r, 'm')]);
       case 'remindTest':
-        return _tell(evening(ledger, now));
+        return _tell(evening(ledger, now, _gaps));
       case 'askPost':
         final first = !yes(ledger.d, 'askedPost');
         if (first) await put((l) => l.d['askedPost'] = true, file: false);
@@ -568,6 +576,50 @@ class AndroidDevice extends LocalDevice {
   Future<String?> note(String k) => _phone.invokeMethod<String>('note', [k]);
   @override
   Future<void> setNote(String k, String v) => _phone.invokeMethod('setNote', [k, v]);
+  /// Files that another app shared. They are read right away, because Android takes the right to them back once the app closes.
+  @override
+  Future<List<Picked>> offered() async {
+    final l = await _phone.invokeListMethod<List<Object?>>('offered') ?? const [], out = <Picked>[];
+    for (final f in l) {
+      try {
+        final b = await _cloud.invokeMethod<Uint8List>('readFile', [f[0], false]);
+        if (b != null && b.isNotEmpty) out.add((name: '${f[1]}', bytes: b));
+      } catch (e) {
+        debugPrint('a shared file was not read: ${e.runtimeType}');
+      }
+    }
+    return out;
+  }
+
+  // ---- The home screen widget ----
+  String _shownThere = '';
+
+  /// Works out what the widget says, today and on the next days in case nothing wakes the app. Nothing happens when there is no widget.
+  Future<void> _widget() async {
+    if (await _phone.invokeMethod<bool>('hasWidget') != true) return;
+    await listen(this);
+    final w = jsonEncode(widgetDays({...ledger.d, 'dup': matches, 'upcoming': upcomingBills(ledger, payments, _today)}, history, now));
+    if (w == _shownThere) return;
+    _shownThere = w;
+    await _phone.invokeMethod('widget', [w]);
+  }
+
+  Timer? _later;
+
+  /// Several changes in a row change the widget once.
+  @override
+  @protected
+  void changed() {
+    _later?.cancel();
+    _later = Timer(const Duration(milliseconds: 400), () => unawaited(_widget().catchError((Object e) => debugPrint('no widget: ${e.runtimeType}'))));
+  }
+
+  @override
+  void dispose() {
+    _later?.cancel();
+    super.dispose();
+  }
+
   @override
   Future<String> wanted() async => await _phone.invokeMethod<String>('opening') ?? '';
 }

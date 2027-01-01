@@ -1,6 +1,7 @@
 import 'bills.dart';
 import 'json.dart';
 import 'ledger.dart';
+import 'missing.dart';
 import 'own_things.dart';
 import 'parser.dart';
 import 'transfers.dart';
@@ -50,6 +51,11 @@ Took takeIn(Ledger l, String pkg, bool bank, String label, String title, String 
   if (left >= 0 && (have == null || whole(have, 'at') < when)) {
     l.box('balances')[acct] = <String, dynamic>{'paise': left, 'at': when};
     if (got == Took.nothing) got = Took.other;
+  }
+  // Every balance of a bank account is kept for a while, to find payments that no alert told about. What is left on a card says less, because cards can share a limit.
+  if (left >= 0 && !acct.contains('card')) {
+    final e = got == Took.payment ? l.entry(l.touched) : null;
+    markBalance(l.box('marks'), acct, left, e == null ? balanceAt(body, when) : whole(e, 'at'), str(e, 'id'));
   }
   if (got != Took.nothing && r.kind == Kind.drop) l.numbered(named, no);
   if (got == Took.nothing && r.kind == Kind.drop && through == null) count('skipped');

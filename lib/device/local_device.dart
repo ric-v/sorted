@@ -155,6 +155,8 @@ class LocalDevice extends Device with Papers {
   }
 
   @protected
+  Json get matches => _matches;
+  @protected
   List<Payment> get payments => allPayments(history, ledger, _matches);
 
   /// What this device knows about itself, for the screens.
@@ -253,6 +255,10 @@ class LocalDevice extends Device with Papers {
     _timer = Timer(wait, sync);
   }
 
+  /// Called after every change, for what shows outside the app.
+  @protected
+  void changed() {}
+
   /// Marks that the shared file does not have everything yet.
   @protected
   void toFile() => ledger.d['pending'] = _waiting = true;
@@ -271,6 +277,7 @@ class LocalDevice extends Device with Papers {
     }
     if (shown) show();
     if (file) queue();
+    changed();
     return true;
   }
 
@@ -292,6 +299,8 @@ class LocalDevice extends Device with Papers {
   Future<bool> bill(Json b) => put((l) => myBill(l, b, now));
   @override
   Future<void> billDone(String key, String due) => put((l) => due.isEmpty ? l.box('billsOff')[key] = true : l.box('billsPaid')['$key|$due'] = true, file: false);
+  @override
+  Future<void> leaveGap(String key, [bool on = true]) => put((l) => on ? l.box('gapsOff')[key] = now : l.box('gapsOff').remove(key), file: false);
   @override
   Future<bool> category(String name) => change((l) {
     final n = name.trim().replaceAll(RegExp(r'\s+'), ' '), have = l.d['cats'] as List;

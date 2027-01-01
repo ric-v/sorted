@@ -17,6 +17,7 @@ import '../sheets/help.dart';
 import '../sheets/language.dart';
 import '../sheets/own.dart';
 import '../sheets/payment.dart';
+import '../sheets/sources.dart';
 import '../sheets/sheet.dart';
 import '../sheets/statements.dart';
 import '../sheets/transfers.dart';
@@ -51,7 +52,7 @@ class PartSwitches extends StatelessWidget {
                 ),
               ),
           const Padding(padding: EdgeInsets.fromLTRB(16, 4, 16, 14), child: Txt.quiet('Switching one off hides it. Nothing is deleted.')),
-          const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 14), child: Txt.quiet('Coming later: vehicle, home, people, goals, trips and deliveries.')),
+          const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 14), child: Txt.quiet('Coming later: vehicle, home, people and goals.')),
         ],
       ),
     );
@@ -230,6 +231,8 @@ List<Widget> _phone(BuildContext context) {
     ),
     if (!on[2] && !b.reads) Panel(child: steps[2]),
     if (off.isNotEmpty) Panel(title: 'Worth adding', child: Column(children: [for (final i in off) steps[i]])),
+    if (b.reads) const BankCheck(),
+    const FastWays(),
     if (on.contains(true)) Fold('What is on', right: '${on.where((x) => x).length}', pad: false, [for (final (i, x) in steps.indexed) if (on[i]) x]),
     Fold('Notifications', right: notify ? null : 'not allowed yet', rightColor: l.warn, [for (final x in notices.entries) SwitchLine(x.value, yes(remind, x.key), (v) => d.ask('option', [x.key, v]))]),
     if (hidden.isNotEmpty)

@@ -13,6 +13,7 @@ import '../sheets/banks.dart';
 import '../sheets/drive.dart';
 import '../sheets/others.dart';
 import '../sheets/help.dart';
+import '../sheets/missing.dart';
 import '../sheets/own.dart';
 import '../sheets/payment.dart';
 import '../sheets/sheet.dart';
@@ -160,6 +161,7 @@ List<Widget> moneyNeeds(BuildContext context) {
   if (app.device.captures) lines.addAll([for (final x in newSenders(b).take(1)) senderLine(context, x)]);
   if (!b.isNew && b.inHand <= 0) lines.add(Line(lead: Badge(Ico.wallet, l.good), title: 'Add your take-home pay', detail: 'To see what is safe to spend', onTap: () => app.goPlan(Plan.payday)));
   if (app.device.linksFile && !error && b.all.isNotEmpty && notInCloud(b)) lines.add(Line(lead: Badge(Ico.swap, l.primary), title: 'Back up to Google Drive', detail: 'It is only on this device so far', onTap: () => openDrive(context)));
+  if (gapLine(context) case final x?) lines.add(x);
   final bills = [for (final x in b.upcoming) if (whole(x, 'in') <= 10 && x['src'] != 'seen') x];
   if (bills.isNotEmpty) {
     final x = bills.first;

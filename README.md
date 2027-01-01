@@ -27,6 +27,10 @@ The app speaks English and Hindi. Everything else works everywhere: search, tagg
 - **Money, Renewals and Documents can each be switched off** at the top of Setup. That hides them and deletes nothing.
 
 - **Captures payments** from the apps you switch on, and from bank SMS if you allow it. The same payment told by two apps is counted once.
+- **Finds missing payments** (Android): banks may stop sending SMS for small payments. When the balance in one alert does not fit the balance in the one before, the app shows how much is missing, between which two alerts, and lets you add it or ignore it.
+- **Shows what each bank tells you** (Android): Setup lists, for each of your banks, whether its SMS, app alerts and emails reach the app, and how to switch the missing ones on. Emails are read from the alert your mail app shows, never from the mailbox.
+- **Quick to add by hand**: type "250 lunch" or "250 lunch yesterday". On Android a home screen widget and a button in Quick Settings open that line.
+- **Takes what you share** (Android): share a statement, a bill or a screenshot of a UPI payment to Sorted. It shows what it read and adds nothing until you say so.
 - **Leaves out money you move between your own accounts.** It is neither spending nor income. The app recognises both sides by the bank's reference or by your own name, and asks when it is only likely. You can switch it on or off for any payment.
 - **Any month or day**: tap the month above the ring in Money.
 - **Splits**: what others owe you and what you owe. Ask for a share with a message that has your UPI ID, or pay yours with your UPI app.
@@ -119,11 +123,11 @@ They use a made-up file from `tools/make_sample.py`, and made-up statements in `
 
 | Path | What it holds |
 | --- | --- |
-| `lib/core/` | The rules: `parser.dart` reads one alert, `banks.dart` knows the banks, `tax_rules.dart` holds the tax rates, `ledger.dart` keeps payments, `finance_file.dart` reads and merges `finance.json`, `invest.dart` reads investment reports, `holdings.dart` puts them together, `tables.dart` opens Excel and CSV files, `statement.dart` finds the payments in a statement, `wording.dart` names their payees and `imports.dart` adds them |
+| `lib/core/` | The rules: `parser.dart` reads one alert, `banks.dart` knows the banks, `tax_rules.dart` holds the tax rates, `ledger.dart` keeps payments, `finance_file.dart` reads and merges `finance.json`, `invest.dart` reads investment reports, `holdings.dart` puts them together, `tables.dart` opens Excel and CSV files, `statement.dart` finds the payments in a statement, `wording.dart` names their payees and `imports.dart` adds them, `missing.dart` finds payments that no alert told of, `typed.dart` reads a typed line or a screenshot |
 | `lib/book.dart`, `lib/tax.dart` | The sums behind Home and Plan |
 | `lib/pages/`, `lib/sheets/`, `lib/shell.dart` | The screens |
 | `lib/device/` | What differs by platform: saving, and on Android the alerts and notifications |
-| `android/app/src/main/java/` | What only Android's own code can do: receive alerts and SMS, show notifications, open pickers. `Engine.java` starts the Dart side when one arrives |
+| `android/app/src/main/java/` | What only Android's own code can do: receive alerts and SMS, show notifications, open pickers. `Engine.java` starts the Dart side when one arrives, `Widget.java` and `Tile.java` are the widget and the Quick Settings button |
 | `test/`, `tools/` | Tests, made-up data and the icon |
 
 ## Used in the app

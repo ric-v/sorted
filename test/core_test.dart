@@ -65,7 +65,7 @@ void main() {
     reads(false, 'WhatsApp', 'Group', 'Kotak is giving Rs 500 cashback', drop: true);
     reads(false, m, kotak, 'Rs.250.00 refund credited to your Kotak Bank AC X1111 from MYNTRA on 26-12-26', out: false, amount: 250, payee: 'MYNTRA', account: 'Kotak', category: 'Money in');
     reads(false, m, hdfc, 'Payment of Rs.12,000.00 has been received towards your HDFC Bank Credit Card ending 1234 on 26-12-26', out: false, amount: 12000, account: 'HDFC card', category: 'Card bill');
-    reads(false, 'Gmail', 'InstaAlerts HDFC Bank', 'You have done a UPI txn. Rs.65.00 has been debited from account 1234 to VPA q123@ybl CHAI POINT on 26-12-26. Your UPI transaction reference number is 636112345699.', amount: 65, payee: 'q123@ybl CHAI POINT', account: 'HDFC Bank');
+    reads(false, 'Gmail', 'InstaAlerts HDFC Bank', 'You have done a UPI txn. Rs.65.00 has been debited from account 1234 to VPA q123@ybl CHAI POINT on 26-12-26. Your UPI transaction reference number is 636112345699.', amount: 65, payee: 'CHAI POINT', account: 'HDFC Bank');
     reads(false, m, 'JD-ICICIT-S', 'ICICI Bank Acct XX123 debited for Rs 240.00 on 26-Dec-26; BLUE TOKAI COFFEE credited. UPI:636112345611.', amount: 240, payee: 'BLUE TOKAI COFFEE', account: 'ICICI Bank', category: eating);
 
     // Wordings that people posted from real messages, with made-up figures.

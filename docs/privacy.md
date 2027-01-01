@@ -1,6 +1,6 @@
 # Privacy policy of Sorted
 
-Last changed: 29 December 2026
+Last changed: 1 January 2027
 
 Sorted finds your payments, sorts them, and keeps them in one file that you own. It also reminds you of things that end, and keeps your documents on your device. It has no account, no ads and no tracking. It uploads nothing by itself. It goes online for prices only, and only if you ask for them: two public lists, described below.
 
@@ -16,7 +16,8 @@ Financial messages and documents are deeply personal. You should not have to han
 ## What the app reads
 
 - **Bank SMS (Android, only after you turn it on).** The app looks at who sent a message, and opens only messages from the senders of banks and card issuers, and those of the provident fund (EPFO). Of EPFO's messages it keeps only the balance, its date and the last digits of the member number. It reads those of the last 90 days once (up to 120 days when your statements are older), and new ones as they arrive, also while the app is closed. It uses them to list your payments, bills and balances. Messages with login codes are dropped. When a sender's name looks like a bank that the app does not know, the app keeps that name and the number of its messages, and asks you whether it is your bank. It opens those messages only after you say so.
-- **Alerts of apps (Android, only after you allow notification access).** Only alerts of the apps you switch on in Setup are read. All others are ignored.
+- **Alerts of apps (Android, only after you allow notification access).** Only alerts of the apps you switch on in Setup are read. All others are ignored. If you switch on your mail app, the alerts it shows of your bank's emails are read like the bank's own. An email that tells of no payment, bill or balance is not kept, and the mailbox itself is never opened.
+- **Files that you share to Sorted (Android)**, such as a statement, a bill or a screenshot of a payment. They are read on your device, and nothing is added until you say so.
 - **Statements of banks, cards and investments that you choose.** They are read on your device. The files and their passwords are not kept.
 - **The names of the apps on your phone (Android).** They are used to suggest your bank and UPI apps. They are not saved, except for those you switch on.
 - **Receipt photos that you add (Android).** They stay on the phone.
@@ -27,6 +28,10 @@ Financial messages and documents are deeply personal. You should not have to han
 Payments, bills, balances, limits and plans, with the text of the bank message behind a payment. They are kept in the app's own storage on your device, and in `finance.json`. So are your renewals: their name, end date, price and reminders.
 
 Documents, their numbers and the passwords of PDF files are kept only in the app's own storage, not in `finance.json`. On Android, IDs show only after you unlock them with your fingerprint, face or screen lock. The lock hides them in the app. It is not an extra encryption on top of the one your phone has.
+
+The app also keeps the balances that your bank states in its messages, to notice when a payment is missing. They are in the app's own storage only.
+
+**The home screen widget (Android, optional).** If you add it, it shows what is safe to spend today, or what you spent this month. Anyone who sees your home screen can read that amount.
 
 ## Where your data goes
 
