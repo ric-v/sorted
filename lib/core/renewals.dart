@@ -9,7 +9,7 @@ enum Part { money, renewals, documents }
 /// What was switched off. Nothing in it is deleted.
 Set<Part> partsOff(dynamic pref) => {if (pref is Map) for (final x in pref['off'] is List ? pref['off'] as List : const []) ?Part.values.asNameMap()['$x']};
 
-const lifeGroups = ['Vehicle', 'Home', 'Health', 'IDs', 'Other'];
+const lifeGroups = ['Vehicle', 'Home', 'Health', 'IDs', 'Tax', 'Other'];
 
 /// One kind of thing with an end date, or of document. [months] is how long it usually runs.
 class LifeKind {
@@ -48,6 +48,8 @@ const lifeKinds = [
   LifeKind('aadhaar', 'Aadhaar card', 'IDs', ends: false),
   LifeKind('pan', 'PAN card', 'IDs', ends: false),
   LifeKind('voter', 'Voter ID', 'IDs', ends: false),
+  LifeKind('form130', 'Salary certificate (Form 130)', 'Tax', ends: false),
+  LifeKind('tax', 'Tax paper', 'Tax', ends: false),
   LifeKind('other', 'Something else', 'Other', paper: 'Document'),
 ];
 LifeKind lifeKind(String id) => lifeKinds.where((k) => k.id == id).firstOrNull ?? lifeKinds.last;

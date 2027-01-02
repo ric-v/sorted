@@ -117,6 +117,15 @@ mixin Papers on Device {
   Future<bool> share(List<Picked> files) => Files.share(files);
 
   @override
+  Future<bool> saveFile(Picked f) async {
+    if (!Files.linked) return share([f]);
+    final at = await Files.placeFor(f.name);
+    if (at == null) return false;
+    await Files.writeBytesAt(at, f.bytes);
+    return true;
+  }
+
+  @override
   Future<List<String>> linesOfPaper(Uint8List bytes, String password) async {
     var lines = isPicture(bytes) ? const <TextLine>[] : await readPdf(bytes, password);
     if (lines.length < 5 && readLetters != null) {

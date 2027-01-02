@@ -139,6 +139,9 @@ abstract class Device extends ChangeNotifier {
   Future<Unlocked> unlock(String why) async => Unlocked.open;
   Future<bool> share(List<Picked> files) async => false;
 
+  /// Saves a file where you choose. False when it was called off or did not work.
+  Future<bool> saveFile(Picked f) => share([f]);
+
   /// Switches the copy on, after you choose its place, or off. The file that is there stays.
   Future<void> copyPapers(bool on) async {}
 

@@ -23,13 +23,14 @@ import '../ui.dart';
 import '../words.dart';
 import 'ahead.dart';
 import 'goals.dart';
+import 'tax.dart' show ProofsPage, aisPage, returnPage, taxPage;
 import 'home.dart' show MonthSteps, Tile, Tiles;
 
 List<Widget> planPage(BuildContext context) {
   final app = context.app;
   if (app.plan == Plan.overview) return _overview(context);
   return [
-    Align(alignment: Alignment.centerLeft, child: app.plan == Plan.next ? Link('Goals', () => app.goPlan(Plan.goals), back: true) : Link('Plan', () => app.goPlan(Plan.overview), back: true)),
+    Align(alignment: Alignment.centerLeft, child: Link(switch (planAbove(app.plan)) { Plan.goals => 'Goals', Plan.tax => 'Tax', Plan.giveIn => 'Your return', _ => 'Plan' }, () => app.goPlan(planAbove(app.plan)), back: true)),
     ...switch (app.plan) {
       Plan.budget => _budget(context),
       Plan.payday => _payday(context),
@@ -42,7 +43,10 @@ List<Widget> planPage(BuildContext context) {
       Plan.week => _week(context),
       Plan.shared => _shared(context),
       Plan.fo => _fo(context),
-      Plan.tax => _tax(context),
+      Plan.tax => taxPage(context),
+      Plan.giveIn => returnPage(context),
+      Plan.ais => aisPage(context),
+      Plan.proofs => const [ProofsPage()],
       Plan.overview => const [],
     },
   ];
@@ -132,7 +136,7 @@ List<Widget> _overview(BuildContext context) {
           Line(lead: Badge(Ico.up, l.hue('teal')), title: 'Net worth', detail: worth.missing.isNotEmpty ? 'Some balances missing' : worth.groups.isEmpty ? 'What you own and owe' : 'Investments ${r0(worth.invested)}', value: r0(worth.net), onTap: to(Plan.wealth)),
           Line(lead: Badge(Ico.split, l.hue('pink')), title: 'Shared money', detail: waiting != null ? 'Waiting for ${waiting.who}' : debts.isNotEmpty ? '${debts.length} ${debts.length == 1 ? 'owes' : 'owe'} you' : b.owing.isNotEmpty ? 'You owe ${r0(b.owingAll)}' : 'Nothing owed', value: debts.isEmpty ? '' : r0(debts.values.fold(0, (t, x) => t + Book.owes(x))), onTap: to(Plan.shared)),
           if (b.foYears.isNotEmpty) Line(lead: Badge(Ico.swap, l.hue('grey')), title: 'F&O', detail: 'After charges, ${b.foYears.last.replaceFirst(RegExp(r' \(.*'), '')}', value: r0(b.foNet(b.foYears.last)), onTap: to(Plan.fo)),
-          Line(lead: Badge(Ico.shield, l.hue('grey')), title: 'Tax', detail: 'An estimate for the year', onTap: to(Plan.tax)),
+          Line(lead: Badge(Ico.shield, l.hue('grey')), title: 'Tax', detail: _taxLine(b), onTap: to(Plan.tax)),
         ],
       ),
     ),
@@ -722,72 +726,7 @@ List<Widget> _fo(BuildContext context) {
 
 // ---- Tax ----
 
-const _kinds = {
-  'equity_long_term': 'Shares and equity funds, over a year',
-  'equity_short_term': 'Shares and equity funds, up to a year',
-  'other_long_term': 'Other funds, long term',
-  'other_short_term': 'Other funds and US stocks, short term',
-  'fno': 'F&O after charges',
-  'intraday': 'Intraday shares',
-  'dividends': 'Dividends',
-  'interest': 'Bank interest',
-  'crypto': 'Crypto sold at a profit',
-  'crypto_loss': 'Crypto sold at a loss, which reduces no tax',
-};
-
-List<Widget> _tax(BuildContext context) {
-  final b = context.app.book, l = context.look, d = context.app.device, t = Tax.of(b);
-  final name = str(t.rules, 'year'), y = int.parse(name.substring(0, 4)), next = '${y + 1}', best = min(t.newRegime, t.oldRegime), most = max(1.0, max(t.newRegime, t.oldRegime)), end = '$next-03-31';
-  String v(double x) => r0(x * 100);
-  if (t.salary <= 0) {
-    return [
-      ..._head('Tax', 'April $y to March $next'),
-      Panel(
-        pad: true,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Txt('What is your yearly salary before tax?', size: 19, weight: 600),
-            const SizedBox(height: 6),
-            const Txt.quiet('Your offer letter or Form 16 has it. The app compares the new and the old regime for you, for people under 60.'),
-            SaveField('Yearly salary before tax', null, (x) => d.pref('taxSalary:$name', plain(x)), hint: '₹12,00,000'),
-          ],
-        ),
-      ),
-    ];
-  }
-  final last = b.section('tax_years').where((z) => int.tryParse(str(z, 'year').split('-').first) == y - 1).firstOrNull, loss = (list(last, 'items') ?? const []).cast<Json>().where((i) => i['kind'] == 'fno').fold(0.0, (s, i) => s + real(i, 'amount')), missing = list(t.year, 'missing') ?? const [];
-  return [
-    ..._head('Tax', 'April $y to March $next'),
-    _Hero(t.newIsBetter ? 'New regime costs less' : 'Old regime costs less', best * 100, [Txt.quiet('${v((t.newRegime - t.oldRegime).abs())} less than the other')]),
-    const Note('An estimate for the year, from your yearly package and the gains so far. Your Form 16 and a tax adviser have the final word.', line: 'This is an estimate', inset: 4),
-    Panel(pad: true, child: Column(children: [for (final (n, x) in [('New regime', t.newRegime), ('Old regime', t.oldRegime)]) BarLine(n, v(x), [(x / most, x == best ? l.good : l.hue('grey'))])])),
-    Fold('Your figures', [
-      SaveField('Yearly salary before tax', t.salary, (x) => d.pref('taxSalary:$name', plain(x))),
-      SaveField('Deductions under the old regime', t.deductions, (x) => d.pref('taxDeductions:$name', plain(x)), error: 'Enter the total in rupees, such as 150000.'),
-      Note('Add up 80C (up to ₹1.5 lakh), health insurance, the rent allowance exemption and your own NPS. ${t.newIsBetter ? 'The old regime only wins if they come to more than about ${v(t.deductionsToSwitch)}. ' : ''}The new regime does not allow these, but your employer’s NPS payment counts in both.', line: 'What to add up'),
-    ]),
-    Fold('Investments and trading', right: '${v(t.onInvestments)} tax', [
-      Facts([for (final x in _kinds.entries) if (t.sumOf(x.key) != 0) Fact(x.value, _signed(t.sumOf(x.key) * 100), color: t.sumOf(x.key) < 0 ? l.bad : null), Fact('Tax these add, new regime', v(t.onInvestments))]),
-      if (end.compareTo(b.today) >= 0 && t.freeGains > 0) Note('You can still book about ${v(t.freeGains)} of gains on shares and equity funds held over a year without tax, until 31 March $next.', line: 'Gains you can still book tax-free'),
-    ]),
-    if (loss < 0)
-      Fold('F&O loss to carry forward', [
-        Txt('${str(last, 'year')} closed at ${v(loss)} in F&O.'),
-        const Note('A loss like this can reduce tax on later F&O profit for up to 8 years, but only if that year’s return was filed on time and reported it. Check that yours did.', line: 'What it is good for'),
-      ]),
-    Fold('Dates', [
-      Facts([
-        for (final (day, what, more) in [
-          ('$next-01-31', 'Rent and investment proofs', 'Many companies ask around January. Check yours.'),
-          ('$next-03-15', 'Last advance tax payment', 'If you owe over ₹10,000 beyond what your salary covers'),
-          (end, 'Year ends', 'Last day for old-regime investments and for booking gains'),
-          if (t.sumOf('fno') != 0 || b.foYears.isNotEmpty) ('$next-08-31', 'File your return, ITR-3', 'For F&O without an audit. Check nearer the time.') else ('$next-07-31', 'File your return', 'ITR-1 or ITR-2 for most salaried people. Check nearer the time.'),
-        ])
-          if (day.compareTo(b.today) >= 0) Fact(what, dayMon(day), detail: more),
-      ]),
-    ]),
-    if (missing.isNotEmpty) Fold('Not in this estimate', [for (final x in missing) Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Txt.quiet('$x'))]),
-    if (str(t.rules, 'checked_on').isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(4, 12, 4, 0), child: Txt.quiet('Tax rules checked on ${dayMonthYear(str(t.rules, 'checked_on'))}.')),
-  ];
+String _taxLine(Book b) {
+  final t = TaxYear.of(b), d = t.due;
+  return t.salary <= 0 ? 'An estimate for the year' : d != null ? 'Pay ${r0(d.amount * 100)} by ${dayMonth(d.day)}' : 'About ${r0(t.total * 100)} for the year';
 }

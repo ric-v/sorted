@@ -46,6 +46,7 @@ The app speaks English and Hindi. Everything else works everywhere: search, tagg
 - **Looks ahead to payday**: starts from each bank balance and takes off the bills, card bills, EMIs and usual daily spending it knows about. It warns two days before an account runs short and says which other account can spare the money. It never moves any.
 - **Goals**: an emergency fund, a trip, a loan that ends early. Each has the month in which it is done, and its share is one of your payday steps. "The next ₹10,000" shows what the money would do in the fund, the loan and investing. It promises no returns.
 - **Answers in search**: "petrol since june", "groceries october and november", "when did i last pay the electrician", "biggest in december", "enough for 5000 on friday". It is worked out on the device, without an AI model, and the questions are in English.
+- **Tax for the year**: what comes off your salary, what is left to pay yourself and by when, and whether the old or the new regime costs less. It compares what you have with the tax department's list (the AIS), and makes a tax pack for you or your accountant as PDF and Excel. For the old regime it makes rent receipts and one file with all proofs. Files are read on your device. Your PAN, your landlord's PAN and the files never go into `finance.json`, and Sorted does not file or pay anything.
 - **Plans**: safe to spend today, budget, payday steps, loans, investments and net worth, subscriptions, weekly summary, shared costs, F&O results and an Indian tax estimate. You can type in your take-home pay, limits, loans, what you own and your yearly salary.
 - **Dark or light**, as your phone is set. Setup also lets you keep it always dark or always light.
 - **Reminds** you of bills, budgets that are nearly used, and loose ends at the end of the day.
@@ -131,6 +132,7 @@ They use a made-up file from `tools/make_sample.py`, and made-up statements in `
 | --- | --- |
 | `lib/core/` | The rules: `parser.dart` reads one alert, `banks.dart` knows the banks, `tax_rules.dart` holds the tax rates, `ledger.dart` keeps payments, `finance_file.dart` reads and merges `finance.json`, `invest.dart` reads investment reports, `holdings.dart` puts them together, `tables.dart` opens Excel and CSV files, `statement.dart` finds the payments in a statement, `wording.dart` names their payees and `imports.dart` adds them, `missing.dart` finds payments that no alert told of, `typed.dart` reads a typed line or a screenshot |
 | `lib/book.dart`, `lib/tax.dart` | The sums behind Home and Plan |
+| `lib/core/ais.dart`, `lib/pack.dart` | Reads the AIS and the salary certificate, and makes the tax pack, proofs and receipts |
 | `lib/pages/`, `lib/sheets/`, `lib/shell.dart` | The screens |
 | `lib/device/` | What differs by platform: saving, and on Android the alerts and notifications |
 | `android/app/src/main/java/` | What only Android's own code can do: receive alerts and SMS, show notifications, open pickers. `Engine.java` starts the Dart side when one arrives, `Widget.java` and `Tile.java` are the widget and the Quick Settings button |

@@ -203,7 +203,7 @@ class _FormState extends State<_Form> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SheetTop('What ends?', above: 'Add a renewal'),
-          for (final g in lifeGroups) ...[
+          for (final g in lifeGroups.where((g) => lifeKinds.any((k) => k.group == g && k.ends))) ...[
             Padding(padding: const EdgeInsets.only(top: 16), child: Txt.quiet(g)),
             Pills(top: 8, [for (final x in lifeKinds) if (x.group == g && x.ends) Pill(x.name, () => setState(() => kind = x), icon: lifeLook(x, l).$1)]),
           ],

@@ -19,6 +19,7 @@ import '../core/transfers.dart' show settleOwn;
 import '../core/finance_file.dart' show StatementIndex;
 import '../core/typed.dart' show typed;
 import '../say.dart';
+import '../tax.dart' show taxNews;
 import '../words.dart' show rs, r0;
 import 'backup.dart';
 import 'device.dart';
@@ -275,7 +276,8 @@ class AndroidDevice extends LocalDevice {
   Future<void> _morning() async {
     if (!await _mayTell()) return;
     Notice? n;
-    await put((l) => n = morning(history, l, payments, _today, now: now), file: false);
+    final tax = wants(ledger, 'tax') ? taxNews(Book({..._forBook, 'now': now}, history)) : const <(String, String)>[];
+    await put((l) => n = morning(history, l, payments, _today, now: now, tax: tax), file: false);
     await _tell(n);
   }
 
@@ -440,6 +442,18 @@ class AndroidDevice extends LocalDevice {
     return _phone.invokeMethod('pick', ['copy', 'finance-copy-${dayAt(t.millisecondsSinceEpoch)}-${two(t.hour)}${two(t.minute)}.json', name]);
   }
 
+  Picked? _toSave;
+  Completer<bool>? _saved;
+
+  @override
+  Future<bool> saveFile(Picked f) async {
+    if (!(_saved?.isCompleted ?? true)) _saved!.complete(false);
+    _toSave = f;
+    final done = _saved = Completer<bool>();
+    await _phone.invokeMethod('pick', ['file', f.name, '']);
+    return done.future;
+  }
+
   /// A file was chosen. [which] is the earlier version to save, if any.
   Future<void> _picked(String kind, String at, String app, String refused, String which) async {
     switch (kind) {
@@ -473,6 +487,16 @@ class AndroidDevice extends LocalDevice {
           // It is reported as a file that cannot be read.
         }
         await takePapers(data ?? Uint8List(0));
+      case 'file':
+        final f = _toSave, done = _saved;
+        _toSave = null;
+        try {
+          if (f == null || at.isEmpty) throw StateError('nothing to save');
+          await _cloud.invokeMethod<void>('writeFile', [at, f.bytes, false]);
+          done?.complete(true);
+        } catch (_) {
+          if (!(done?.isCompleted ?? true)) done!.complete(false);
+        }
       case 'copy':
         try {
           await _cloud.invokeMethod<void>('writeFile', [at, utf8.encode((await copyOfAll(which))!), false]);

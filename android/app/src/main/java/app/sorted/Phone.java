@@ -173,7 +173,7 @@ final class Phone {
     }
     /** Opens a page in the browser. */
     private boolean openWeb(String at) {
-        if (!at.startsWith("https://github.com/")) return false;
+        if (!at.startsWith("https://github.com/") && !at.startsWith("https://www.incometax.gov.in/")) return false;
         try { c.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(at)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; } catch (RuntimeException e) { return false; }
     }
     /** Lets you choose an app to send a message with. */

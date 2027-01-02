@@ -114,7 +114,7 @@ class Files {
     for (final f in files) {
       final at = File('${dir.path}/${f.name}');
       await at.writeAsBytes(f.bytes, flush: true);
-      out.add(XFile(at.path, mimeType: f.name.endsWith('.pdf') ? 'application/pdf' : f.name.endsWith('.png') ? 'image/png' : 'image/jpeg'));
+      out.add(XFile(at.path, mimeType: mimeOf(f.name)));
     }
     if (Platform.isLinux) return false;
     return (await SharePlus.instance.share(ShareParams(files: out))).status != ShareResultStatus.unavailable;
@@ -147,3 +147,5 @@ class Files {
     }
   }
 }
+
+String mimeOf(String name) => switch (name.split('.').last.toLowerCase()) { 'pdf' => 'application/pdf', 'png' => 'image/png', 'webp' => 'image/webp', 'zip' => 'application/zip', 'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', _ => 'image/jpeg' };

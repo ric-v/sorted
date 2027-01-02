@@ -124,7 +124,7 @@ Notice evening(Ledger l, int now, [List<Gap> gaps = const []]) {
 
 /// One quiet note in the morning for everything there is to say: bills, last week on Mondays, and from the 7th a shared cost that has not come in.
 /// The weekly part and the shared cost are told once, which is kept in the ledger.
-Notice? morning(Json? hist, Ledger l, List<Payment> rows, String today, {int? now}) {
+Notice? morning(Json? hist, Ledger l, List<Payment> rows, String today, {int? now, List<(String, String)> tax = const []}) {
   bool first(String k, String v) {
     if (l.box('nudged')[k] == v) return false;
     l.box('nudged')[k] = v;
@@ -162,6 +162,13 @@ Notice? morning(Json? hist, Ledger l, List<Payment> rows, String today, {int? no
       page = 'ahead';
       title = 'An account runs short';
     }
+  }
+  final duties = [for (final (k, text) in tax) if (first('tax:$k', today)) text];
+  if (duties.isNotEmpty) {
+    news.insertAll(0, duties);
+    kinds++;
+    page = 'tax';
+    title = 'Tax';
   }
   if (wants(l, 'renew')) {
     final ends = renewalNews(l, today);
