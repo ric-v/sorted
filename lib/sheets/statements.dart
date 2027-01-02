@@ -342,7 +342,7 @@ class _StatementsState extends State<_Statements> {
           ? _check(context, f)
           : f.locked
           ? _lock(context, f)
-          : [SheetTop('This one did not work', above: f.name), const SizedBox(height: 12), Txt(f.wrong, size: 15), if (f.table) ...[const Note('If it is the right file, show Sorted which column has the date and which the amount.', line: 'It is the right file', inset: 4), Pills([Btn('Match the columns', () => _match(f), icon: Ico.list)])], Two(files.length > 1 ? Btn('Back', () => setState(_toList), wide: true) : Btn('Choose another', _more, wide: true), Btn(files.length > 1 ? 'Leave it out' : 'Close', () => _remove(f), wide: true))],
+          : [SheetTop('This one did not work', above: f.name), const SizedBox(height: 12), Txt(f.wrong, size: 15), if (f.table && f.wrong != tradebook.text) ...[const Note('If it is the right file, show Sorted which column has the date and which the amount.', line: 'It is the right file', inset: 4), Pills([Btn('Match the columns', () => _match(f), icon: Ico.list)])], Two(files.length > 1 ? Btn('Back', () => setState(_toList), wide: true) : Btn('Choose another', _more, wide: true), Btn(files.length > 1 ? 'Leave it out' : 'Close', () => _remove(f), wide: true))],
     );
   }
 

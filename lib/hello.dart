@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:math';
 
 import 'look.dart';
-import 'pages/home.dart' show homeRing;
+import 'pages/home.dart' show homeRing, todayRing;
 import 'ui.dart';
 
-/// The opening screen: a payment drops into the ring, gets its tick, and the ring grows into the one on Home.
+/// The opening screen: a payment drops into the ring, gets its tick, and the ring grows into the one on the first page.
 /// A tap goes straight in. While a finger rests on it, the logo leans towards the finger and waits.
 class Hello extends StatefulWidget {
   const Hello({super.key, required this.load, required this.done});
@@ -40,7 +40,7 @@ class _HelloState extends State<Hello> with TickerProviderStateMixin {
   Future<void> _leave({bool fast = false}) async {
     if (leaving || !ready) return;
     leaving = true;
-    final ring = homeRing.currentContext?.findRenderObject();
+    final ring = (todayRing.currentContext ?? homeRing.currentContext)?.findRenderObject();
     if (!fast && ring is RenderBox && ring.attached) to = ring.localToGlobal(Offset.zero) & ring.size;
     if (!context.still) await lift.animateTo(1, duration: Duration(milliseconds: to == null ? 220 : 560)).orCancel.catchError((_) {});
     widget.done();

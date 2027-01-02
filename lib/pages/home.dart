@@ -31,15 +31,15 @@ const _start = ['need', 'look', 'money', 'latest'];
   return (order: [...order, for (final k in _sections.keys) if (!order.contains(k)) k], on: [for (final k in list(s, 'on') ?? _start) if (_sections.containsKey(k)) '$k', if (had.isNotEmpty && !had.contains('money')) 'money']);
 }
 
-/// Where the ring is, for the opening logo to grow into.
-final homeRing = GlobalKey();
+/// Where the circle is on Today and in Money, for the opening logo to grow into.
+final todayRing = GlobalKey(), homeRing = GlobalKey();
 
 List<Widget> homePage(BuildContext context) {
-  final app = context.app, b = app.book, l = context.look, m = app.month, now = m == b.thisMonth, spent = b.spendingIn(m), sum = total(spent), by = Book.byCategory(spent), safe = now ? b.safe : null, show = _layout(b);
-  final limit = b.budget(m).fold(0, (t, r) => t + (r.limit ?? 0)), whole_ = [limit, sum, 1].reduce(max), top = by.take(5), rest = by.skip(5).fold(0, (t, x) => t + x.$2), late = b.late(m, 'the total will grow as statements come in.');
+  final app = context.app, b = app.book, l = context.look, m = app.month, now = m == b.thisMonth, spent = b.spendingIn(m), by = Book.byCategory(spent), safe = now ? b.safe : null, show = _layout(b);
+  final late = b.late(m, 'the total will grow as statements come in.');
   void category(String c) => c == noCategory ? app.go(Tab.review) : app.openList(Filter(show: Group.spending.name, category: c, month: m));
   final legend = [
-    for (final (c, v) in top.take(3)) _LegendButton(Dot(l.of(c)), shortName(c), k(v), () => category(c)),
+    for (final (c, v) in by.take(3)) _LegendButton(Dot(l.of(c)), shortName(c), k(v), () => category(c)),
     if (by.isNotEmpty) _LegendButton(null, 'All categories', null, () => openCategories(context, m)),
   ];
   Widget? section(String id) => switch (id) {
@@ -58,17 +58,41 @@ List<Widget> homePage(BuildContext context) {
   return [
     if (b.isNew) const Welcome(),
     MonthSteps(app, days: true),
-    Center(
+    MoneyRing(m, at: homeRing, onTap: () => safe != null ? openSafe(context) : openCategories(context, m)),
+    if (legend.isNotEmpty)
+      Padding(
+        padding: const EdgeInsets.fromLTRB(14, 16, 14, 0),
+        child: Column(children: [for (var i = 0; i < legend.length; i += 2) Row(children: [Expanded(child: legend[i]), const SizedBox(width: 24), Expanded(child: i + 1 < legend.length ? legend[i + 1] : const SizedBox())])]),
+      ),
+    if (late != null) Note(late, line: 'Some statements are still to come', inset: 4),
+    for (final id in show.order) if (show.on.contains(id)) ?section(id),
+    Link('Edit Home', () => openHomeEditor(context), middle: true),
+  ];
+}
+
+/// The month as a circle: the largest categories, and what is safe to spend in the middle.
+class MoneyRing extends StatelessWidget {
+  const MoneyRing(this.month, {super.key, required this.at, required this.onTap});
+  final String month;
+
+  /// Marks the circle itself, for the opening logo.
+  final GlobalKey at;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final b = context.app.book, l = context.look, spent = b.spendingIn(month), sum = total(spent), by = Book.byCategory(spent), safe = month == b.thisMonth ? b.safe : null;
+    final limit = b.budget(month).fold(0, (t, r) => t + (r.limit ?? 0)), most = [limit, sum, 1].reduce(max), rest = by.skip(5).fold(0, (t, x) => t + x.$2);
+    return Center(
       child: Padding(
         padding: const EdgeInsets.only(top: 10),
         child: Press(
-          onTap: () => safe != null ? openSafe(context) : openCategories(context, m),
+          onTap: onTap,
           scale: .98,
           radius: 200,
           child: LayoutBuilder(
             builder: (_, c) => Ring(
-              key: homeRing,
-              [for (final (n, v) in top) (l.of(n), v / whole_), (l.hue('grey'), rest / whole_)],
+              key: at,
+              [for (final (n, v) in by.take(5)) (l.of(n), v / most), (l.hue('grey'), rest / most)],
               size: min(276, c.maxWidth * .8),
               width: 13,
               child: Column(
@@ -83,16 +107,8 @@ List<Widget> homePage(BuildContext context) {
           ),
         ),
       ),
-    ),
-    if (legend.isNotEmpty)
-      Padding(
-        padding: const EdgeInsets.fromLTRB(14, 16, 14, 0),
-        child: Column(children: [for (var i = 0; i < legend.length; i += 2) Row(children: [Expanded(child: legend[i]), const SizedBox(width: 24), Expanded(child: i + 1 < legend.length ? legend[i + 1] : const SizedBox())])]),
-      ),
-    if (late != null) Note(late, line: 'Some statements are still to come', inset: 4),
-    for (final id in show.order) if (show.on.contains(id)) ?section(id),
-    Link('Edit Home', () => openHomeEditor(context), middle: true),
-  ];
+    );
+  }
 }
 
 class _LegendButton extends StatelessWidget {

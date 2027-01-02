@@ -3,7 +3,6 @@ import 'dart:math';
 import '../ui.dart';
 
 import '../app.dart';
-import '../book.dart' show total;
 import '../core/json.dart' show daysBetween;
 import '../core/renewals.dart';
 import '../icons.dart';
@@ -13,8 +12,9 @@ import '../sheets/renewal.dart';
 import '../words.dart';
 import 'home.dart';
 import 'life_look.dart';
+import 'year.dart';
 
-/// One look at the whole day: what needs you, what ends soon, and what is safe to spend.
+/// One look at the whole day: what is safe to spend, the year so far, what needs you, and what ends soon.
 List<Widget> todayPage(BuildContext context) {
   final app = context.app, b = app.book, money = app.shows(Part.money), renewals = app.shows(Part.renewals), documents = app.shows(Part.documents);
   final ends = renewals ? b.ending : const <Renewal>[], other = money && !b.isNew ? moneyNeeds(context) : const <Widget>[], count = ends.length + other.length;
@@ -23,21 +23,31 @@ List<Widget> todayPage(BuildContext context) {
     for (final (i, r) in ends.take(shown).indexed) RenewalLine(r, more: i == shown - 1 ? ends.length - shown : 0),
     ...other.take(3 - shown),
   ];
+  final ring = money && !b.isNew, date = '${weekdayName(b.today)}, ${dayMonth(b.today)}';
   return [
+    if (ring) ...[
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Txt.quiet(date, size: 15)),
+      MoneyRing(b.thisMonth, at: todayRing, onTap: () {
+        app.showMonth(b.thisMonth);
+        app.go(Tab.home);
+      }),
+      const SizedBox(height: 10),
+      const YearView(),
+      const SizedBox(height: 22),
+    ],
     Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Txt.quiet('${weekdayName(b.today)}, ${dayMonth(b.today)}', size: 15),
-          const SizedBox(height: 3),
+          if (!ring) ...[Txt.quiet(date, size: 15), const SizedBox(height: 3)],
           Heading(switch (count) { 0 => 'Nothing needs you today', 1 => 'One thing needs you', 2 => 'Two things need you', 3 => 'Three things need you', _ => '$count things need you' }),
         ],
       ),
     ),
-    if (renewals && b.renewals.isNotEmpty) const Horizon(),
     if (lines.isNotEmpty) Panel(child: Column(children: lines)),
-    if (money) const _Money(),
+    if (money && !ring) Panel(child: Line(lead: Badge(Ico.wallet, context.look.good), title: 'Sort your money', detail: 'Payments can add themselves', onTap: () => app.go(Tab.home))),
+    if (renewals && b.renewals.isNotEmpty) const Horizon(),
     if (renewals && b.renewals.isEmpty)
       Panel(
         pad: true,
@@ -86,40 +96,6 @@ class RenewalLine extends StatelessWidget {
 
 /// "Ends 9 January", with the year when it is not near.
 String endText(Renewal r) => '${r.days < 0 ? 'Ended' : 'Ends'} ${r.days > 330 || r.days < -300 ? dayMonthYear(r.due) : dayMonth(r.due)}';
-
-class _Money extends StatelessWidget {
-  const _Money();
-  @override
-  Widget build(BuildContext context) {
-    final app = context.app, b = app.book, l = context.look, safe = b.safe;
-    if (b.isNew) return Panel(child: Line(lead: Badge(Ico.wallet, l.good), title: 'Sort your money', detail: 'Payments can add themselves', onTap: () => app.go(Tab.home)));
-    final share = safe == null || safe.day <= 0 ? 0.0 : (safe.now / safe.day).clamp(0.0, 1.0);
-    return Panel(
-      child: InkWell(
-        onTap: () => app.go(Tab.home),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
-          child: Row(
-            children: [
-              safe == null ? Badge(Ico.wallet, l.primary, size: 50) : Ring([(safe.now < 0 ? l.bad : l.hue('teal'), share)], size: 52, width: 24),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Txt.quiet(safe == null ? 'Spent this month' : 'Safe to spend today'),
-                    FittedBox(fit: BoxFit.scaleDown, child: Txt(r0(safe == null ? total(b.spendingIn(b.thisMonth)) : max(0, safe.now)), size: 24, weight: 600, height: 1.25, spacing: -.02)),
-                  ],
-                ),
-              ),
-              Sign(Ico.right, size: 16, color: l.quiet),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 /// The next 90 days as a line, with what ends on it.
 class Horizon extends StatelessWidget {

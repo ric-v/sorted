@@ -2058,4 +2058,6 @@ const hindi = {
   '{n} rows taken out': '{} पंक्तियाँ हटाई गईं',
   '1 row taken out': '1 पंक्ति हटाई गई',
   'This is a tradebook. It lists each time you bought and sold, not what you own now, so nothing is added. For what you own, choose your broker’s Holdings report. For your results, also in futures and options, choose Profit and loss or Tax P&L.': 'यह ट्रेडबुक है। इसमें हर ख़रीद और बिक्री है, यह नहीं कि अभी आपके पास क्या है, इसलिए कुछ नहीं जोड़ा गया। आपके पास जो है, उसके लिए ब्रोकर की होल्डिंग्स रिपोर्ट चुनें। नतीजों के लिए, फ़्यूचर्स और ऑप्शंस के भी, प्रॉफ़िट एंड लॉस या टैक्स P&L चुनें।',
+  'tap to correct': 'ठीक करने के लिए टैप करें',
+  'Something ends': 'कुछ ख़त्म होता है',
 };

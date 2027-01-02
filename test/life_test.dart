@@ -192,6 +192,17 @@ void main() {
     expect(app.book.papers, isEmpty);
   });
 
+  testWidgets('the year on Today opens a month', (t) async {
+    final d = FakeDevice.full(), app = await start(t, d, tab: Tab.today), year = app.book.thisMonth.substring(0, 4);
+    expect(find.text(year), findsWidgets);
+    await tap(t, find.bySemanticsLabel(RegExp('^March $year')));
+    expect((app.tab, app.month), (Tab.home, '$year-03'));
+    app.go(Tab.today);
+    await settle(t);
+    await tap(t, find.text('Safe to spend today'));
+    expect((app.tab, app.month), (Tab.home, app.book.thisMonth));
+  });
+
   testWidgets('parts go and come back as they were', (t) async {
     final d = FakeDevice.full(), app = await start(t, d, tab: Tab.setup);
     await shot(t, 'life-setup');

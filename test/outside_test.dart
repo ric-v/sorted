@@ -113,6 +113,16 @@ void main() {
     await t.pump(const Duration(seconds: 9));
   });
 
+  testWidgets('correcting a balance from Net worth', (t) async {
+    final app = await start(t, FakeDevice(phone: true)), a = app.book.worth.banks.first.$1;
+    app.goPlan(Plan.wealth);
+    await t.pumpAndSettle();
+    await tap(t, 'Bank balances');
+    await shot(t, 'balances');
+    await tap(t, a);
+    expect(find.text('What is in it now?'), findsOne);
+  });
+
   testWidgets('trades that were taken for holdings are offered to be taken out', (t) async {
     final d = FakeDevice(phone: true), f = jsonDecode(d.text!) as Json;
     f['holdings'] = [for (final n in ['A', 'B', 'C']) {'group': 'Indian shares and ETFs (Zerodha)', 'name': n, 'units': 10, 'latest_price': 90000, 'invested': 900000, 'cost_known': false, 'value': 900000, 'asset': 'indian_equity', 'as_of': '2026-12-26', 'source': 'Zerodha'}];

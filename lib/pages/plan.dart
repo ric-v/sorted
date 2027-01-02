@@ -9,6 +9,8 @@ import '../core/json.dart';
 import '../icons.dart';
 import '../look.dart';
 import '../parts.dart';
+import '../sheets/banks.dart' show openBalance;
+import '../marks.dart';
 import '../sheets/others.dart';
 import '../sheets/things.dart';
 import '../sheets/own.dart';
@@ -343,7 +345,7 @@ List<Widget> _wealth(BuildContext context) {
           return Strip(names: 10, [('Funds', l.primary, funds), ('US', l.violet, us), ('India', l.hue('teal'), india), ('Retirement', l.hue('green'), later), ('Deposits', l.hue('cyan'), own(depositGroup)), ('Gold', l.hue('amber'), gold), ('Crypto', l.hue('indigo'), coins), ('Banks', l.hue('sand'), w.inBanks), ('Property', l.hue('grey'), own(thingGroup)), ('Other', l.hue('mauve'), max(0, other))]);
         }(),
       ),
-    if (w.banks.isNotEmpty) Fold('Bank balances', right: r0(w.inBanks), [Facts([for (final (n, v, at) in w.banks) Fact(n, r0(v), detail: 'on ${dayMon(dayAt(at))}')])]),
+    if (w.banks.isNotEmpty) Fold('Bank balances', right: r0(w.inBanks), pad: false, [for (final (n, v, at) in w.banks) Line(lead: BankMark(n), title: n, detail: 'on ${dayMon(dayAt(at))}${n == 'Cash' ? '' : ' · tap to correct'}', value: r0(v), onTap: n == 'Cash' ? null : () => openBalance(context, n))]),
     if (owed > 0)
       Fold('What you owe', right: r0(owed), [
         Facts([if (w.loan > 0) Fact(b.loans.length > 1 ? 'Loans' : _loanName(b), r0(w.loan)), for (final x in b.cardDues.entries) if (x.value != 0) Fact(x.key, r0(x.value), detail: 'Last bill, not paid yet')]),
