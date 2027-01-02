@@ -374,6 +374,15 @@ typedef _Table = ({Map<_Is, int> at, List<int> more, List<int> charges, String a
 final _telling = _p(r'term|intra|f&o|fno|future|option|commodit|mutual|\bmf\b|fund|equity|stock|share|\betf|reali|currency|debt|bond|holding|specul');
 final _dollar = _p(r'\$|\busd\b'), _coin = _p(r'\bcrypto|\bcoins?\b(?! *(?:by|zerodha))|\btokens?\b|\bvda\b|virtual digital'), _exchanges = const {'CoinDCX', 'CoinSwitch', 'WazirX', 'ZebPay', 'Mudrex', 'KoinX', 'Binance', 'Delta Exchange'};
 
+/// The side, the time and the number of a trade: a table with two of them lists what was bought and sold, not what is owned.
+final _tradeColumns = [
+  _p(r'^((trade|transaction|txn|order) ?type|(buy|b) ?/ ?(sell|s)|side|action|transaction|buy or sell)$'),
+  _p(r'^(trade|transaction|txn|order|execution) ?(execution )?(date|time|day)( and time|time)?$|^order execution time$'),
+  _p(r'^(trade|order|transaction|txn|exchange order|settlement) ?(id|no\.?|number|ref(erence)?( no\.?)?)$'),
+];
+bool _tradeList(List<String> head) => _tradeColumns.where((p) => head.any((c) => p.hasMatch(c.replaceAll(RegExp(r'[\s_]+'), ' ').trim()))).length > 1;
+const tradebook = StatementProblem('This is a tradebook. It lists each time you bought and sold, not what you own now, so nothing is added. For what you own, choose your broker’s Holdings report. For your results, also in futures and options, choose Profit and loss or Tax P&L.');
+
 /// Reads holdings or profits from the rows of a file. Null when it has neither, such as a bank statement.
 Report? fromRows(List<List<String>> cells, String today, {String file = ''}) {
   if (cells.any((r) => r.firstOrNull == sheetMark && r[1] == 'LTCG')) {
@@ -383,6 +392,7 @@ Report? fromRows(List<List<String>> cells, String today, {String file = ''}) {
   final tables = <_Table>[], notes = <List<String>>[];
   var sheet = '', section = <String>[], head = <String>[], dollars = false, coins = false;
   _Table? on;
+  var traded = false;
   for (final r in cells) {
     final full = [for (final c in r) if (c.isNotEmpty) c];
     if (r.firstOrNull == sheetMark) {
@@ -394,6 +404,11 @@ Report? fromRows(List<List<String>> cells, String today, {String file = ''}) {
     final roles = r.map(_role).toList(), has = roles.toSet();
     final owns = has.contains(_Is.units) && (has.contains(_Is.average) || has.contains(_Is.invested) || has.contains(_Is.price) || has.contains(_Is.buy) || has.contains(_Is.value)) && (has.contains(_Is.value) || has.contains(_Is.price) || has.contains(_Is.invested));
     final sold = has.contains(_Is.profit) && (has.contains(_Is.sell) || has.contains(_Is.sellDay)) || has.contains(_Is.sell) && has.contains(_Is.buy) || has.contains(_Is.short) && (has.contains(_Is.long) || has.contains(_Is.longPlain));
+    if (has.contains(_Is.units) && !sold && !has.contains(_Is.value) && _tradeList(full)) {
+      traded = true;
+      on = null;
+      continue;
+    }
     if ((has.contains(_Is.name) || has.contains(_Is.isin)) && (owns || sold) && full.every((c) => numberIn(c) == null)) {
       final at = <_Is, int>{};
       for (final (i, x) in roles.indexed) {
@@ -426,7 +441,7 @@ Report? fromRows(List<List<String>> cells, String today, {String file = ''}) {
       dollars = dollars || full.any((c) => c == 'USD' || c.startsWith(r'$'));
     }
   }
-  if (tables.isEmpty) return null;
+  if (tables.isEmpty) return traded ? throw tradebook : null;
   final said = notes.map((n) => n.join(' ')).join('\n'), titles = tables.map((t) => t.about).join(' ');
   final source = _broker(file.replaceAll(RegExp('[_-]'), ' ')) ?? _broker(said) ?? _broker(titles) ?? cells.expand((r) => r).where((c) => c.length < 18).map((c) => _brokers.where((b) => b.$2.stringMatch(c) == c).firstOrNull?.$1).nonNulls.firstOrNull ?? _broker(cells.where((r) => r.map(_role).toSet().length > 4).map((r) => r.join(' ')).take(6).join(' ')) ?? (tables.any(_isKite) ? 'Zerodha' : '');
   bool sold(_Table t) => t.at.containsKey(_Is.sell) || t.at.containsKey(_Is.sellDay) || t.at.containsKey(_Is.short) || t.at.containsKey(_Is.profit) && t.at.containsKey(_Is.buy);

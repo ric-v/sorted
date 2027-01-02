@@ -559,6 +559,16 @@ class LocalDevice extends Device with Papers, Backup {
   }
 
   @override
+  Future<Import?> dropTrades() async {
+    final file = await Files.read('finance.json');
+    if (file == null) return null;
+    final x = withoutTrades(file, now);
+    if (!await load(x.part)) return null;
+    queue();
+    return x;
+  }
+
+  @override
   Future<bool> undoStatement(Import r) async {
     final done = await load(undoAt(r, now));
     if (done) queue();

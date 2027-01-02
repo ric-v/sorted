@@ -4,6 +4,7 @@ import '../app.dart';
 import '../book.dart';
 import '../core/own_things.dart';
 import '../core/fund_values.dart' show coinsIn, fundsIn;
+import '../core/holdings.dart' show tradesOf;
 import '../core/json.dart';
 import '../icons.dart';
 import '../look.dart';
@@ -330,6 +331,7 @@ List<Widget> _wealth(BuildContext context) {
     _Hero(w.missing.isNotEmpty ? 'Net worth, incomplete' : 'Net worth', w.net, color: w.net < 0 ? l.bad : null, [
       Wells([('Investments', r0(w.invested + w.saved), null), ('Other assets', w.banks.isNotEmpty || w.own.isNotEmpty ? r0(w.inBanks + w.things - w.saved) : 'Not known', null), ('Owed', r0(owed), null)]),
     ]),
+    if (tradesOf(b.section('holdings')) case final from when from.isNotEmpty) _trades(context, from),
     if (w.missing.isNotEmpty) Note('Not known yet: ${w.missing.join(', ')}. Bank balances fill in as alerts mention them. Owed is the loan and unpaid card bills.', line: 'Some balances are missing', inset: 4),
     if (w.invested + w.inBanks + w.things > 0)
       Panel(
@@ -421,6 +423,28 @@ String _about(Book b, Owned x) => x.estimate
     : x.day.isEmpty ? '' : 'on ${dayMon(x.day)}';
 
 /// Things that your payments speak of. One tap adds them, with what you paid in.
+/// A tradebook that an older version added as if each trade was something you own.
+Widget _trades(BuildContext context, Set<String> from) {
+  final app = context.app, l = context.look, sum = app.book.holdings.where((h) => from.contains(h['source']) && const {'indian_equity', 'mutual_fund', ''}.contains(str(h, 'asset'))).fold(0, (t, h) => t + (real(h, 'value') * 100).round());
+  return Panel(
+    pad: true,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(children: [Badge(Ico.alert, l.warn), const SizedBox(width: 13), Expanded(child: Txt('${r0(sum)} here are trades, not what you own', size: 17, weight: 600))]),
+        const SizedBox(height: 8),
+        const Txt.quiet('A tradebook lists each time you bought or sold. It was added as if you still had all of it. Take it out, then add the Holdings report of your broker.', size: 15),
+        Pills([
+          Btn('Take them out', () async {
+            final x = await app.device.dropTrades();
+            app.tell(x == null ? 'It could not be saved' : '${many(x.added, 'row')} taken out', x == null ? null : () async => app.device.undoStatement(x));
+          }, primary: true),
+        ]),
+      ],
+    ),
+  );
+}
+
 Widget _hints(BuildContext context) {
   final b = context.app.book, d = context.app.device, l = context.look;
   return Panel(

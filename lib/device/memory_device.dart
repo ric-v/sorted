@@ -135,6 +135,13 @@ class MemoryDevice extends Device {
   }
 
   @override
+  Future<Import?> dropTrades() async {
+    final x = withoutTrades(text!, now);
+    put(() => take(mergeFile(text!, x.part, ledger, now) ?? text!));
+    return x;
+  }
+
+  @override
   Future<bool> undoStatement(Import r) async => put(() => take(mergeFile(text!, undoAt(r, now), ledger, now) ?? text!));
   @override
   Future<void> chooseFile({bool make = false}) async {}

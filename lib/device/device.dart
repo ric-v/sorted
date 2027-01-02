@@ -83,6 +83,8 @@ abstract class Device extends ChangeNotifier {
   Future<List<Picked>> pickStatements();
 
   /// Adds the payments of a statement to an account. Null when it could not be saved.
+  /// Takes out holdings that are really a list of trades.
+  Future<Import?> dropTrades();
   Future<Import?> addStatement(Statement s, String account, bool card);
 
   /// Adds what an investment report says. [source] is whose report it is, and [year] the financial year when it does not say so.

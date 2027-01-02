@@ -34,6 +34,40 @@ Import investOf(String file, Report r, String source, int now, {String year = ''
   );
 }
 
+/// Whose holdings are really a list of trades: older versions took each trade of a tradebook for something you still own. Such rows have a price, but nothing about what you paid, which every report of a broker's holdings tells.
+Set<String> tradesOf(Iterable<Json> holdings) {
+  final by = <String, List<Json>>{};
+  for (final h in holdings) {
+    final s = str(h, 'source');
+    if (brokers.contains(s) && const {shares, funds, ''}.contains(str(h, 'asset'))) (by[s] ??= []).add(h);
+  }
+  return {for (final x in by.entries) if (x.value.length > 2 && x.value.every((h) => h['cost_known'] == false && h['latest_price'] != null && real(h, 'units') > 0)) x.key};
+}
+
+/// Takes those out. What an earlier report said about the same kinds comes back, as far as the file remembers it.
+Import withoutTrades(String file, int now) {
+  final f = jsonDecode(file) as Json, was = {for (final k in investSections) k: f[k]}, before = holdingsDay(f), all = (list(f, 'holdings') ?? const []).cast<Json>(), from = tradesOf(all);
+  bool wrong(Json h) => from.contains(h['source']) && const {shares, funds, ''}.contains(str(h, 'asset'));
+  final gone = all.where(wrong).toList(), kept = [for (final h in all) if (!wrong(h)) copyOf(h)], days = {for (final h in gone) '${h['as_of']} ${h['source']}'};
+  final hist = [for (final h in (list(f, 'holdings_history') ?? const []).cast<Json>()) if (!days.contains('${h['date']} ${h['source']}')) h];
+  for (final s in from) {
+    for (final a in {for (final h in gone) if (h['source'] == s && str(h, 'asset').isNotEmpty) str(h, 'asset')}) {
+      final mine = [for (final h in hist) if (h['asset'] == a && (h['source'] == s || str(h, 'source').isEmpty)) h], day = mine.fold('', (d, h) => str(h, 'date').compareTo(d) > 0 ? str(h, 'date') : d);
+      for (final h in mine.where((h) => h['date'] == day)) {
+        if (kept.any((k) => k['asset'] == a && k['name'] == h['name'])) continue;
+        kept.add({'group': '${groupNames[a]} ($s)', 'name': h['name'], 'type': a == funds ? 'Mutual fund' : 'Share', if (real(h, 'units') > 0) 'units': h['units'], 'invested': h['invested'], 'value': h['value'], 'asset': a, if (str(h, 'isin').isNotEmpty) 'isin': h['isin'], 'as_of': day, 'source': s});
+      }
+    }
+  }
+  f
+    ..['holdings'] = _settle(kept)
+    ..['holdings_history'] = hist
+    ..['holdings_as_of'] = {for (final h in kept) if (str(h, 'as_of').isNotEmpty) str(h, 'group'): str(h, 'as_of')}.entries.map((x) => '${x.key}: ${x.value}').join('; ');
+  Json part(Json sections, int at) => {'format': 'personal-finance', 'version': 1, 'part': true, 'updated_at': iso(at), 'accounts': <dynamic>[], 'categories': <dynamic>[], 'transactions': <dynamic>[], 'sections': sections};
+  const touched = ['holdings', 'holdings_as_of', 'holdings_history'];
+  return (part: jsonEncode(part({for (final k in touched) k: f[k], 'holdings_day': holdingsDay(f)}, now)), undo: jsonEncode(part({for (final k in touched) k: was[k], 'holdings_day': before}, now + 1000)), added: gone.length, known: 0, pay: 0);
+}
+
 void _own(Json f, Report r, List<Holding> held, String source) {
   final old = (list(f, 'holdings') ?? const []).cast<Json>(), assets = {for (final h in held) _slot(source, h.asset, h.name)}, codes = {for (final h in held) h.isin}..remove('');
   bool goes(Json h) {

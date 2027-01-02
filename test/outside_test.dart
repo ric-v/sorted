@@ -112,4 +112,22 @@ void main() {
     expect(find.text('You entered this one'), findsOne);
     await t.pump(const Duration(seconds: 9));
   });
+
+  testWidgets('trades that were taken for holdings are offered to be taken out', (t) async {
+    final d = FakeDevice(phone: true), f = jsonDecode(d.text!) as Json;
+    f['holdings'] = [for (final n in ['A', 'B', 'C']) {'group': 'Indian shares and ETFs (Zerodha)', 'name': n, 'units': 10, 'latest_price': 90000, 'invested': 900000, 'cost_known': false, 'value': 900000, 'asset': 'indian_equity', 'as_of': '2026-12-26', 'source': 'Zerodha'}];
+    d.take(jsonEncode(f));
+    final app = await start(t, d);
+    app.goPlan(Plan.wealth);
+    await t.pumpAndSettle();
+    expect(find.text('₹27,00,000 here are trades, not what you own'), findsOne);
+    await shot(t, 'trades');
+    await tap(t, 'Take them out');
+    expect(find.textContaining('here are trades'), findsNothing);
+    expect(app.book.holdings.where((h) => h['value'] == 900000), isEmpty);
+    await t.tap(find.text('Undo').last);
+    await t.pumpAndSettle();
+    expect(find.textContaining('here are trades'), findsOne);
+    await t.pump(const Duration(seconds: 9));
+  });
 }

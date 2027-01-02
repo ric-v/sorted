@@ -192,7 +192,7 @@ String batteryIn(String maker) => RegExp('xiaomi|redmi|poco|oppo|realme|oneplus'
 /// What the app reads and keeps, in short. The full text is docs/privacy.md.
 List<(String, String)> privacy(bool phone) => [
   if (phone) ('What it reads', 'Bank SMS, once you turn that on: only messages from banks and the provident fund (EPFO) are opened. When a sender may be a bank that Sorted does not know, it asks you first. Alerts of the apps you switch on, once you allow notification access. Both also while Sorted is closed.'),
-  ('What it keeps', 'Payments, bills and balances, with the message text. Login codes are dropped. Statements and their passwords are not kept. The documents you add stay on this device, and so do their numbers.'),
+  ('What it keeps', 'Payments, bills and balances, with the message text. Login codes are dropped. Statements and their passwords are not kept. The documents you add stay on this device, and so do their numbers. They are in a backup only if you make one, and a backup opens only with your password.'),
   ('Where it is', 'On this device, and in the finance.json you save elsewhere, such as in your Google Drive. Documents are not in that file. If you want, a copy of them goes to a place you choose.'),
   ('Who gets it', phone ? 'Nobody. Nothing is uploaded, and there is no account, no ads and no tracking. Sorted goes online only to load prices, if you ask it to.' : 'Nobody. Nothing is uploaded, and there is no account, no ads and no tracking.'),
   ('How to delete it', phone ? 'Uninstall Sorted, and delete finance.json and the copy of your documents where you saved them.' : 'Remove Sorted and its data, and delete finance.json and the copy of your documents where you saved them.'),

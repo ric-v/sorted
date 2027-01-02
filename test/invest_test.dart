@@ -513,4 +513,37 @@ SR. NO.   INFORMATION CODE    INFORMATION DESCRIPTION             INFORMATION SO
       expect(((jsonDecode(mergeFile(jsonEncode(newer), mine, Ledger(), clock) ?? jsonEncode(newer)) as Json)['holdings'] as List).length, 1);
     });
   });
+
+  group('a tradebook is not what you own', () {
+    const equity = 'Symbol,ISIN,Trade Date,Exchange,Segment,Series,Trade Type,Auction,Quantity,Price,Trade ID,Order ID,Order Execution Time\n'
+        'RIVER,INE111A01014,2026-04-21,NSE,EQ,EQ,buy,false,100,2500,1,11,2026-04-21T11:52:22\nRIVER,INE111A01014,2026-04-22,NSE,EQ,EQ,sell,false,100,2510,2,12,2026-04-22T11:52:22\nHILLFIN,INE222B01019,2026-04-25,NSE,EQ,EQ,buy,false,50,200,3,13,2026-04-25T09:15:42\n';
+    const futures = 'symbol,isin,trade_date,exchange,segment,series,trade_type,auction,quantity,price,trade_id,order_id,order_execution_time,expiry_date\nRIVER26APRFUT,,2026-04-01,NSE,FO,,sell,false,300.000000,2284.550000,1,11,2026-04-01T09:39:41,2026-04-24\n';
+    test('Zerodha, shares and F&O', () {
+      for (final s in [equity, futures]) {
+        expect(() => table(s, file: 'tradebook-AB1234-EQ.csv'), throwsA(tradebook));
+      }
+    });
+    test('another broker', () => expect(() => table('Scrip Name,Order Date,Buy/Sell,Qty,Rate,Price,Trade No\nRiverside,01-04-2026,B,10,2500,2500,77\n'), throwsA(tradebook)));
+    test('holdings stay holdings', () => expect(own(table('Symbol,ISIN,Quantity Available,Average Price,Previous Closing Price\nRIVER,INE111A01014,10,2000,2500\n')), [('RIVER', shares, 10.0, 20000.0, 25000.0)]));
+    test('one that was added comes out again, and the earlier report comes back', () {
+      Json row(String n, String a, double v, {bool cost = false}) => {'group': 'x (Zerodha)', 'name': n, 'units': 10, 'latest_price': v / 10, 'invested': v, if (!cost) 'cost_known': false, 'value': v, 'asset': a, 'as_of': '2026-12-27', 'source': 'Zerodha'};
+      final wrong = [row('A', shares, 900000), row('B', shares, 800000), row('C', funds, 700000)], us = {...row('D', usShares, 5000), 'value': 5000, 'source': 'INDmoney'};
+      final f = {
+        'format': 'personal-finance', 'version': 1, 'transactions': <dynamic>[], 'accounts': <dynamic>[], 'categories': <dynamic>[],
+        'holdings': [...wrong, us],
+        'holdings_history': [
+          {'date': '2026-11-30', 'asset': shares, 'name': 'A', 'invested': 1000, 'value': 1200},
+          for (final h in wrong) {'date': '2026-12-27', 'asset': h['asset'], 'name': h['name'], 'invested': h['value'], 'value': h['value'], 'source': 'Zerodha'},
+        ],
+      };
+      expect(tradesOf((f['holdings'] as List).cast<Json>()), {'Zerodha'});
+      final x = withoutTrades(jsonEncode(f), 1798000000000), s = (jsonDecode(x.part) as Json)['sections'] as Json, left = (s['holdings'] as List).cast<Json>();
+      expect(x.added, 3);
+      expect([for (final h in left) (h['name'], h['value'], h['as_of'])], [('D', 5000, '2026-12-27'), ('A', 1200, '2026-11-30')]);
+      expect(s['holdings_history'], hasLength(1));
+      expect(tradesOf(left), isEmpty);
+      expect(((jsonDecode(x.undo) as Json)['sections'] as Json)['holdings'], hasLength(4));
+      expect(tradesOf([for (final h in wrong) {...h}..remove('cost_known')]), isEmpty, reason: 'a report that says what was paid is none');
+    });
+  });
 }
