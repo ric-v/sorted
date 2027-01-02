@@ -61,6 +61,21 @@ class PartSwitches extends StatelessWidget {
   }
 }
 
+/// The colours and the language.
+class _Looks extends StatelessWidget {
+  const _Looks();
+  @override
+  Widget build(BuildContext context) {
+    final app = context.app;
+    return Panel(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Column(children: [
+      SizedBox(height: 56, child: Row(children: [const Expanded(child: Txt('Colours')), Choose(label: 'Colours', value: app.skin.name, start: Skin.phone.name, options: [for (final x in Skin.values) (x.name, skinName(app, x))], set: (x) => app.setSkin(Skin.values.byName(x)))])),
+      const SizedBox(height: 56, child: Row(children: [Expanded(child: Txt('Language')), ChooseLanguage()])),
+    ])));
+  }
+}
+
+String skinName(App app, Skin x) => switch (x) { Skin.phone => app.device.captures ? 'Follow the phone' : 'Follow this device', Skin.dark => 'Dark', Skin.light => 'Light' };
+
 List<Widget> setupPage(BuildContext context) {
   final app = context.app, b = app.book, added = [for (final c in b.allCategories) if (!builtIn.contains(c) && !isFamily(c)) c];
   return [
@@ -68,7 +83,7 @@ List<Widget> setupPage(BuildContext context) {
     const PartSwitches(),
     if (app.sample) ...[
       Panel(pad: true, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Txt('You are looking at sample data', size: 19, weight: 600), const Txt.quiet('Try anything. Nothing here is kept, and nothing of yours is changed.', size: 15), Pills([Btn('Use my own', app.leaveSample, primary: true)])])),
-      Panel(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Column(children: [SwitchLine('Dark look', app.dark, app.setDark), const SizedBox(height: 56, child: Row(children: [Expanded(child: Txt('Language')), ChooseLanguage()]))]))),
+      const _Looks(),
     ] else ...[
     if (b.isNew) const Welcome(),
     if (!b.isNew && b.through.isEmpty) const StatementsPanel(),
@@ -97,7 +112,7 @@ List<Widget> setupPage(BuildContext context) {
     Fold('Privacy', [
       for (final (q, a) in privacy(app.device.captures)) ...[Txt(q, weight: 550), Txt.quiet(a), const SizedBox(height: 10)],
     ]),
-    Panel(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Column(children: [SwitchLine('Dark look', app.dark, app.setDark), const SizedBox(height: 56, child: Row(children: [Expanded(child: Txt('Language')), ChooseLanguage()]))]))),
+    const _Looks(),
     ],
   ];
 }

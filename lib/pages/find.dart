@@ -44,7 +44,8 @@ List<_Page> _pages(BuildContext c) {
     if (app.shows(Part.documents)) ('Documents', 'aadhaar pan passport licence policy bill photo scan id copy backup', Ico.doc, () => app.go(Tab.documents)),
     if (app.shows(Part.money)) ..._moneyPages(c, setup),
     ('Setup', app.device.captures ? 'permission apps to read sms battery switch parts' : 'settings switch parts', Ico.gear, () => app.go(Tab.setup)),
-    (app.dark ? 'Light look' : 'Dark look', 'theme colours mode', Ico.sun, () => app.setDark(!app.dark)),
+    (app.dark ? 'Light look' : 'Dark look', 'theme colours mode', Ico.sun, () => app.setSkin(app.dark ? Skin.light : Skin.dark)),
+    if (app.skin != Skin.phone) (app.device.captures ? 'Colours follow the phone' : 'Colours follow this device', 'theme dark light look mode auto automatic system', Ico.sun, () => app.setSkin(Skin.phone)),
   ];
 }
 

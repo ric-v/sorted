@@ -61,6 +61,14 @@ final class Phone {
     /** The settings file has the name the first versions gave it. */
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("MainActivity", 0); }
 
+    /** Whether the opening screen is light: as chosen, or as the phone is. */
+    static boolean light(Context c) {
+        if (!follows(c)) return "light".equals(prefs(c).getString("note.mode", "light"));
+        return (c.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) != android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    static boolean follows(Context c) { String v = prefs(c).getString("note.mode", null); return v == null ? !prefs(c).getBoolean("light", false) : v.equals("phone"); }
+
     /** Small things the screens keep. Before there was a note about the look, only the opening screen knew it. */
     private String note(String k) { String v = prefs(c).getString("note." + k, null); return v == null && k.equals("mode") && prefs(c).getBoolean("light", false) ? "light" : v; }
 

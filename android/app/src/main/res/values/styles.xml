@@ -1,11 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <style name="App" parent="@android:style/Theme.Material.NoActionBar">
+  <!-- Follows the phone: dark in values-night. -->
+  <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:windowBackground">@color/bgLight</item>
+    <item name="android:statusBarColor">@color/bgLight</item>
+    <item name="android:navigationBarColor">#FFFFFF</item>
+  </style>
+  <style name="Dark" parent="@android:style/Theme.Material.NoActionBar">
     <item name="android:windowBackground">@color/bg</item>
     <item name="android:statusBarColor">@color/bg</item>
     <item name="android:navigationBarColor">#1C1F27</item>
   </style>
-  <!-- For the opening screen, when the light look is on. -->
+  <!-- For the opening screen, when the dark or the light look is chosen. -->
   <style name="Light" parent="@android:style/Theme.Material.Light.NoActionBar">
     <item name="android:windowBackground">@color/bgLight</item>
     <item name="android:statusBarColor">@color/bgLight</item>

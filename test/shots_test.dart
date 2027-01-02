@@ -37,7 +37,7 @@ Future<App> start(WidgetTester t, FakeDevice d, {Size size = const Size(390, 844
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
-  if (!dark) d.notes['mode'] = 'light';
+  d.notes['mode'] ??= dark ? 'dark' : 'light';
   final app = App(d);
   await t.pumpWidget(SortedApp(app, hello: false));
   await t.pumpAndSettle();

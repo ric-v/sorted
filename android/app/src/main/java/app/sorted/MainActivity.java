@@ -30,10 +30,11 @@ public class MainActivity extends FlutterActivity {
     @Override public FlutterEngine provideFlutterEngine(Context c) { return Engine.get(c); }
 
     @Override protected void onCreate(Bundle b) {
-        light = Phone.prefs(this).getBoolean("light", false);
+        light = Phone.light(this);
         Engine.screen = this;
         super.onCreate(b);
         background(light);
+        opening(light, Phone.follows(this));
         secure(Phone.prefs(this).getBoolean("secure", false));
         // Without this, Android lays a grey veil over the whole app after a key press on a keyboard.
         View all = findViewById(FLUTTER_VIEW_ID);
@@ -121,7 +122,7 @@ public class MainActivity extends FlutterActivity {
             // Where the order of notifications is chosen. Not every phone has this page.
             case "order": open(new Intent("android.settings.NOTIFICATION_SETTINGS")); break;
             case "addTile": if (Build.VERSION.SDK_INT >= 33) Tile.ask(this); break;
-            case "theme": theme(Phone.yes(a, 0)); break;
+            case "theme": theme(Phone.yes(a, 0), Phone.yes(a, 1)); break;
             case "secure": Phone.prefs(this).edit().putBoolean("secure", Phone.yes(a, 0)).apply(); secure(Phone.yes(a, 0)); break;
             default:
         }
@@ -130,10 +131,13 @@ public class MainActivity extends FlutterActivity {
     @Override public void onRequestPermissionsResult(int rq, String[] p, int[] r) { super.onRequestPermissionsResult(rq, p, r); tell(rq == SMS ? "smsAsked" : "rights"); }
 
     /** Remembers the look for the opening screen, which Android draws before the app does. */
-    private void theme(boolean on) {
-        if (on != light) { light = on; Phone.prefs(this).edit().putBoolean("light", on).apply(); background(on); }
+    private void theme(boolean on, boolean follow) {
+        if (on != light) { light = on; background(on); }
+        opening(on, follow);
+    }
+    private void opening(boolean on, boolean follow) {
         // Android 12 and newer draw the opening screen themselves, and can be told which colours to use next time.
-        if (Build.VERSION.SDK_INT >= 31) getSplashScreen().setSplashScreenTheme(on ? R.style.Light : R.style.App);
+        if (Build.VERSION.SDK_INT >= 31) getSplashScreen().setSplashScreenTheme(follow ? R.style.App : on ? R.style.Light : R.style.Dark);
     }
 
     /** Leaves this window out of the recent apps and out of screenshots. */

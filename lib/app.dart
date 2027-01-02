@@ -30,6 +30,9 @@ class Filter {
   Filter copy({String? show, String? month, String? account, String? category, String? tag, String? words}) => Filter(show: show ?? this.show, month: month ?? this.month, account: account ?? this.account, category: category ?? this.category, tag: tag ?? this.tag, words: words ?? this.words);
 }
 
+/// Whose colours the app has. The names are what the device remembers.
+enum Skin { phone, dark, light }
+
 /// The screens of the first setup, in order.
 enum Stage { start, restore, banks, read, sort, pay, plan, done }
 
@@ -49,7 +52,9 @@ class App extends ChangeNotifier {
   Plan plan = Plan.overview;
   Filter filter = const Filter();
   String month = '', words = '';
-  bool dark = true;
+  /// The colours that were chosen: those of the phone unless someone picks.
+  Skin skin = Skin.phone;
+  bool get dark => skin == Skin.phone ? WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark : skin == Skin.dark;
 
   /// 1 when the next page comes from the right, -1 from the left, 0 when it rises in place.
   int move = 0;
@@ -70,7 +75,7 @@ class App extends ChangeNotifier {
   Book get book => _book ??= Book(device.state, device.history);
 
   Future<void> open() async {
-    dark = await device.note('mode') != 'light';
+    skin = Skin.values.asNameMap()[await device.note('mode')] ?? Skin.phone;
     await _readLock();
     await listen(_own);
     await _own.open();
@@ -239,10 +244,15 @@ class App extends ChangeNotifier {
     return true;
   }
 
-  void setDark(bool on) {
-    dark = on;
-    _own.setNote('mode', on ? 'dark' : 'light');
-    _own.ask('theme', [!on]);
+  void setSkin(Skin to) {
+    skin = to;
+    _own.setNote('mode', to.name);
+    skinned();
+  }
+
+  /// Tells the window which colours are behind the app, also when the phone changed them.
+  void skinned() {
+    _own.ask('theme', [!dark, skin == Skin.phone]);
     notifyListeners();
   }
 

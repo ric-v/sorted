@@ -45,6 +45,8 @@ class SortedApp extends StatelessWidget {
     app: app,
     child: Builder(
       builder: (context) {
+        // Looked at here so that the app turns when the phone does.
+        MediaQuery.maybePlatformBrightnessOf(context);
         final look = context.app.dark ? Look.night : Look.day;
         return MaterialApp(
           title: 'Sorted',
@@ -112,6 +114,11 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     words.dispose();
     box.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    if (app.skin == Skin.phone) app.skinned();
   }
 
   @override
