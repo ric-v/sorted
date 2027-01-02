@@ -56,7 +56,7 @@ public class MainActivity extends FlutterActivity {
     }
 
     /** A notification opens the app at a page. Anything else in the intent is ignored. */
-    private void page(Intent i) { String p = i == null ? null : i.getStringExtra("page"); if (p != null && p.matches("review|add|quick|gaps|pay|photo|find|plan|home|today|renewals|week|payday|shared|(entry|renew):[0-9a-f]+")) page = p; }
+    private void page(Intent i) { String p = i == null ? null : i.getStringExtra("page"); if (p != null && p.matches("review|add|quick|gaps|pay|photo|find|plan|home|today|renewals|week|payday|shared|ahead|(entry|renew):[0-9a-f]+")) page = p; }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); page(i); offered(i); }
 
     /** A finance.json opened or shared to this app, such as the monthly update in Drive. Any app can send one, so nothing is taken in without a yes. */

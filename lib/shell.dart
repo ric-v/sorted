@@ -56,7 +56,7 @@ class SortedApp extends StatelessWidget {
           // Above the sheets as well, which are pages of their own.
           builder: (context, child) => Locked(child: child!),
           home: AnnotatedRegion(
-            value: (look.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(statusBarColor: Colors.transparent, systemNavigationBarColor: look.panel, systemNavigationBarContrastEnforced: false),
+            value: (look.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(statusBarColor: Colors.transparent, systemNavigationBarColor: look.panel, systemNavigationBarIconBrightness: look.dark ? Brightness.light : Brightness.dark, systemNavigationBarContrastEnforced: false),
             // A new language builds everything anew.
             child: Shell(key: ValueKey(language), hello: hello),
           ),

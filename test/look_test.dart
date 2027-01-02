@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Tab;
@@ -27,6 +29,8 @@ void main() {
     final app = await begin(t, FakeDevice(), Brightness.light);
     expect(app.skin, Skin.phone);
     expect(shown(t), Brightness.light);
+    final day = t.widgetList<AnnotatedRegion<SystemUiOverlayStyle>>(find.byType(AnnotatedRegion<SystemUiOverlayStyle>));
+    expect(day.any((b) => b.value.systemNavigationBarIconBrightness == Brightness.dark), isTrue);
     t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     await t.pumpAndSettle();
     expect(shown(t), Brightness.dark);
@@ -56,5 +60,11 @@ void main() {
     app.setSkin(Skin.phone);
     await t.pumpAndSettle();
     expect((d.notes['mode'], shown(t)), ('phone', Brightness.light));
+  });
+  test('every page that a notification opens is let through by Android', () {
+    final java = File('android/app/src/main/java/app/sorted/MainActivity.java').readAsStringSync(), may = RegExp(RegExp(r'p\.matches\("([^"]+)"\)').firstMatch(java)!.group(1)!);
+    final pages = {for (final m in RegExp("page(?:: | = )'([a-z]+)'").allMatches(File('lib/device/notices.dart').readAsStringSync())) m.group(1)!};
+    expect(pages, contains('ahead'));
+    expect([for (final p in pages) if (may.stringMatch(p) != p) p], isEmpty);
   });
 }
