@@ -160,6 +160,9 @@ void main() {
     await t.pumpAndSettle();
     await shot(t, 'sheet-edit-home');
     await tap(t, find.text('Money in and out'));
+    // One more part than fits on the screen: back to the top.
+    await t.drag(find.text('Money in and out').last, const Offset(0, 600));
+    await t.pumpAndSettle();
     await tap(t, find.byWidgetPredicate((w) => w is Key2 && w.icon == Ico.x));
     expect(app.book.pref('homeView')['on'], contains('flow'));
   });

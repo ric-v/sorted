@@ -20,10 +20,10 @@ enum Tab { today, home, money, find, payments, plan, review, renewals, car, docu
 /// Those in Money, with buttons at the top to go between them.
 const moneyTabs = {Tab.home, Tab.money, Tab.payments, Tab.plan, Tab.review};
 
-enum Plan { overview, budget, payday, ahead, goals, next, loan, wealth, subs, week, shared, fo, tax, giveIn, ais, proofs }
+enum Plan { overview, budget, payday, ahead, goals, next, loan, wealth, subs, week, shared, fo, tax, giveIn, ais, proofs, ours, homeBudget, homeBills, homeShared }
 
 /// The page that [p] was opened from.
-Plan planAbove(Plan p) => switch (p) { Plan.next => Plan.goals, Plan.giveIn || Plan.proofs => Plan.tax, Plan.ais => Plan.giveIn, _ => Plan.overview };
+Plan planAbove(Plan p) => switch (p) { Plan.next => Plan.goals, Plan.giveIn || Plan.proofs => Plan.tax, Plan.ais => Plan.giveIn, Plan.homeBudget || Plan.homeShared => Plan.ours, Plan.homeBills => Plan.homeBudget, _ => Plan.overview };
 
 /// The pages about a car or bike.
 enum CarPage { main, mileage, service, papers, loan }
@@ -176,7 +176,10 @@ class App extends ChangeNotifier {
         go(Tab.renewals);
       case 'find':
         go(Tab.find);
-      case 'week' || 'payday' || 'shared' || 'ahead' || 'tax':
+      case 'settle' || 'askhome':
+        goPlan(Plan.ours);
+        ask.value = p;
+      case 'week' || 'payday' || 'shared' || 'ahead' || 'tax' || 'ours':
         goPlan(Plan.values.byName(p));
       case 'car':
         goCar();
@@ -234,6 +237,9 @@ class App extends ChangeNotifier {
     month = book.thisMonth;
     _turn(dir);
   }
+
+  /// Opens one of your payments by its id.
+  void showEntry(String id) => ask.value = id;
 
   void openList(Filter f) {
     filter = f;

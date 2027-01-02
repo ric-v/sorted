@@ -23,14 +23,17 @@ import '../ui.dart';
 import '../words.dart';
 import 'ahead.dart';
 import 'goals.dart';
+import 'ours.dart';
 import 'tax.dart' show ProofsPage, aisPage, returnPage, taxPage;
 import 'home.dart' show MonthSteps, Tile, Tiles;
+
+String _homeName(App app) => app.book.ours?.name ?? 'A home for two';
 
 List<Widget> planPage(BuildContext context) {
   final app = context.app;
   if (app.plan == Plan.overview) return _overview(context);
   return [
-    Align(alignment: Alignment.centerLeft, child: Link(switch (planAbove(app.plan)) { Plan.goals => 'Goals', Plan.tax => 'Tax', Plan.giveIn => 'Your return', _ => 'Plan' }, () => app.goPlan(planAbove(app.plan)), back: true)),
+    Align(alignment: Alignment.centerLeft, child: Link(switch (planAbove(app.plan)) { Plan.goals => 'Goals', Plan.tax => 'Tax', Plan.giveIn => 'Your return', Plan.ours => _homeName(app), Plan.homeBudget => 'The home budget', _ => 'Plan' }, () => app.goPlan(planAbove(app.plan)), back: true)),
     ...switch (app.plan) {
       Plan.budget => _budget(context),
       Plan.payday => _payday(context),
@@ -47,6 +50,10 @@ List<Widget> planPage(BuildContext context) {
       Plan.giveIn => returnPage(context),
       Plan.ais => aisPage(context),
       Plan.proofs => const [ProofsPage()],
+      Plan.ours => oursPage(context),
+      Plan.homeBudget => homeBudgetPage(context),
+      Plan.homeBills => homeBillsPage(context),
+      Plan.homeShared => homeSharedPage(context),
       Plan.overview => const [],
     },
   ];
@@ -134,6 +141,7 @@ List<Widget> _overview(BuildContext context) {
           else
             Line(lead: Badge(Ico.key, l.hue('blue')), title: 'Loans', detail: 'Add one to see when it ends', onTap: to(Plan.loan)),
           Line(lead: Badge(Ico.up, l.hue('teal')), title: 'Net worth', detail: worth.missing.isNotEmpty ? 'Some balances missing' : worth.groups.isEmpty ? 'What you own and owe' : 'Investments ${r0(worth.invested)}', value: r0(worth.net), onTap: to(Plan.wealth)),
+          Line(lead: Badge(Ico.key, l.hue('pink')), title: b.ours?.name ?? 'A home for two', detail: b.ours == null ? 'Share home costs with one other person' : owedText(b.ours!), value: b.ours == null ? '' : r0(b.ours!.together(b.thisMonth)), onTap: to(Plan.ours)),
           Line(lead: Badge(Ico.split, l.hue('pink')), title: 'Shared money', detail: waiting != null ? 'Waiting for ${waiting.who}' : debts.isNotEmpty ? '${debts.length} ${debts.length == 1 ? 'owes' : 'owe'} you' : b.owing.isNotEmpty ? 'You owe ${r0(b.owingAll)}' : 'Nothing owed', value: debts.isEmpty ? '' : r0(debts.values.fold(0, (t, x) => t + Book.owes(x))), onTap: to(Plan.shared)),
           if (b.foYears.isNotEmpty) Line(lead: Badge(Ico.swap, l.hue('grey')), title: 'F&O', detail: 'After charges, ${b.foYears.last.replaceFirst(RegExp(r' \(.*'), '')}', value: r0(b.foNet(b.foYears.last)), onTap: to(Plan.fo)),
           Line(lead: Badge(Ico.shield, l.hue('grey')), title: 'Tax', detail: _taxLine(b), onTap: to(Plan.tax)),
@@ -679,7 +687,7 @@ List<Widget> _shared(BuildContext context) {
       ),
     if (b.myShares.isNotEmpty) Panel(title: 'Agreed each month', child: Column(children: [for (final x in b.myShares) Line(lead: Badge(Ico.split, l.hue('pink')), title: str(x, 'name'), detail: 'Tap to change', value: r0(real(x, 'amount') * 100), onTap: () => openShare(context, x))])),
     Padding(padding: const EdgeInsets.only(top: 14), child: Btn('Add a monthly share', () => openShare(context), icon: Ico.plus, wide: true)),
-    if (b.debts.isNotEmpty || b.owing.isNotEmpty) const OwedPanel() else const Panel(title: 'Splits', child: Nothing(Ico.split, 'Nothing to settle', 'Open a payment and tap Split with someone, or add what you owe.')),
+    if (b.debts.isNotEmpty || b.owing.isNotEmpty || b.dues.isNotEmpty) const OwedPanel() else const Panel(title: 'Splits', child: Nothing(Ico.split, 'Nothing to settle', 'Open a payment and tap Split with someone, or add what you owe.')),
     Padding(padding: const EdgeInsets.only(top: 14), child: Btn('Add what you owe', () => openOwing(context), icon: Ico.plus, wide: true)),
   ];
 }

@@ -10,7 +10,7 @@ Financial messages and documents are deeply personal. You should not have to han
 
 - **No Sorted servers or accounts.** There is no sign-in, no cloud database, and no way for the makers of Sorted to see your data.
 - **Processed on your device.** Bank SMS, app alerts, PDF statements, and documents are read directly on your phone.
-- **Never leaves your own account.** Your backups (`finance.json`, and optionally `sorted-documents.zip`) are written only to a place you choose — such as your own Google Drive — using your device's file picker. Nothing is sent outside your own device or account.
+- **Never leaves your own account.** Your backups (`finance.json`, and optionally `sorted-documents.zip`) are written only to a place you choose — such as your own Google Drive — using your device's file picker. Nothing is sent outside your own device or account, unless you share home costs with another person, described below.
 - **Public price lookups only (optional).** If you turn on fund or coin prices, the app downloads the same public price list everyone gets and looks up your holdings locally, without sending what you own.
 
 ## What the app reads
@@ -41,7 +41,11 @@ Nowhere, unless you send it. When you choose a place for `finance.json`, such as
 
 **A copy of your documents (Android, optional, off at first).** When you switch it on, you choose a place, such as your own Google Drive. The app writes all documents there as one file, `sorted-documents.zip`, and again after each change. It has your IDs and their numbers in it, without a lock, so anyone who can open that place can open them. Passwords of PDF files are left out. Switching it off leaves the last file where it is until you delete it.
 
-**A backup with a password (optional, off at first).** It is one file, `sorted-backup.sorted`, in a place you choose. It holds everything in the app, including your documents, and is encrypted with your password. Passwords of PDF files are left out. The app keeps a key made from the password in its own storage, for the weekly backup, and never the password itself. Without the password nobody can open the file, and neither can you: it cannot be recovered.
+**A backup with a password (optional, off at first).** It is one file, `sorted-backup.sorted`, in a place you choose. It holds everything in the app, including your documents, and is encrypted with your password. Passwords of PDF files are left out, and so is the key of a home for two: on a new phone you join it again with a new code. The app keeps a key made from the password in its own storage, for the weekly backup, and never the password itself. Without the password nobody can open the file, and neither can you: it cannot be recovered.
+
+**A home for two (optional, off at first).** You and one other person can share the costs of your home. Each of you keeps your own Sorted, and only these costs meet in one file, `our-home.sorted`. Of each payment that goes there it holds the name of the shop or person paid, the day, the amount, the category and who it was for. It also holds the two names you give yourselves, the money you sent each other for the home, and the limits and bills of the home. It never holds your bank, your notes, balances, salary, documents, or that other payments exist. You choose which categories go there, and can keep any payment private.
+
+The file is either in a place you choose, such as your own Google Drive, where you share it with the other person yourself, or you two send it to each other. It is encrypted with a code of 12 letters and digits that Sorted makes, so the service that stores it cannot read it. Anyone with both the file and the code can. Each phone keeps the key in the app's own storage, never in `finance.json`. When you make a payment private or leave the home, Sorted takes it out of the file, and out of the other phone the next time Sorted updates there. It cannot take back what the other person has written down, photographed or exported, or earlier versions that the storage service keeps.
 
 **Reporting a wrong reading (optional).** Sorted can prepare a report for its public page on GitHub. It covers names, numbers and amounts in the bank's message, and shows you the text before anything leaves the app. Your browser then opens GitHub with that text, and you decide whether to post it. Anyone can read what is posted there, under your GitHub name.
 
@@ -68,7 +72,7 @@ You can take each permission back in Android's settings at any time.
 
 ## Deleting your data
 
-Uninstall the app to delete all it keeps on your device. Delete `finance.json`, `sorted-documents.zip` and `sorted-backup.sorted` where you saved them. There is nothing else to delete, because nobody else has a copy.
+Uninstall the app to delete all it keeps on your device. Delete `finance.json`, `sorted-documents.zip` and `sorted-backup.sorted` where you saved them. Nobody else has a copy. If you share a home, leave it first, so that your payments go from `our-home.sorted` and from the other phone.
 
 ## Children
 

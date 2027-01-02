@@ -21,15 +21,16 @@ import '../sheets/when.dart';
 import '../words.dart';
 import 'ahead.dart' show shortLine;
 import 'money.dart';
+import 'ours.dart' show OurPanel;
 import 'plan.dart' show PlanTiles;
 
 /// The sections Home can show, and the ones it starts with. The rest is one tap or a search away.
-const _sections = {'need': 'Needs you', 'look': 'This month', 'money': 'Money', 'latest': 'Latest payments', 'plans': 'Plan at a glance', 'bills': 'Coming up', 'owe': 'Splits', 'where': 'All categories', 'pay': 'Bank and cards', 'flow': 'Money in and out', 'tiles': 'Invested, one-offs, family'};
-const _start = ['need', 'look', 'money', 'latest'];
+const _sections = {'need': 'Needs you', 'look': 'This month', 'money': 'Money', 'ours': 'Our home', 'latest': 'Latest payments', 'plans': 'Plan at a glance', 'bills': 'Coming up', 'owe': 'Splits', 'where': 'All categories', 'pay': 'Bank and cards', 'flow': 'Money in and out', 'tiles': 'Invested, one-offs, family'};
+const _start = ['need', 'look', 'money', 'ours', 'latest'];
 
 ({List<String> order, List<String> on}) _layout(Book b) {
   final v = b.pref('homeView'), s = v is Json ? v : null, had = list(s, 'order') ?? const [], order = [for (final k in had) if (_sections.containsKey(k == 'bal' ? 'money' : k)) k == 'bal' ? 'money' : '$k'];
-  return (order: [...order, for (final k in _sections.keys) if (!order.contains(k)) k], on: [for (final k in list(s, 'on') ?? _start) if (_sections.containsKey(k)) '$k', if (had.isNotEmpty && !had.contains('money')) 'money']);
+  return (order: [...order, for (final k in _sections.keys) if (!order.contains(k)) k], on: [for (final k in list(s, 'on') ?? _start) if (_sections.containsKey(k)) '$k', if (had.isNotEmpty && !had.contains('money')) 'money', if (had.isNotEmpty && !had.contains('ours')) 'ours']);
 }
 
 /// Where the circle is on Today and in Money, for the opening logo to grow into.
@@ -50,7 +51,8 @@ List<Widget> homePage(BuildContext context) {
     'plans' => now && b.hist != null ? const PlanTiles() : null,
     'bills' => now ? const _Bills() : null,
     'money' => !now || b.pots(m).every((p) => p.name == 'Cash') ? null : const MoneyPanel(),
-    'owe' => b.debts.isEmpty && b.owing.isEmpty ? null : const OwedPanel(),
+    'ours' => now && b.ours != null ? OurPanel(b.ours!) : null,
+    'owe' => b.debts.isEmpty && b.owing.isEmpty && b.dues.isEmpty ? null : const OwedPanel(),
     'where' => by.isEmpty ? null : Panel(title: 'All categories', pad: true, child: CategoryBars(spent, m)),
     'pay' => _PaidWith(spent, m),
     'flow' => Panel(title: 'Money in and out', right: const Txt.quiet('tap for detail'), pad: true, child: FlowBars(m)),

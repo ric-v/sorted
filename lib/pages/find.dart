@@ -74,6 +74,7 @@ List<_Page> _moneyPages(BuildContext c, void Function(String) setup) {
     ('Investments and net worth', 'funds stocks holdings balance bank credit score cibil car shares mutual', Ico.up, () => app.goPlan(Plan.wealth)),
     ('Subscriptions', 'recurring netflix cancel monthly', Ico.wifi, () => app.goPlan(Plan.subs)),
     ('Last week', 'weekly summary cut', Ico.list, () => app.goPlan(Plan.week)),
+    (b.ours?.name ?? 'A home for two', 'partner couple household flat share rent groceries family home together', Ico.key, () => app.goPlan(Plan.ours)),
     ('Shared money', 'split owed owes friends rent', Ico.split, () => app.goPlan(Plan.shared)),
     if (app.book.foYears.isNotEmpty) ('F&O results', 'futures options trading loss limit charges broker', Ico.swap, () => app.goPlan(Plan.fo)),
     ('Tax', '80c regime itr capital gains deductions', Ico.shield, () => app.goPlan(Plan.tax)),

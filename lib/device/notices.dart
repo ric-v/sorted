@@ -1,12 +1,14 @@
 import '../core/ahead.dart';
 import '../core/bills.dart';
 import '../core/categories.dart';
+import '../core/home_sums.dart';
 import '../core/json.dart';
 import '../core/ledger.dart';
 import '../core/missing.dart';
 import '../core/renewals.dart';
 import '../core/rows.dart';
 import '../say.dart';
+import 'home_notes.dart' show homeDue;
 
 /// What the app tells you in a notification. Nothing here touches the phone, so it can be tested anywhere.
 class Notice {
@@ -124,14 +126,14 @@ Notice evening(Ledger l, int now, [List<Gap> gaps = const []]) {
 
 /// One quiet note in the morning for everything there is to say: bills, last week on Mondays, and from the 7th a shared cost that has not come in.
 /// The weekly part and the shared cost are told once, which is kept in the ledger.
-Notice? morning(Json? hist, Ledger l, List<Payment> rows, String today, {int? now, List<(String, String)> tax = const [], List<(String, String)> car = const []}) {
+Notice? morning(Json? hist, Ledger l, List<Payment> rows, String today, {int? now, List<(String, String)> tax = const [], List<(String, String)> car = const [], OurHome? ours}) {
   bool first(String k, String v) {
     if (l.box('nudged')[k] == v) return false;
     l.box('nudged')[k] = v;
     return true;
   }
 
-  final bills = upcomingBills(l, rows, today), news = wants(l, 'bills') ? _due(bills) : <String>[], dayOfMonth = int.parse(today.substring(8));
+  final bills = upcomingBills(l, rows, today), atHome = {if (ours != null) for (final b in ours.bills(today.substring(0, 7))) keyOf(b.name)}, news = wants(l, 'bills') ? [...homeDue(ours), ..._due([for (final b in bills) if (!atHome.contains(keyOf(str(b, 'name')))) b])] : <String>[], dayOfMonth = int.parse(today.substring(8));
   var page = 'home', title = news.length == 1 ? 'A payment is coming up' : '${news.length} payments are coming up', kinds = news.isEmpty ? 0 : 1;
   // Day 0, 1 January 1970, was a Thursday.
   if (dayNumber(today) % 7 == 4 && wants(l, 'week') && first('week', today)) {
@@ -147,7 +149,7 @@ Notice? morning(Json? hist, Ledger l, List<Payment> rows, String today, {int? no
     page = 'week';
     title = 'Your week';
   }
-  final late = dayOfMonth >= 7 && dayOfMonth <= 10 && wants(l, 'shared') ? waitingFor(hist, rows, today.substring(0, 7), l.prefOf('shares') is List ? l.prefOf('shares') as List : const []) : null;
+  final late = dayOfMonth >= 7 && dayOfMonth <= 10 && wants(l, 'shared') ? waitingFor(hist, rows, today.substring(0, 7), l.prefOf('shares') is List ? l.prefOf('shares') as List : const [], ours?.theirName ?? '') : null;
   if (late != null && first('shared', today.substring(0, 7))) {
     news.add(late);
     kinds++;

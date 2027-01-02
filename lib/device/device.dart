@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../core/home_sums.dart' show OurHome;
 import '../core/imports.dart' show Import;
 import '../core/json.dart';
 import '../core/invest.dart' show Report;
@@ -7,6 +8,9 @@ import '../core/statement.dart' show Statement;
 import '../core/tables.dart' show StatementProblem;
 
 typedef Picked = ({String name, Uint8List bytes});
+
+/// Where a home file is, and what is in it. [at] is empty for one that was sent.
+typedef HomePlace = ({String at, String where, Uint8List bytes});
 
 /// [open] also stands for a phone without any lock, and [refused] for one that was not opened.
 enum Unlocked { open, noLock, refused }
@@ -171,6 +175,27 @@ abstract class Device extends ChangeNotifier {
 
   /// Adds what it has. Nothing here is deleted. False when it could not be saved.
   Future<bool> bringBack(Found f) async => false;
+
+  // ---- A home for two: one locked file that two phones share ----
+  /// Can have one. How it stands is in state['ours'].
+  bool get sharesHome => false;
+
+  /// Starts a home, in a cloud folder or to be sent by hand. Returns what went wrong, a space when it was called off, or empty.
+  Future<String> homeStart({required String name, required String mine, required String other, required bool cloud}) async => '';
+
+  /// Lets you choose the file of a home, to join it. Null when it was called off.
+  Future<HomePlace?> homeFind({required bool cloud}) async => null;
+  Future<OurHome> homeLook(Uint8List file, String code) => throw UnimplementedError();
+  Future<String> homeJoin(HomePlace place, String code, {required String me, required String name}) async => '';
+  Future<bool> syncHome() async => true;
+  Future<bool> homeSet(String key, Object? value) async => false;
+  Future<bool> homeSend() async => false;
+  Future<String> homeTake(Uint8List file) async => '';
+  Future<String> homeNewCode() async => '';
+  Future<void> homeCodeDone() async {}
+  Future<String> homeUnlock(String code, [Uint8List? file]) async => '';
+  Future<void> homeLeave() async {}
+  Future<void> homeEnd({bool send = false}) async {}
 
   // ---- Small things to remember, such as the look ----
   Future<String?> note(String k);

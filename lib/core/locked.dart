@@ -12,6 +12,9 @@ import 'package:pointycastle/macs/hmac.dart';
 // A file that only its password opens: the words below, a salt, how hard the key is to work out (scrypt), a mark to tell a wrong password
 // from a damaged file, a start for the counter, the data under AES-256 in counter mode, and an HMAC-SHA-256 over all of it.
 const _words = 'SORTED BACKUP 1\n', _mark = 8, _iv = 12, _mac = 32;
+
+/// The first words of the file that two phones of one home share. As long as those of a backup.
+const homeWords = 'SORTED HOME   1\n';
 final _head = _words.length + 16 + 3 + _mark + _iv;
 
 /// It is not such a file, or it was changed or cut off.
@@ -68,24 +71,34 @@ Uint8List randomBytes(int n) {
   return Uint8List.fromList([for (var i = 0; i < n; i++) r.nextInt(256)]);
 }
 
-Uint8List lockUp(Uint8List data, LockKey key) {
+Uint8List lockUp(Uint8List data, LockKey key, {String words = _words}) {
+  assert(words.length == _words.length);
   final iv = randomBytes(_iv), out = Uint8List(_head + data.length + _mac), to = _head + data.length;
   out
-    ..setAll(0, [...ascii.encode(_words), ...key.salt, ...key.cost, ...key._check, ...iv])
+    ..setAll(0, [...ascii.encode(words), ...key.salt, ...key.cost, ...key._check, ...iv])
     ..setAll(_head, data);
   key._turn(out, _head, to, iv);
   return out..setAll(to, key._sum([Uint8List.sublistView(out, 0, to)]));
 }
 
-bool isLocked(Uint8List b) => b.length >= _head + _mac && ascii.decode(b.sublist(0, _words.length), allowInvalid: true) == _words;
+bool isLocked(Uint8List b, {String words = _words}) => b.length >= _head + _mac && ascii.decode(b.sublist(0, _words.length), allowInvalid: true) == words;
 
-Uint8List openUp(Uint8List b, String password) {
-  if (!isLocked(b)) throw const NotABackup();
+Uint8List openUp(Uint8List b, String password, {String words = _words}) => openWith(b, keyFor(b, password, words: words), words: words);
+
+/// What [password] turns into for this file.
+LockKey keyFor(Uint8List b, String password, {String words = _words}) {
+  if (!isLocked(b, words: words)) throw const NotABackup();
   final n = _words.length, cost = b.sublist(n + 16, n + 19);
   // A made-up file could ask for more memory than a phone has.
   if (cost[0] < 1 || cost[0] > 17 || cost[1] < 1 || cost[1] > 8 || cost[2] < 1 || cost[2] > 8) throw const NotABackup();
-  final key = LockKey.of(password, b.sublist(n, n + 16), cost), to = b.length - _mac;
-  if (!_same(key._check, b.sublist(n + 19, n + 19 + _mark))) throw const WrongPassword();
+  return LockKey.of(password, b.sublist(n, n + 16), cost);
+}
+
+/// Opens a file with a key that was kept. Another password has been set since then when it throws [WrongPassword].
+Uint8List openWith(Uint8List b, LockKey key, {String words = _words}) {
+  if (!isLocked(b, words: words)) throw const NotABackup();
+  final n = _words.length, to = b.length - _mac;
+  if (!_same(key.salt, b.sublist(n, n + 16)) || !_same(key._check, b.sublist(n + 19, n + 19 + _mark))) throw const WrongPassword();
   if (!_same(key._sum([Uint8List.sublistView(b, 0, to)]), b.sublist(to))) throw const NotABackup();
   final out = b.sublist(_head, to);
   key._turn(out, 0, out.length, b.sublist(_head - _iv, _head));

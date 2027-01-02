@@ -16,6 +16,8 @@ import '../core/ledger.dart';
 import '../core/rows.dart';
 import '../core/similar.dart';
 import '../core/holdings.dart';
+import '../core/home_file.dart' show homeName;
+import '../core/home_sums.dart' show OurHome;
 import '../core/invest.dart' show Report;
 import '../core/statement.dart';
 import '../core/transfers.dart' as transfers;
@@ -24,6 +26,7 @@ import 'backup.dart';
 import 'device.dart';
 import 'fetch.dart' as net;
 import 'files.dart';
+import 'home_share.dart';
 import 'papers.dart';
 
 typedef _Work = ({String latest, String? loaded, String ledger, String history, int now});
@@ -61,7 +64,7 @@ class SaveProblem implements Exception {
 }
 
 /// Keeps the ledger in the app's own files, and in step with the finance.json you picked.
-class LocalDevice extends Device with Papers, Backup {
+class LocalDevice extends Device with Papers, Backup, HomeShare {
   LocalDevice({this.wait = const Duration(seconds: 2)});
 
   /// How long to wait after a change before the file is written, so that several changes go out together.
@@ -120,6 +123,7 @@ class LocalDevice extends Device with Papers, Backup {
     } catch (_) {}
     await openPapers();
     await openBackup();
+    await openHomeState();
     if (ledger.entries.isNotEmpty && whole(ledger.d, 'readings') < readings) await put((l) => readAgain(l, now));
     show();
     started();
@@ -129,12 +133,14 @@ class LocalDevice extends Device with Papers, Backup {
   @protected
   void started() {
     if (link.isNotEmpty) unawaited(sync());
+    unawaited(syncHome());
     unawaited(daily());
   }
 
   @override
   Future<void> resumed() async {
     unawaited(daily());
+    unawaited(syncHome());
     if (link.isNotEmpty) await sync();
   }
 
@@ -161,7 +167,10 @@ class LocalDevice extends Device with Papers, Backup {
   @protected
   Json get matches => _matches;
   @protected
-  List<Payment> get payments => allPayments(history, ledger, _matches);
+  List<Payment> get payments {
+    final l = allPayments(history, ledger, _matches);
+    return lessHome(l, homeIn(homeState, l, ledger.prefOf, dayAt(now)));
+  }
 
   /// What this device knows about itself, for the screens.
   @protected
@@ -180,7 +189,7 @@ class LocalDevice extends Device with Papers, Backup {
       _next = upcomingBills(ledger, payments, dayAt(at));
       _nextAt = day;
     }
-    state = {...ledger.d, 'dup': _matches, 'now': at, 'full': history != null, 'upcoming': _next, 'funds': _funds, ...paperState, ...backupState, ...about};
+    state = {...ledger.d, 'dup': _matches, 'now': at, 'full': history != null, 'upcoming': _next, 'funds': _funds, ...paperState, ...backupState, ...homeState, ...about};
     notifyListeners();
   }
 
@@ -281,6 +290,7 @@ class LocalDevice extends Device with Papers, Backup {
     }
     if (shown) show();
     if (file) queue();
+    if (file && homeLinked) queueHome();
     changed();
     return true;
   }
@@ -398,6 +408,37 @@ class LocalDevice extends Device with Papers, Backup {
   Future<void> bringPapers() async {
     final l = await Files.pickAny(zip: true);
     if (l.isNotEmpty) await takePapers(l.first.bytes);
+  }
+
+  // ---- The home for two ----
+  Timer? _homeTimer;
+  @override
+  OurHome? get home => homeOn ? homeIn(homeState, allPayments(history, ledger, _matches), ledger.prefOf, dayAt(now)) : null;
+  @override
+  String get firstDay => payments.fold(dayAt(now), (d, p) => p.day.compareTo(d) < 0 ? p.day : d);
+  static const _homeState = 'our-home.json';
+  @override
+  Future<String?> readHomeState() => Files.read(_homeState);
+  @override
+  Future<void> writeHomeState(String? text) => text == null ? Files.delete(_homeState) : Files.write(_homeState, text);
+  @override
+  Future<HomePlace?> askHomeFile({required bool make}) async {
+    if (make) {
+      final at = await Files.placeFor(homeName);
+      return at == null ? null : (at: at, where: Files.placeOf(at), bytes: Uint8List(0));
+    }
+    return await Files.pickWhole();
+  }
+
+  @override
+  Future<Uint8List> readHomeFile(String at) => Files.readAt(at);
+  @override
+  Future<void> writeHomeFile(String at, Uint8List data) => Files.writeBytesAt(at, data);
+  @override
+  void queueHome() {
+    if (!homeLinked) return;
+    _homeTimer?.cancel();
+    _homeTimer = Timer(wait, syncHome);
   }
 
   // ---- The backup ----
@@ -610,6 +651,7 @@ class LocalDevice extends Device with Papers, Backup {
   @override
   void dispose() {
     _closed = true;
+    _homeTimer?.cancel();
     _timer?.cancel();
     super.dispose();
   }

@@ -80,6 +80,7 @@ class Look extends ThemeExtension<Look> {
     _ => null,
   };
   (Ico, Color)? sign(String c) => _own(c) ?? _known(c) ?? (c.endsWith('family') && (c.startsWith('Sent to') || c.startsWith('From')) ? (Ico.heart, hue('pink')) : null);
+  Ico iconOf(String category) => sign(category)?.$1 ?? Ico.tag;
   Color of(String category) => sign(category)?.$2 ?? hue('grey');
   (Ico, Color) signFor(String c) => sign(c) ?? (Ico.wallet, quiet);
   (Ico, Color) signOf(Entry e) =>

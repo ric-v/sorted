@@ -17,9 +17,9 @@ import java.util.*;
 /** The window for the screens, and what only a window can do: pickers, permissions, settings pages and the camera. */
 public class MainActivity extends FlutterActivity {
     static final Set<String> ASKS = new HashSet<String>(Arrays.asList("opening", "pick", "askSms", "askPost", "askNotifications", "appInfo", "battery", "clock", "addReceipt", "theme", "photo", "unlock", "offered", "pinWidget", "order", "addTile", "secure"));
-    private static final int POST = 5, SMS = 6, CAMERA = 10, PICTURE = 11, PHOTO = 12, LOCK = 13;
+    private static final int POST = 5, SMS = 6, CAMERA = 20, PICTURE = 21, PHOTO = 22, LOCK = 23;
     /** What a chosen file is for. The numbers are request codes. */
-    private static final List<String> PICKS = Arrays.asList("make", "open", "update", "copy", "papers", "bring", "backup", "file");
+    private static final List<String> PICKS = Arrays.asList("make", "open", "update", "copy", "papers", "bring", "backup", "file", "homeMake", "homeOpen");
     private volatile String page = "";
     /** Files that another app shared, each with its name, until Dart asks for them. */
     private final List<Object> files = Collections.synchronizedList(new ArrayList<Object>());
@@ -56,7 +56,7 @@ public class MainActivity extends FlutterActivity {
     }
 
     /** A notification opens the app at a page. Anything else in the intent is ignored. */
-    private void page(Intent i) { String p = i == null ? null : i.getStringExtra("page"); if (p != null && p.matches("review|add|quick|gaps|pay|photo|find|plan|home|today|renewals|week|payday|shared|ahead|tax|car|(entry|renew|fill):[0-9a-z-]+")) page = p; }
+    private void page(Intent i) { String p = i == null ? null : i.getStringExtra("page"), tag = i == null ? null : i.getStringExtra("tag"); if (tag != null) getSystemService(android.app.NotificationManager.class).cancel(tag, 1); if (p != null && p.matches("review|add|quick|gaps|pay|photo|find|plan|home|today|renewals|week|payday|shared|ahead|tax|car|ours|settle|askhome|(entry|renew|fill):[0-9a-z-]+")) page = p; }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); page(i); offered(i); }
 
     /** A finance.json opened or shared to this app, such as the monthly update in Drive. Any app can send one, so nothing is taken in without a yes. */
@@ -149,7 +149,7 @@ public class MainActivity extends FlutterActivity {
     }
     /** "file" is a place for a paper that the app made. "make" and "open" choose the shared file, "update" one to add to it, and "copy" a place for a separate file. "papers" is the place for a copy of the documents, "bring" such a copy, and "backup" the place for the backup. */
     private void pick(String kind, String name, String which) {
-        boolean locked = kind.equals("backup"), make = kind.equals("make") || kind.equals("copy") || kind.equals("papers") || kind.equals("file") || locked, keep = kind.equals("make") || kind.equals("open") || kind.equals("papers") || locked;
+        boolean locked = kind.equals("backup") || kind.equals("homeMake"), make = kind.equals("make") || kind.equals("copy") || kind.equals("papers") || kind.equals("file") || locked, keep = kind.equals("make") || kind.equals("open") || kind.equals("papers") || kind.equals("homeOpen") || locked;
         Intent i = new Intent(make ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(locked ? "application/octet-stream" : kind.equals("papers") ? "application/zip" : kind.equals("file") ? type(name) : make ? "application/json" : "*/*");
         if (make) i.putExtra(Intent.EXTRA_TITLE, name);
         if (keep) i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
@@ -162,11 +162,11 @@ public class MainActivity extends FlutterActivity {
         if (rq == PHOTO) { taken(rs == RESULT_OK); return; }
         if (rq == LOCK) { tell("unlocked", rs == RESULT_OK ? "open" : "refused"); return; }
         Uri u = rs == RESULT_OK && d != null ? d.getData() : null;
-        if (u == null) { if (rq == PICKS.indexOf("file") + 1) tell("picked", "file", "", "", "", ""); return; }
+        if (u == null) { String k = rq < 1 || rq > PICKS.size() ? "" : PICKS.get(rq - 1); if (k.equals("file") || k.startsWith("home")) tell("picked", k, "", "", "", ""); return; }
         if (rq == PICTURE) { receipt(u, false); return; }
         if (rq < 1 || rq > PICKS.size()) return;
         String kind = PICKS.get(rq - 1), refused = "";
-        if (kind.equals("make") || kind.equals("open") || kind.equals("papers") || kind.equals("backup")) try { getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION); } catch (SecurityException e) { refused = "once"; }
+        if (kind.equals("make") || kind.equals("open") || kind.equals("papers") || kind.equals("backup") || kind.startsWith("home")) try { getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION); } catch (SecurityException e) { refused = "once"; }
         tell("picked", kind, u.toString(), String.valueOf(u.getAuthority()), refused, copy);
     }
 

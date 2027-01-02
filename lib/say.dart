@@ -45,7 +45,8 @@ class _Pattern {
     longest = parts.reduce((a, b) => b.length > a.length ? b : a).toLowerCase();
     weight = parts.join().replaceAll(RegExp('[^A-Za-z]'), '').length;
     places = gaps.length;
-    exact = gaps.contains('{n}');
+    // A name follows "Ask", and no shop is called that.
+    exact = gaps.contains('{n}') || en.startsWith('Ask ');
   }
   static final _gap = RegExp(r'\{n?\}');
   final String to;
@@ -53,7 +54,7 @@ class _Pattern {
   late final String longest;
   late final int weight, places;
 
-  /// Has a place where only a number fits.
+  /// Has a place where only a number fits, or is as sure in another way.
   late final bool exact;
 
   /// The first of two gaps with nothing between them. The second is often empty, or something like " from Asha".

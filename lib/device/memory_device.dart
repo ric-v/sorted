@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import '../core/bills.dart';
 import '../core/finance_file.dart';
 import '../core/imports.dart';
+import '../core/home_file.dart' show homeName;
+import '../core/home_sums.dart' show OurHome;
 import '../core/json.dart';
 import '../core/ledger.dart';
 import '../core/rows.dart';
@@ -16,9 +18,10 @@ import '../core/tables.dart' show isPdf;
 import '../core/transfers.dart' as transfers;
 import '../core/transfers.dart' show markOwn, refusePair;
 import 'device.dart';
+import 'home_share.dart';
 
 /// Keeps everything in memory only. The sample data uses it, and so do the tests.
-class MemoryDevice extends Device {
+class MemoryDevice extends Device with HomeShare {
   final ledger = Ledger();
   final notes = <String, String>{};
   StatementIndex? index;
@@ -26,10 +29,31 @@ class MemoryDevice extends Device {
 
   /// The data file, once there is one.
   String? text;
+  @override
   int get now => DateTime.now().millisecondsSinceEpoch;
 
   /// What the device tells about itself.
   Json get about => const {};
+
+  // ---- The home for two, in a drive that can be shared with another one of these ----
+  Map<String, Uint8List> drive = {};
+  @override
+  OurHome? get home => homeOn ? homeIn(homeState, allPayments(history, ledger, dup), ledger.prefOf, dayAt(now)) : null;
+  @override
+  String get firstDay => allPayments(history, ledger, dup).fold(dayAt(now), (d, p) => p.day.compareTo(d) < 0 ? p.day : d);
+  String? homeText;
+  @override
+  Future<String?> readHomeState() async => homeText;
+  @override
+  Future<void> writeHomeState(String? text) async => homeText = text;
+  @override
+  Future<HomePlace?> askHomeFile({required bool make}) async => (at: homeName, where: 'Google Drive', bytes: make ? Uint8List(0) : drive[homeName]!);
+  @override
+  Future<Uint8List> readHomeFile(String at) async => drive[at]!;
+  @override
+  Future<void> writeHomeFile(String at, Uint8List data) async => drive[at] = data;
+  @override
+  List<int> get homeCost => const [4, 8, 1];
 
   // ---- Documents, in memory too ----
   Json papers = {};
@@ -57,9 +81,10 @@ class MemoryDevice extends Device {
     index = StatementIndex(history!);
   }
 
+  @override
   void show() {
     dup = index?.match(ledger.entries) ?? {};
-    state = {...ledger.d, 'papers': papers, 'dup': dup, 'now': now, 'full': history != null, 'upcoming': upcomingBills(ledger, allPayments(history, ledger, dup), dayAt(now)), ...about};
+    state = {...ledger.d, ...homeState, 'papers': papers, 'dup': dup, 'now': now, 'full': history != null, 'upcoming': upcomingBills(ledger, allPayments(history, ledger, dup), dayAt(now)), ...about};
     notifyListeners();
   }
 

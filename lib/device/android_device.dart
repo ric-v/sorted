@@ -9,6 +9,7 @@ import '../core/bills.dart' show upcomingBills;
 import '../core/banks.dart' show payingApps, senderName, bankOfSender, maybeBank;
 import '../core/categories.dart';
 import '../core/intake.dart';
+import '../core/home_file.dart' show homeName;
 import '../core/json.dart';
 import '../core/ledger.dart';
 import '../core/missing.dart';
@@ -25,6 +26,8 @@ import '../words.dart' show rs, r0;
 import 'backup.dart';
 import 'device.dart';
 import 'files.dart';
+import 'home_notes.dart';
+import 'home_share.dart' show borneIn;
 import 'local_device.dart';
 import 'meter.dart';
 import 'notices.dart';
@@ -115,6 +118,7 @@ class AndroidDevice extends LocalDevice {
     show();
     await _pickUp();
     if (link.isNotEmpty) queue();
+    if (homeLinked) unawaited(syncHome());
     await _wake();
   }
 
@@ -173,8 +177,9 @@ class AndroidDevice extends LocalDevice {
       case 'meter':
         await _meter(a[0] as String, a[1] as String, a[2] as String);
       case 'sync':
-        final saved = link.isEmpty || await syncNow();
-        return await savePapers() && saved;
+        final saved = link.isEmpty || await syncNow(), home = await syncHome();
+        await _shown();
+        return await savePapers() && saved && home;
       case 'typed':
         return _typed(a[0] as String);
       case 'undoTyped':
@@ -238,6 +243,7 @@ class AndroidDevice extends LocalDevice {
     if (id.isEmpty || now - when >= 3600000) return;
     await _question(id);
     await _askMeter(id);
+    if (homeOn && wants(ledger, 'homeShare')) await _tell(shareIn(home, id));
     await _budget();
     if (wants(ledger, 'payday')) await _tell(salaryIn(ledger.entry(id)));
   }
@@ -274,17 +280,26 @@ class AndroidDevice extends LocalDevice {
   Future<void> _budget() async {
     if (!wants(ledger, 'limits') || !await _mayTell()) return;
     Notice? n;
-    await change((l) => (n = budgetNews(history, l, payments, _today.substring(0, 7))) != null, file: false);
+    await change((l) => (n = budgetNews(history, l, [...payments, ...borneIn(home, _today.substring(0, 7))], _today.substring(0, 7))) != null, file: false);
     await _tell(n);
   }
 
   Future<void> _morning() async {
     if (!await _mayTell()) return;
     Notice? n;
+    final h = home, more = <Notice?>[];
+    if (h != null) {
+      await put((l) {
+        if (wants(l, 'homeBill')) more.addAll(openBills(h, l));
+        if (wants(l, 'homeMonth')) more.add(monthAtHome(h, l));
+      }, file: false);
+    }
     final tax = wants(ledger, 'tax') ? taxNews(Book({..._forBook, 'now': now}, history)) : const <(String, String)>[];
     final car = wants(ledger, 'meter') ? vehicleNews(Book({..._forBook, 'now': now}, history)) : const <(String, String)>[];
-    await put((l) => n = morning(history, l, payments, _today, now: now, tax: tax, car: car), file: false);
-    await _tell(n);
+    await put((l) => n = morning(history, l, payments, _today, now: now, tax: tax, car: car, ours: h), file: false);
+    for (final x in [n, ...more]) {
+      await _tell(x);
+    }
   }
 
   /// A category button on the question was tapped.
@@ -308,6 +323,7 @@ class AndroidDevice extends LocalDevice {
 
   /// Something was typed or tapped on that question. Android waits for the notification to change, so it does in any case.
   Future<void> _meter(String id, String does, String text) async {
+    if (does.startsWith('home')) return _phone.invokeMethod('cancel', [await homeAnswer(this, id, does)]);
     Notice? n;
     _answering = true;
     try {
@@ -444,6 +460,11 @@ class AndroidDevice extends LocalDevice {
     if (link.isNotEmpty) _plan();
   }
 
+  @override
+  void queueHome() {
+    if (homeLinked) _plan();
+  }
+
   void _plan() => unawaited(_phone.invokeMethod<void>('schedule').catchError((Object e) => debugPrint('no save planned')));
 
   @override
@@ -481,6 +502,50 @@ class AndroidDevice extends LocalDevice {
     return _phone.invokeMethod('pick', ['copy', 'finance-copy-${dayAt(t.millisecondsSinceEpoch)}-${two(t.hour)}${two(t.minute)}.json', name]);
   }
 
+  // ---- The home for two ----
+  Completer<HomePlace?>? _homeAt;
+  @override
+  Future<HomePlace?> askHomeFile({required bool make}) async {
+    if (!(_homeAt?.isCompleted ?? true)) _homeAt!.complete(null);
+    final c = _homeAt = Completer();
+    await _phone.invokeMethod('pick', [make ? 'homeMake' : 'homeOpen', homeName, '']);
+    return c.future;
+  }
+
+  @override
+  Future<Uint8List> readHomeFile(String at) => _asHome(() async => (await _cloud.invokeMethod<Uint8List>('readFile', [at, true]))!);
+  @override
+  Future<void> writeHomeFile(String at, Uint8List data) => _asHome(() => _cloud.invokeMethod<void>('writeFile', [at, data, true]));
+  static Future<T> _asHome<T>(Future<T> Function() run) async {
+    try {
+      return await run();
+    } on PlatformException catch (e) {
+      throw switch (e.code) {
+        'offline' => const SaveProblem('No connection. Our home is brought up to date when you are online.'),
+        'access' => const SaveProblem('The app lost access to the home file. Choose it again.', again: false),
+        _ => const SaveProblem('The home file could not be saved. Sorted will try again.'),
+      };
+    }
+  }
+
+  Future<void> _homePicked(String kind, String at, String app, String refused) async {
+    final c = _homeAt;
+    _homeAt = null;
+    if (c == null || c.isCompleted) return;
+    if (at.isEmpty) return c.complete(null);
+    // A file that cannot be saved to can still be read once, such as one that came in a chat.
+    final kept = refused.isEmpty;
+    try {
+      if (!kept && kind == 'homeMake') throw const SaveProblem('That place does not let the app save in the background. Choose another, such as Google Drive.', again: false);
+      final bytes = kind == 'homeMake' ? Uint8List(0) : (await _cloud.invokeMethod<Uint8List>('readFile', [at, false]))!;
+      c.complete((at: kept ? at : '', where: kept ? _place(app) : '', bytes: bytes));
+    } on SaveProblem catch (e) {
+      c.completeError(e);
+    } catch (_) {
+      c.completeError(const SaveProblem('That file could not be opened.', again: false));
+    }
+  }
+
   Picked? _toSave;
   Completer<bool>? _saved;
 
@@ -504,6 +569,8 @@ class AndroidDevice extends LocalDevice {
         await linkTo(at, _place(app), made: kind == 'make');
         await put((l) {});
         await syncNow();
+      case 'homeMake' || 'homeOpen':
+        await _homePicked(kind, at, app, refused);
       case 'update':
         var text = '';
         try {
@@ -709,7 +776,7 @@ class AndroidDevice extends LocalDevice {
     await _phone.invokeMethod('widget', [w]);
   }
 
-  Json get _forBook => {...ledger.d, 'dup': matches, 'upcoming': upcomingBills(ledger, payments, _today)};
+  Json get _forBook => {...ledger.d, ...homeState, 'dup': matches, 'upcoming': upcomingBills(ledger, payments, _today)};
   Future<void> _shown() {
     _later?.cancel();
     return _widget().catchError((Object e) => debugPrint('no widget: ${e.runtimeType}'));

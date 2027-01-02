@@ -4,6 +4,7 @@ import 'core/ahead.dart' hide isBank;
 import 'core/banks.dart' show banks;
 import 'core/categories.dart';
 import 'core/fund_values.dart';
+import 'core/home_sums.dart';
 import 'core/json.dart';
 import 'core/ledger.dart' show keyOf;
 import 'core/missing.dart';
@@ -67,14 +68,18 @@ class Entry {
   /// The alert behind a statement row, where the app has one.
   Entry? alert;
 
+  /// What the other one in your home bears of it, and whether it is money between the two of you.
+  int away = 0;
+  bool between = false;
+
   bool get isOk => status == 'ok';
   int get owed => others(split);
 
   /// Moved between your own accounts, so it is neither spending nor income.
   bool get isOwn => category == ownTransfer;
 
-  /// Your own part of a split payment. Only that counts.
-  int get mine => paise - owed;
+  /// Your own part of a split payment, or of one for the home. Only that counts.
+  int get mine => paise - owed - away;
   int get signed => out ? mine : -mine;
   List<String> get tagList => [for (final t in tags.split(',')) if (t.trim().isNotEmpty) t.trim()];
 
@@ -93,7 +98,7 @@ class Entry {
       : out
       ? Group.transfer
       : Group.moneyIn;
-  late final bool counts = isOk && group == Group.spending && (onStatement || out && spending);
+  late final bool counts = isOk && !between && group == Group.spending && (onStatement || out && spending);
   late final String searchText = [payee, tags, categoryName(category), account, note, plain(paise / 100)].join(' ').toLowerCase();
 
   /// What is still missing, in words, or empty.
@@ -244,7 +249,32 @@ class Book {
       final c = b.day.compareTo(a.day);
       return c != 0 ? c : b.at.compareTo(a.at);
     });
+    _home();
   }
+
+  // ---- A home for two ----
+  /// The home you share, or null. What the other one bears of your payments is taken off them here.
+  OurHome? ours;
+  void _home() {
+    final x = map(s, 'ours'), doc = map(x, 'doc');
+    if (doc == null || yes(x, 'leaving')) return;
+    // Asking a payment whether it counts fixes the answer, so this asks without it.
+    bool counts(Entry e) => e.isOk && e.group == Group.spending && (e.onStatement || e.out && e.spending);
+    final h = ours = OurHome(x!, doc, [for (final e in all) if (e.isOk) (id: e.id, alt: e.alert?.id ?? '', day: e.day, out: e.out, counts: e.out && counts(e), category: e.category, payee: e.payee, paise: max(0, e.paise - e.owed))], pref, today);
+    final moves = {for (final r in h.moves) r.id};
+    for (final e in all) {
+      e.away = h.away[e.id] ?? 0;
+      e.between = moves.contains(e.id);
+    }
+  }
+
+  /// Your part of what the other one paid for the home, as payments that only count. They are in no account.
+  final _borne = <String, List<Entry>>{};
+  List<Entry> borne(String m) => _borne[m] ??= [
+    for (final (p, n) in ours?.bornByMe(m) ?? const <(HomePay, int)>[])
+      Entry(id: 'home:${p.id}', day: p.day, at: DateTime.parse('${p.day} 12:00').millisecondsSinceEpoch, paise: n, out: true, payee: p.payee, was: p.payee, account: '', category: p.category, by: ours!.theirName, onStatement: true),
+  ];
+  bool _isOther(Json x) => ours != null && keyOf(str(x, 'name')).split(' ').any(keyOf(ours!.theirName).split(' ').contains);
 
   // ---- Choices made on the pages ----
   dynamic pref(String id) => map(map(s, 'prefs'), id)?['value'];
@@ -343,7 +373,7 @@ class Book {
 
   // ---- Months ----
   Iterable<Entry> inMonth(String m) => all.where((e) => e.day.startsWith(m));
-  List<Entry> spendingIn(String m) => inMonth(m).where((e) => e.counts).toList();
+  List<Entry> spendingIn(String m) => [...inMonth(m).where((e) => e.counts), ...borne(m)];
   static Map<String, int> byMonth(Iterable<Entry> l) => _sums(l, (e) => e.day.substring(0, 7));
   static Map<String, int> byDay(Iterable<Entry> l) => _sums(l, (e) => e.day);
   static Map<String, int> _sums(Iterable<Entry> l, String Function(Entry) of) {
@@ -433,6 +463,10 @@ class Book {
       }
       r.entries.add(e);
     }
+    for (final r in rows) {
+      // The home takes care of what the other one bears.
+      if (r.share > 0 && r.entries.any((e) => e.away > 0)) r.share = 0;
+    }
     return rows;
   }
 
@@ -465,7 +499,7 @@ class Book {
     final m = thisMonth, left = daysIn(m) - dayIn(today) + 1, pre = _before(m), rows = budget(m), lines = <(String, int, String)>[('Take-home pay', inHand, '')], home = <Entry>{};
     var costs = 0;
     for (final r in rows.where((r) => r.isFixed)) {
-      final share = pre ? 0 : (r.share * 100).round(), v = max((r.limit ?? 0) - share, r.spent - share);
+      final share = pre ? 0 : (r.share * 100).round(), v = max((r.limit ?? 0) - share - r.entries.fold<int>(0, (t, e) => t + e.away), r.spent - share);
       costs += v;
       home.addAll(r.entries);
       lines.add((r.title, -v, share > 0 ? afterShare() : ''));
@@ -479,6 +513,12 @@ class Book {
     if (_shared > 0) {
       costs -= _shared;
       lines.add(('Shared costs you get back', _shared, myShares.map((x) => x['name']).join(', ')));
+    }
+    // What the other one owes you is not here to spend yet.
+    final open = max<int>(0, ours?.owed ?? 0);
+    if (open > 0) {
+      costs += open;
+      lines.add(('Still to come from ${ours!.theirName}', -open, 'For the home'));
     }
     final ex = extraPay(m);
     if (ex != 0) lines.add(('Extra loan payment', -ex, ''));
@@ -788,10 +828,10 @@ class Book {
 
   // ---- Shared money ----
   /// Money someone else sends each month. It may come from the 25th of the month before.
-  late final List<Json> expected = [...section('expected_money').where((x) => yes(x, 'monthly') && real(x, 'amount') > 0), ...myShares];
+  late final List<Json> expected = [...section('expected_money').where((x) => yes(x, 'monthly') && real(x, 'amount') > 0 && !_isOther(x)), ...myShares];
 
   /// What others pay you each month, as entered in the app.
-  late final List<Json> myShares = [for (final x in pref('shares') is List ? pref('shares') as List : const []) if (x is Map) x.cast<String, dynamic>()];
+  late final List<Json> myShares = [for (final x in pref('shares') is List ? pref('shares') as List : const []) if (x is Map && !_isOther(x.cast<String, dynamic>())) x.cast<String, dynamic>()];
   late final int _shared = myShares.fold(0, (t, x) => t + (real(x, 'amount') * 100).round());
   bool _started(Json x) => str(x, 'starts').length < 7 || thisMonth.compareTo(str(x, 'starts').substring(0, 7)) >= 0;
   late final List<Json> laterShares = expected.where((x) => !_started(x)).toList();
@@ -818,6 +858,11 @@ class Book {
     for (final x in (map(s, 'prefs') ?? const {}).entries)
       if (x.key.startsWith('owe:') && x.value is Map && (x.value as Map)['value'] is Map) {...((x.value as Map)['value'] as Map).cast<String, dynamic>(), 'id': x.key},
   ]..sort((a, b) => str(a, 'day').compareTo(str(b, 'day')));
+  /// What others owe you apart from a payment, such as from a home you left.
+  late final List<Json> dues = [
+    for (final x in (map(s, 'prefs') ?? const {}).entries)
+      if (x.key.startsWith('due:') && x.value is Map && (x.value as Map)['value'] is Map) {...((x.value as Map)['value'] as Map).cast<String, dynamic>(), 'id': x.key},
+  ];
   late final int owingAll = owing.fold(0, (t, x) => t + (real(x, 'amount') * 100).round());
   static int owes(List<Debt> l) => l.fold(0, (t, x) => t + (real(x.part, 'amount') * 100).round());
 

@@ -10,6 +10,7 @@ import '../look.dart';
 import '../parts.dart';
 import '../say.dart';
 import '../words.dart';
+import 'ours.dart' show openDue;
 import 'own.dart' show isUpiId, notUpiId, openOwing;
 import 'pay.dart';
 import 'payment.dart';
@@ -260,11 +261,11 @@ class OwedPanel extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (d.isNotEmpty)
+        if (d.isNotEmpty || b.dues.isNotEmpty)
           Panel(
             title: 'Owed to you',
-            right: Txt.quiet(r0(d.values.fold(0, (t, x) => t + Book.owes(x)))),
-            child: Column(children: [for (final x in d.entries) Line(lead: badge(x.key), title: x.key, detail: many(x.value.length, 'payment'), value: r0(Book.owes(x.value)), onTap: () => openDebt(context, x.key))]),
+            right: Txt.quiet(r0(d.values.fold<num>(0, (t, x) => t + Book.owes(x)) + b.dues.fold<num>(0, (t, x) => t + real(x, 'amount') * 100))),
+            child: Column(children: [for (final x in d.entries) Line(lead: badge(x.key), title: x.key, detail: many(x.value.length, 'payment'), value: r0(Book.owes(x.value)), onTap: () => openDebt(context, x.key)), for (final x in b.dues) Line(lead: badge(str(x, 'name')), title: str(x, 'name'), detail: str(x, 'note'), value: r0(real(x, 'amount') * 100), onTap: () => openDue(context, str(x, 'id')))]),
           ),
         if (b.owing.isNotEmpty)
           Panel(

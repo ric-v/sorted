@@ -29,6 +29,11 @@ class Files {
     return f == null ? null : (text: utf8.decode(await f.readAsBytes()), path: '');
   }
 
+  static Future<({String at, String where, Uint8List bytes})?> pickWhole() async {
+    final f = await openFile();
+    return f == null ? null : (at: '', where: '', bytes: await f.readAsBytes());
+  }
+
   /// Any files, because phones and browsers name the kinds of a statement in many ways.
   static Future<List<({String name, Uint8List bytes})>> pickAny({bool papers = false, bool zip = false, bool any = false}) async {
     return [for (final f in await openFiles(acceptedTypeGroups: const [XTypeGroup(label: 'Statements', extensions: ['pdf', 'xlsx', 'xls', 'csv', 'txt'])])) (name: f.name, bytes: await f.readAsBytes())];

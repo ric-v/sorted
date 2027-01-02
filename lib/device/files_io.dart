@@ -96,6 +96,12 @@ class Files {
     return out;
   }
 
+  /// One file of any kind, and its place where that stays open to the app.
+  static Future<({String at, String where, Uint8List bytes})?> pickWhole() async {
+    final f = await openFile();
+    return f == null ? null : (at: linked ? f.path : '', where: linked ? placeOf(f.path) : '', bytes: await f.readAsBytes());
+  }
+
   /// Writes any file at a place you chose, and checks what arrived.
   static Future<void> writeBytesAt(String path, List<int> data) async {
     await File(path).writeAsBytes(data, flush: true);

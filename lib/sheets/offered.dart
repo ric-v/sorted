@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../app.dart';
+import '../core/home_file.dart' show isHomeFile;
 import '../core/json.dart';
 import '../core/papers.dart' show dayOn, readPaper;
 import '../core/parser.dart' show account;
@@ -16,6 +17,7 @@ import '../parts.dart';
 import '../ui.dart';
 import '../words.dart';
 import 'columns.dart' show savedColumns;
+import 'ours.dart' show openTaken;
 import 'paper.dart';
 import 'payment.dart';
 import 'sheet.dart';
@@ -28,6 +30,7 @@ Future<void> openOffered(BuildContext context) async {
   final files = await context.act.device.offered();
   if (!context.mounted) return;
   if (files.isEmpty) return context.act.tell('That file could not be opened.');
+  if (files.any((f) => isHomeFile(f.bytes))) return openTaken(context, files.firstWhere((f) => isHomeFile(f.bytes)).bytes);
   // Several at once can only be statements.
   if (files.length > 1) return openStatementFiles(context, files);
   await openSheet(context, (_) => [_Offered(files.single)]);

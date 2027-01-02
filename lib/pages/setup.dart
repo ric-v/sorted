@@ -282,7 +282,7 @@ List<Widget> _phone(BuildContext context) {
     if (b.reads) const BankCheck(),
     const FastWays(),
     if (on.contains(true)) Fold('What is on', right: '${on.where((x) => x).length}', pad: false, [for (final (i, x) in steps.indexed) if (on[i]) x]),
-    Fold('Notifications', right: notify ? null : 'not allowed yet', rightColor: l.warn, [for (final x in notices.entries) SwitchLine(x.value, yes(remind, x.key), (v) => d.ask('option', [x.key, v]))]),
+    Fold('Notifications', right: notify ? null : 'not allowed yet', rightColor: l.warn, [for (final x in {...notices, if (b.ours case final h?) ...{'homeShare': 'Tell me when ${h.theirName}’s share is in', 'homeBill': 'Tell me of home bills that nobody took', 'homeMonth': 'Tell me how the month at home ended'}}.entries) SwitchLine(x.value, yes(remind, x.key), (v) => d.ask('option', [x.key, v]))]),
     if (hidden.isNotEmpty)
       Panel(
         child: Line(

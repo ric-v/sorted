@@ -4,6 +4,7 @@ import '../ui.dart';
 
 import '../app.dart';
 import '../book.dart';
+import '../core/home_sums.dart';
 import '../core/json.dart';
 import '../core/typed.dart';
 import '../core/transfers.dart' show canBeOwnName, ownTransfer;
@@ -14,6 +15,7 @@ import '../marks.dart';
 import '../parts.dart';
 import '../words.dart';
 import 'categories.dart';
+import 'ours.dart' show HomeChoice, openHomePay;
 import 'own.dart' show openOwing;
 import 'pay.dart';
 import 'sheet.dart';
@@ -32,7 +34,7 @@ class PaymentLine extends StatelessWidget {
     return Line(
       lead: Badge(icon, color),
       title: e.payee.isNotEmpty ? plainName(e.payee) : e.out ? 'Unknown payee' : 'Money received',
-      detail: m.isNotEmpty ? m : detail ?? [if (e.foreign.isNotEmpty) 'about, ${e.foreign}', shortName(e.category), e.account, for (final t in e.tagList) '#$t', if (e.owed > 0) 'your part ${r0(e.mine)}'].where((s) => s.isNotEmpty).join(' · '),
+      detail: m.isNotEmpty ? m : detail ?? [if (e.foreign.isNotEmpty) 'about, ${e.foreign}', shortName(e.category), e.account, for (final t in e.tagList) '#$t', if (e.id.startsWith('home:')) 'your part, ${e.by} paid' else if (e.mine != e.paise) 'your part ${r0(e.mine)}'].where((s) => s.isNotEmpty).join(' · '),
       detailColor: m.isNotEmpty ? l.warn : null,
       value: rs(e.paise, e.out ? '' : '+'),
       valueColor: !e.out ? l.good : e.counts ? null : l.quiet,
@@ -110,6 +112,12 @@ class _OneLineFormState extends State<OneLineForm> {
 /// With [split] it starts at the name of the person to split it with. [draft] is what is known of a new one, and [from] the picture it was read from.
 Future<void> openPayment(BuildContext context, Entry? e, {bool split = false, Draft? draft, Picked? from}) {
   context.act.hideToast();
+  // Your part of what the other one paid for the home.
+  if (e != null && e.id.startsWith('home:')) {
+    final p = context.act.book.ours?.theirs.where((p) => 'home:${p.id}' == e.id).firstOrNull;
+    if (p != null) openHomePay(context, p);
+    return Future.value();
+  }
   return openSheet(context, (_) => [_Payment(e, split, draft, from)]);
 }
 
@@ -135,6 +143,39 @@ class _PaymentState extends State<_Payment> {
   late final tags = [...?e?.tagList], split = [for (final s in e?.split ?? const []) copyOf(s as Json)];
   late bool spending = e?.spending ?? true, more = widget.startSplit || tags.isNotEmpty || split.isNotEmpty;
   late bool own = e?.isOwn ?? false;
+  // Whether it is for the home, and for whom. The category decides until you do.
+  late final OurHome? _home = context.act.book.ours;
+  late final Json? _said = e == null ? null : OurHome.map(context.act.book.pref('$homePref${e!.id}')) ?? (e!.alert == null ? null : OurHome.map(context.act.book.pref('$homePref${e!.alert!.id}')));
+  late bool? home = _said == null ? null : _said['no'] == true ? false : _said['for'] != null ? true : null;
+  late String whose = str(_said, 'for', 'both');
+  late bool between = _home?.moves.any((r) => r.id == e?.id) ?? false;
+  late final bool _wasBetween = between;
+  bool get _forHome => home ?? (_home?.cats.contains(category) ?? false);
+
+  /// Money between you and the other one in the home.
+  bool get _ofOther => e != null && _home != null && (_wasBetween || _home.maybe.any((r) => r.id == e!.id) || _said?['no'] == true && !e!.out);
+  Future<void> _saveHome() async {
+    final h = _home;
+    if (h == null || e == null || e!.day.compareTo('${h.since}-01') < 0) return;
+    final d = context.act.device, auto = h.cats.contains(category);
+    final Json? now = _ofOther && (between || _wasBetween)
+        ? between ? {'move': true} : {'no': true}
+        : !e!.out || own
+        ? _said
+        : home == null && whose == 'both'
+        ? null
+        : !_forHome
+        ? auto ? {'no': true} : null
+        : whose == 'both' && auto
+        ? null
+        : {'for': whose};
+    if (jsonEncode(now) == jsonEncode(_said)) return;
+    // What was said of the bank's alert goes over to the line of the statement.
+    final a = e!.alert, old = a != null && OurHome.map(context.act.book.pref('$homePref${a.id}')) != null;
+    await d.pref('$homePref${e!.id}', now);
+    if (old) await d.pref('$homePref${a.id}', null);
+  }
+
   bool remember = true, newTag = false, adding = false;
   String wrong = '';
   late String day = draft == null || draft!.day.isEmpty ? context.act.book.today : draft!.day;
@@ -200,6 +241,7 @@ class _PaymentState extends State<_Payment> {
       nav.pop();
       return;
     }
+    await _saveHome();
     if (own != e!.isOwn) {
       // Its other details first. What it counts as comes with the switch.
       final y = {...x, 'category': e!.category}, ok = await app.device.edit(e!.id, e!.onStatement ? {...e!.toEdit(), ...y, 'account': e!.account} : y);
@@ -253,6 +295,15 @@ class _PaymentState extends State<_Payment> {
         const SizedBox(height: 10),
         CategoryPicker(options: [if (category.isNotEmpty && category != ownTransfer && !options.contains(category)) category, ...options], value: category, pick: (c) => setState(() => category = c == category ? '' : c)),
         ],
+        if (e != null && _ofOther) ...[
+          const SizedBox(height: 8),
+          SwitchLine(e.out ? 'Sent to ${_home!.theirName} for the home' : '${_home!.theirName}’s share for the home', between, (v) => setState(() => between = v)),
+        ],
+        if (e != null && _home != null && e.out && !own && !between && e.day.compareTo('${_home.since}-01') >= 0 && (e.onStatement || spending) && e.paise > _owed)
+          HomeChoice(h: _home, payee: payee.text.trim(), day: e.day, paise: e.paise - _owed, category: category.isEmpty ? noCategory : category, on: _forHome, whose: whose, set: (on, w) => setState(() {
+            home = on;
+            whose = w;
+          })),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

@@ -11,6 +11,9 @@ class Payment {
   String payee, category;
   bool everyday;
 
+  /// The id of the alert behind a statement row.
+  String alert = '';
+
   /// Your own part, when others owe some of it.
   int mine;
 }
@@ -41,6 +44,7 @@ List<Payment> allPayments(Json? hist, Ledger l, Json dup) {
     if (e['status'] != 'ok') continue;
     final s = by[str(dup, str(e, 'id'))], c = finer(str(e, 'category'), str(e, 'payee'), str(e, 'text')), split = list(e, 'split');
     if (s != null) {
+      s.alert = str(e, 'id');
       if (he.containsKey('h:${s.id}')) continue;
       if (s.mine == s.paise) s.mine = s.paise - others(split);
       if (s.id != e['dup'] && carries(c, s.category, yes(e, 'edited') || yes(e, 'manual'), yes(e, 'spending'))) {
@@ -174,7 +178,9 @@ List<({String who, int want, int got})> shares(Json? hist, List<Payment> rows, S
 }
 
 /// What is still to come from someone who shares a cost, or null when nothing is.
-String? waitingFor(Json? hist, List<Payment> rows, String month, [List own = const []]) {
-  final s = shares(hist, rows, month, own).where((s) => s.want > s.got).firstOrNull;
+String? waitingFor(Json? hist, List<Payment> rows, String month, [List own = const [], String but = '']) {
+  // With someone who shares your home, that is settled there.
+  final who = keyOf(but).split(' ').where((w) => w.isNotEmpty);
+  final s = shares(hist, rows, month, own).where((s) => s.want > s.got && (who.isEmpty || !who.every(keyOf(s.who).split(' ').contains))).firstOrNull;
   return s == null ? null : '${rupees(s.want - s.got)} from ${s.who} has not arrived yet';
 }

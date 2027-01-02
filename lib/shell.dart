@@ -27,6 +27,7 @@ import 'sheets/add.dart';
 import 'sheets/car.dart';
 import 'sheets/missing.dart';
 import 'sheets/offered.dart';
+import 'sheets/ours.dart' show openSettle;
 import 'sheets/others.dart';
 import 'sheets/paper.dart';
 import 'sheets/pay.dart';
@@ -148,6 +149,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         if (app.book.renewal(id.substring(renewPref.length)) case final r?) openRenewal(context, r.id);
         return;
       }
+      if (id == 'settle' || id == 'askhome') return openSettle(context, ask: id == 'askhome');
       if (id.startsWith('fill:')) return openFillOf(context, id.substring(5));
       final e = app.book.all.where((e) => e.id == id || e.alert?.id == id).firstOrNull;
       if (id == 'quick') return unawaited(openQuick(context));

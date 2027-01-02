@@ -94,12 +94,13 @@ final class Phone {
         return new Notification.Builder(c, channel).setSmallIcon(R.drawable.note).setColor(0xFF7AA3DC);
     }
     private static String get(Map<?, ?> m, String k) { return m.get(k) == null ? "" : String.valueOf(m.get(k)); }
-    private PendingIntent open(int code, String page) {
-        return PendingIntent.getActivity(c, code, new Intent(c, MainActivity.class).putExtra("page", page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    /** With a [tag], the notification of that name goes away: Android does that by itself only for a tap on the text. */
+    private PendingIntent open(int code, String page, String tag) {
+        return PendingIntent.getActivity(c, code, new Intent(c, MainActivity.class).putExtra("page", page).putExtra("tag", tag).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
     private void show(Map<?, ?> m) {
         String channel = get(m, "channel"), name = get(m, "name"), tag = get(m, "tag"), page = get(m, "page");
-        Notification.Builder b = builder(channel, name).setContentTitle(get(m, "title")).setContentText(get(m, "text")).setContentIntent(open(tag.hashCode(), page)).setAutoCancel(true).setOnlyAlertOnce(Boolean.TRUE.equals(m.get("once")))
+        Notification.Builder b = builder(channel, name).setContentTitle(get(m, "title")).setContentText(get(m, "text")).setContentIntent(open(tag.hashCode(), page, null)).setAutoCancel(true).setOnlyAlertOnce(Boolean.TRUE.equals(m.get("once")))
             // Amounts stay off the lock screen when the phone hides private notifications.
             .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(builder(channel, name).setContentTitle(get(m, "plain")).build());
         if (m.get("lines") instanceof List) { Notification.InboxStyle s = new Notification.InboxStyle(); for (Object x : (List<?>) m.get("lines")) s.addLine(String.valueOf(x)); b.setStyle(s); }
@@ -107,7 +108,7 @@ final class Phone {
         if (m.get("buttons") instanceof List) for (Object x : (List<?>) m.get("buttons")) {
             Map<?, ?> t = (Map<?, ?>) x; PendingIntent p;
             if (t.get("does") != null) { b.addAction(Reminder.meter(c, get(t, "label"), get(t, "id"), get(t, "does"), t.get("hint") == null ? null : get(t, "hint"))); continue; }
-            if (t.get("page") != null) p = open((tag + "|" + get(t, "page")).hashCode(), get(t, "page"));
+            if (t.get("page") != null) p = open((tag + "|" + get(t, "page")).hashCode(), get(t, "page"), tag);
             else p = PendingIntent.getBroadcast(c, 0, new Intent(c, Reminder.class).setAction(Reminder.TAG).setData(Uri.fromParts("tag", get(t, "id"), get(t, "category"))).putExtra("id", get(t, "id")).putExtra("cat", get(t, "category")), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             b.addAction(new Notification.Action.Builder((android.graphics.drawable.Icon) null, get(t, "label"), p).build());
         }
