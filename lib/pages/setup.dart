@@ -34,7 +34,7 @@ class PartSwitches extends StatelessWidget {
   const PartSwitches({super.key});
   @override
   Widget build(BuildContext context) {
-    final app = context.app, l = context.look, color = {Part.money: l.good, Part.renewals: l.hue('cyan'), Part.documents: l.hue('mauve')};
+    final app = context.app, l = context.look, color = {Part.money: l.good, Part.renewals: l.hue('cyan'), Part.documents: l.hue('mauve'), Part.vehicle: l.hue('blue')};
     return Panel(
       title: 'What Sorted helps with',
       child: Column(
@@ -54,7 +54,7 @@ class PartSwitches extends StatelessWidget {
                 ),
               ),
           const Padding(padding: EdgeInsets.fromLTRB(16, 4, 16, 14), child: Txt.quiet('Switching one off hides it. Nothing is deleted.')),
-          const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 14), child: Txt.quiet('Coming later: vehicle, home, people and goals.')),
+          const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 14), child: Txt.quiet('Coming later: home and people.')),
         ],
       ),
     );
@@ -263,7 +263,7 @@ List<Widget> _phone(BuildContext context) {
       Btn(daily ? 'Turn off' : 'Turn on', () => d.ask('remind', [!daily])),
     ]),
   ];
-  const notices = {'ask': 'Ask what a payment was for', 'limits': 'Warn when a budget is nearly used', 'newBill': 'Tell me when a card bill arrives', 'renew': 'Remind me before something ends', 'bills': 'Remind me of bills at 9 am', 'ahead': 'Warn before an account runs short', 'tax': 'Remind me of advance tax and proofs', 'week': 'Weekly summary on Monday', 'payday': 'Tell me when my salary arrives', 'shared': 'Remind me if a shared cost has not come in'};
+  const notices = {'ask': 'Ask what a payment was for', 'limits': 'Warn when a budget is nearly used', 'newBill': 'Tell me when a card bill arrives', 'renew': 'Remind me before something ends', 'bills': 'Remind me of bills at 9 am', 'ahead': 'Warn before an account runs short', 'tax': 'Remind me of advance tax and proofs', 'meter': 'Ask for the kilometres after filling up', 'week': 'Weekly summary on Monday', 'payday': 'Tell me when my salary arrives', 'shared': 'Remind me if a shared cost has not come in'};
   // Bank SMS is all it takes. The rest is worth having, the file first. Which apps matters only with their alerts.
   final off = [for (final i in const [3, 2, 0, 1, 4, 5]) if (!on[i] && !(i == 2 && !b.reads) && !(i == 1 && !on[0]) && !(i == 4 && !on[0])) i];
   return [

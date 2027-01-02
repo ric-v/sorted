@@ -169,6 +169,7 @@ class SampleDevice extends MemoryDevice {
     take(sampleFile(format, today));
     samplePrefs(today).forEach((id, v) => ledger.pref(id, v, now));
     sampleLimits.forEach((c, v) => ledger.limit({'category': c, 'limit': v, 'now': 0}, now));
+    sampleCar(history, today).forEach((id, v) => ledger.pref(id, v, now));
     sampleCards(ledger, today, now);
     papers = samplePapers(today, now);
     for (final (payee, amount, split) in [('Lakeside Grill', 1240, true), ('Paper Moon Books', 560, false)]) {

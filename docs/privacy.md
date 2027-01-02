@@ -25,7 +25,7 @@ Financial messages and documents are deeply personal. You should not have to han
 
 ## What the app keeps
 
-Payments, bills, balances, limits and plans, with the text of the bank message behind a payment. They are kept in the app's own storage on your device, and in `finance.json`. So are your renewals: their name, end date, price and reminders.
+Payments, bills, balances, limits and plans, with the text of the bank message behind a payment. They are kept in the app's own storage on your device, and in `finance.json`. So are your renewals: their name, end date, price and reminders. And so is what you enter about a car or bike: its name, fuel, the day it was registered, kilometres, services and the phone number of your insurer. The number plate is not asked for. It is only kept if you save a photo of the RC, with your documents on the device.
 
 Documents, their numbers and the passwords of PDF files are kept only in the app's own storage, not in `finance.json`. On Android, IDs show only after you unlock them with your fingerprint, face or screen lock. The lock hides them in the app. It is not an extra encryption on top of the one your phone has.
 

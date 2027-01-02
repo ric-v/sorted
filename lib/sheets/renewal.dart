@@ -4,14 +4,17 @@ import '../app.dart';
 import '../core/json.dart';
 import '../core/ledger.dart' show newId;
 import '../core/papers.dart' show hiddenNumber;
+import '../core/car_rules.dart';
 import '../core/renewals.dart';
 import '../icons.dart';
 import '../look.dart';
 import '../pages/life_look.dart';
 import '../pages/today.dart' show endText;
 import '../parts.dart';
+import '../vehicle.dart';
 import '../words.dart';
 import 'add.dart';
+import 'car.dart' show openServed;
 import 'paper.dart';
 import 'payment.dart' show DayField;
 import 'sheet.dart';
@@ -19,7 +22,7 @@ import 'sheet.dart';
 // Something with an end date: what it says, renewing it, and typing one in.
 
 void openRenewal(BuildContext context, String id) => openSheet(context, (c) => [_Renewal(id)]);
-void openNewRenewal(BuildContext context, {LifeKind? kind}) => openSheet(context, (_) => [_Form(kind: kind)]);
+void openNewRenewal(BuildContext context, {LifeKind? kind, String car = ''}) => openSheet(context, (_) => [_Form(kind: kind, car: car)]);
 
 /// On which days before the end you hear of it.
 class ReminderPills extends StatelessWidget {
@@ -84,7 +87,9 @@ class _RenewalState extends State<_Renewal> {
     if (r == null) return const SheetTop('This is gone');
     final (icon, color) = lifeLook(r.kind, l);
     final paper = app.shows(Part.documents) ? b.paper(r.paper) : null;
+    final ride = b.vehicles.where((v) => v.puc?.id == r.id || str(r.x, 'car') == v.id).firstOrNull, rule = r.kind.id == 'puc' && ride != null ? pucFor(ride.since, r.due.compareTo(b.today) > 0 ? r.due : b.today) : null;
     if (renewing) {
+      if (rule != null && rule.months > 0) months ??= rule.months;
       final m = months ?? r.months, next = end ?? nextEnd(r.due, m, b.today);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -92,12 +97,13 @@ class _RenewalState extends State<_Renewal> {
           SheetTop('Renewed', above: r.name, lead: Badge(icon, color)),
           const Padding(padding: EdgeInsets.only(top: 18), child: Txt.quiet('How long is it good for now?')),
           Pills(top: 8, [
-            for (final n in {if (!const [6, 12, 24, 36].contains(r.months)) r.months, 6, 12, 24, 36})
+            for (final n in {if (!const [6, 12, 24, 36].contains(m)) m, 6, 12, 24, 36})
               Pill(n % 12 == 0 ? many(n ~/ 12, 'year') : many(n, 'month'), () => setState(() {
                 months = n;
                 end = null;
               }), on: end == null && n == m),
           ]),
+          if (rule != null && rule.why.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Txt.quiet('${rule.months == 0 ? '' : '${rule.months % 12 == 0 ? many(rule.months ~/ 12, 'year') : many(rule.months, 'month')} '}${rule.why}')),
           DayField(label: 'Next end date', value: next, first: 2000, set: (d) => setState(() => end = d)),
           Field(label: 'What it cost (you can leave it empty)', text: cost, hint: r.cost > 0 ? '${r0(r.cost)} last time' : '₹0', number: true, max: 12),
           if (wrong.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Txt(wrong, size: 14, color: l.warn)),
@@ -142,7 +148,7 @@ class _RenewalState extends State<_Renewal> {
         else if (app.shows(Part.documents))
           Panel(top: 6, child: Line(lead: Badge(app.device.hasCamera ? Ico.cam : Ico.doc, l.primary), title: 'Add its document', detail: 'A photo or a PDF', onTap: () => openAdd(context, renewal: r.id))),
         const SizedBox(height: 16),
-        Btn('I have renewed it', () => setState(() => renewing = true), primary: true, wide: true),
+        r.kind.id == 'service' && ride != null ? Btn('The service is done', () => openServed(context, ride), primary: true, wide: true) : Btn('I have renewed it', () => setState(() => renewing = true), primary: true, wide: true),
         Two(
           top: 10,
           Btn(removing ? 'Yes, remove it' : 'Remove', () async {
@@ -161,7 +167,9 @@ class _RenewalState extends State<_Renewal> {
 
 /// Typing one in, or changing [old].
 class _Form extends StatefulWidget {
-  const _Form({this.kind, this.old});
+  const _Form({this.kind, this.old, this.car = ''});
+  /// The vehicle it is for, if it was opened from one.
+  final String car;
   final LifeKind? kind;
   final Renewal? old;
   @override
@@ -185,7 +193,7 @@ class _FormState extends State<_Form> {
     final app = context.act, k = kind, paid = amountOf(cost.text), nav = Navigator.of(context), typed = name.text.trim();
     final problem = k == null ? 'Choose what it is.' : due.isEmpty ? 'Choose the day it ends.' : k.id == 'other' && typed.isEmpty ? 'Give it a name.' : cost.text.trim().isNotEmpty && paid == null ? 'Enter an amount in rupees, such as 12000.' : '';
     if (problem.isNotEmpty) return setState(() => wrong = problem);
-    final id = widget.old?.id ?? newId(), x = {...?widget.old?.x, 'kind': k!.id, 'name': typed.isEmpty ? k.name : typed, 'due': due, 'remind': remind}..remove('cost');
+    final id = widget.old?.id ?? newId(), x = {...?widget.old?.x, 'kind': k!.id, 'name': typed.isEmpty ? k.name : typed, 'due': due, 'remind': remind, if (widget.car.isNotEmpty) 'car': widget.car}..remove('cost');
     if (paid != null && paid > 0) x['cost'] = plain(paid);
     if (!await app.device.pref('$renewPref$id', x)) {
       if (mounted) setState(() => wrong = 'That could not be saved. Try again, with a shorter name.');

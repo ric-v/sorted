@@ -31,12 +31,12 @@ class Notice {
   Json toMap() => {
     'tag': tag, 'channel': channel, 'name': say(name), 'title': say(title), 'text': say(text), 'plain': say(plain), 'page': page, 'once': once,
     if (lines.isNotEmpty) 'lines': [for (final x in lines) say(x)],
-    if (buttons.isNotEmpty) 'buttons': [for (final b in buttons) {...b, 'label': say(str(b, 'label'))}],
+    if (buttons.isNotEmpty) 'buttons': [for (final b in buttons) {...b, 'label': say(str(b, 'label')), if (b['hint'] != null) 'hint': say(str(b, 'hint'))}],
   };
 }
 
 /// Whether you want to hear about [k]. What belongs to a part that is switched off stays quiet.
-bool wants(Ledger l, String k) => yes(l.box('remind'), k) && !partsOff(l.prefOf('parts')).contains(k == 'renew' ? Part.renewals : Part.money);
+bool wants(Ledger l, String k) => yes(l.box('remind'), k) && !partsOff(l.prefOf('parts')).contains(switch (k) { 'renew' => Part.renewals, 'meter' => Part.vehicle, _ => Part.money });
 
 String askTag(String id) => 'ask:$id';
 
@@ -124,7 +124,7 @@ Notice evening(Ledger l, int now, [List<Gap> gaps = const []]) {
 
 /// One quiet note in the morning for everything there is to say: bills, last week on Mondays, and from the 7th a shared cost that has not come in.
 /// The weekly part and the shared cost are told once, which is kept in the ledger.
-Notice? morning(Json? hist, Ledger l, List<Payment> rows, String today, {int? now, List<(String, String)> tax = const []}) {
+Notice? morning(Json? hist, Ledger l, List<Payment> rows, String today, {int? now, List<(String, String)> tax = const [], List<(String, String)> car = const []}) {
   bool first(String k, String v) {
     if (l.box('nudged')[k] == v) return false;
     l.box('nudged')[k] = v;
@@ -169,6 +169,13 @@ Notice? morning(Json? hist, Ledger l, List<Payment> rows, String today, {int? no
     kinds++;
     page = 'tax';
     title = 'Tax';
+  }
+  final rides = [for (final (k, text) in car) if (first(k, today)) text];
+  if (rides.isNotEmpty) {
+    news.insertAll(0, rides);
+    kinds++;
+    page = 'car';
+    title = 'Your car or bike';
   }
   if (wants(l, 'renew')) {
     final ends = renewalNews(l, today);

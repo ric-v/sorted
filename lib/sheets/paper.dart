@@ -599,9 +599,13 @@ class _PageState extends State<_Page> {
 }
 
 /// All pages on the whole screen, to read and to zoom.
-void _look(BuildContext context, Paper p) {
-  final app = context.act, look = context.look;
-  Navigator.of(context, rootNavigator: true).push(
+void _look(BuildContext context, Paper p) => showPapers(context, [p], p.name);
+
+/// Several documents, one after the other, to show to someone. IDs ask for the lock first.
+Future<void> showPapers(BuildContext context, List<Paper> all, String title) async {
+  final app = context.act, look = context.look, nav = Navigator.of(context, rootNavigator: true);
+  if (all.any((p) => p.kind.isId) && app.device.locks && !app.unlocked && await app.unlock() == Unlocked.refused) return;
+  nav.push(
     MaterialPageRoute<void>(
       fullscreenDialog: true,
       builder: (c) => Sorted(
@@ -611,8 +615,8 @@ void _look(BuildContext context, Paper p) {
           body: SafeArea(
             child: Column(
               children: [
-                Padding(padding: const EdgeInsets.fromLTRB(16, 8, 8, 8), child: Row(children: [Expanded(child: Txt(p.name, size: 19, weight: 600, lines: 1)), Key2(Ico.x, 'Close', () => Navigator.pop(c))])),
-                Expanded(child: _Pages(p)),
+                Padding(padding: const EdgeInsets.fromLTRB(16, 8, 8, 8), child: Row(children: [Expanded(child: Txt(title, size: 19, weight: 600, lines: 1)), Key2(Ico.x, 'Close', () => Navigator.pop(c))])),
+                Expanded(child: _Pages(all)),
               ],
             ),
           ),
@@ -623,8 +627,8 @@ void _look(BuildContext context, Paper p) {
 }
 
 class _Pages extends StatefulWidget {
-  const _Pages(this.p);
-  final Paper p;
+  const _Pages(this.all);
+  final List<Paper> all;
   @override
   State<_Pages> createState() => _PagesState();
 }
@@ -633,15 +637,19 @@ class _PagesState extends State<_Pages> {
   int parts = 3;
   @override
   Widget build(BuildContext context) {
-    final p = widget.p, wide = min(2000, (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context) * 1.5).round()), pdf = p.pages.any((x) => x.endsWith('.pdf'));
+    final all = widget.all, wide = min(2000, (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context) * 1.5).round()), pdf = all.any((p) => p.pages.any((x) => x.endsWith('.pdf')));
     return InteractiveViewer(
       maxScale: 6,
       constrained: true,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(10, 0, 10, 24),
         children: [
-          for (final (i, x) in p.pages.indexed)
-            for (var part = 0; part < (x.endsWith('.pdf') ? parts : 1); part++) Padding(padding: const EdgeInsets.only(bottom: 10), child: PaperPicture(p, i, part: part, wide: wide, fit: BoxFit.fitWidth)),
+          for (final p in all) ...[
+            if (all.length > 1) Padding(padding: const EdgeInsets.fromLTRB(6, 10, 6, 8), child: Txt(p.name, weight: 550)),
+            if (p.pages.isEmpty) SizedBox(height: 200, child: PaperDrawing(lifeLook(p.kind, context.look).$2, card: p.kind.isId)),
+            for (final (i, x) in p.pages.indexed)
+              for (var part = 0; part < (x.endsWith('.pdf') ? parts : 1); part++) Padding(padding: const EdgeInsets.only(bottom: 10), child: PaperPicture(p, i, part: part, wide: wide, fit: BoxFit.fitWidth)),
+          ],
           if (pdf && parts < 40) Link('More pages', () => setState(() => parts += 5), middle: true),
         ],
       ),

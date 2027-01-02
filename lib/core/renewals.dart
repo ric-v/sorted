@@ -4,7 +4,7 @@ import 'ledger.dart';
 // Things with an end date: insurance, certificates, agreements, warranties and IDs. Each is kept as a choice under "renew:<id>", so that it is in the data file like everything else you type in.
 
 /// The parts of the app that can be switched on and off.
-enum Part { money, renewals, documents }
+enum Part { money, renewals, documents, vehicle }
 
 /// What was switched off. Nothing in it is deleted.
 Set<Part> partsOff(dynamic pref) => {if (pref is Map) for (final x in pref['off'] is List ? pref['off'] as List : const []) ?Part.values.asNameMap()['$x']};

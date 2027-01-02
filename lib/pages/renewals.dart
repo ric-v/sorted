@@ -9,6 +9,7 @@ import '../look.dart';
 import '../parts.dart';
 import '../sheets/renewal.dart';
 import '../words.dart';
+import 'car.dart' show CarLines;
 import 'life_look.dart';
 import 'today.dart' show RenewalLine;
 
@@ -35,6 +36,7 @@ class _RenewalsState extends State<_Renewals> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const PageTop('Renewals', 'Everything with an end date'),
+        if (context.app.shows(Part.vehicle)) const CarLines(),
         if (all.isEmpty)
           const Panel(child: Nothing(Ico.cal, 'Nothing here yet', 'Add your car insurance, a warranty or your passport, and Sorted reminds you before it ends.'))
         else ...[

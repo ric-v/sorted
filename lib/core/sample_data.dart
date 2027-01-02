@@ -73,6 +73,23 @@ Map<String, dynamic> samplePrefs(String today) => {
     'renew:$id': {'kind': kind, 'name': name, 'due': dayOf(dayNumber(today) + days), if (cost > 0) 'cost': cost, if (paper) 'paper': id},
   'owe:sample': {'name': 'Meera', 'amount': 320, 'note': 'Movie night', 'upi': 'meera@bank', 'day': dayOf(dayNumber(today) - 2)},
 };
+/// The sample car: what the meter said after each payment for fuel, and its last service.
+Map<String, dynamic> sampleCar(Json? history, String today) {
+  // Each row is a list: its id, day, account, payee, paise and category.
+  final fuel = sorted([for (final r in (list(history, 'rows') ?? const []).cast<List>()) if (r[5] == 'Fuel') r], (a, b) => '${a[1]}'.compareTo('${b[1]}')), out = <String, dynamic>{};
+  var km = 21400.0;
+  for (final (i, r) in fuel.indexed) {
+    if (i > 0) km += ((r[4] as int).abs() / 10500 * const [16.2, 15.1, 15.8, 16.6, 15.4][i % 5]).roundToDouble();
+    // The last one waits for its number.
+    if (i < fuel.length - 1) out['km:h:${r[0]}'] = {'car': 'sample', 'km': km.round(), 'price': 105, 'full': true};
+  }
+  return {
+    ...out,
+    'car:sample': {'type': 'Car', 'fuel': 'Petrol', 'name': 'Blue hatchback', 'since': addMonths(today, -33, 14), 'at': 1},
+    'served:sample': {'car': 'sample', 'day': addMonths(today, -9, 12), 'km': 15200, 'cost': 8600, 'what': 'Oil, oil filter, air filter'},
+  };
+}
+
 /// Documents of the sample person. They have no pictures, so the app draws a page.
 Json samplePapers(String today, int now) => {
   for (final (i, (id, kind, name, days, number)) in const [

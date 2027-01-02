@@ -17,6 +17,8 @@ import '../sheets/others.dart';
 import '../sheets/paper.dart';
 import '../sheets/pay.dart';
 import '../sheets/payment.dart';
+import '../sheets/car.dart';
+import '../vehicle.dart';
 import '../sheets/renewal.dart';
 import '../sheets/statements.dart';
 import '../ui.dart';
@@ -42,6 +44,14 @@ List<_Page> _pages(BuildContext c) {
       ('Add a renewal', 'insurance warranty expiry reminder date', Ico.plus, () => openNewRenewal(c)),
     ],
     if (app.shows(Part.documents)) ('Documents', 'aadhaar pan passport licence policy bill photo scan id copy backup', Ico.doc, () => app.go(Tab.documents)),
+    if (app.shows(Part.vehicle)) ...[
+      ('Your car or bike', 'vehicle mileage average petrol diesel km service insurance puc rc cost scooter', Ico.car, () => app.goCar()),
+      if (app.book.vehicles.isEmpty) ('Add a vehicle', 'car bike scooter', Ico.plus, () => openVehicle(c)) else ...[
+        ('Add a fill', 'fuel petrol diesel cng charge tank meter km', Ico.fuel, () => openFill(c, app.car!)),
+        ('Kilometres a litre', 'mileage average fuel petrol tank', Ico.fuel, () => app.goCar(CarPage.mileage)),
+        ('If something happens', 'accident emergency 112 help highway insurer breakdown', Ico.shield, () => openHelp(c, app.car!)),
+      ],
+    ],
     if (app.shows(Part.money)) ..._moneyPages(c, setup),
     ('Setup', app.device.captures ? 'permission apps to read sms battery switch parts' : 'settings switch parts', Ico.gear, () => app.go(Tab.setup)),
     (app.dark ? 'Light look' : 'Dark look', 'theme colours mode', Ico.sun, () => app.setSkin(app.dark ? Skin.light : Skin.dark)),

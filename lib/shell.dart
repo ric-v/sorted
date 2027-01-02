@@ -17,12 +17,14 @@ import 'pages/money.dart';
 import 'pages/home.dart';
 import 'pages/payments.dart';
 import 'pages/plan.dart';
+import 'pages/car.dart';
 import 'pages/renewals.dart';
 import 'pages/review.dart';
 import 'pages/setup.dart';
 import 'pages/today.dart';
 import 'parts.dart';
 import 'sheets/add.dart';
+import 'sheets/car.dart';
 import 'sheets/missing.dart';
 import 'sheets/offered.dart';
 import 'sheets/others.dart';
@@ -71,11 +73,11 @@ List<(Tab, Ico, String)?> _tabs(App app) => [
   (Tab.today, Ico.sun, 'Today'),
   if (app.shows(Part.money)) (Tab.home, Ico.wallet, 'Money'),
   null,
-  if (app.shows(Part.renewals)) (Tab.renewals, Ico.cal, 'Renewals'),
+  if (app.shows(Part.renewals)) (Tab.renewals, Ico.cal, 'Renewals') else if (app.shows(Part.vehicle)) (Tab.car, Ico.car, 'Vehicle'),
   if (app.shows(Part.documents)) (Tab.documents, Ico.doc, 'Documents'),
 ];
 const _moneyPages = [(Tab.home, 'Overview'), (Tab.payments, 'Payments'), (Tab.plan, 'Plan'), (Tab.review, 'Review')];
-bool _isOn(App app, Tab t) => t == app.tab || t == Tab.home && moneyTabs.contains(app.tab);
+bool _isOn(App app, Tab t) => t == app.tab || t == Tab.home && moneyTabs.contains(app.tab) || t == Tab.renewals && app.tab == Tab.car;
 void _open(App app, Tab t) => switch (t) {
   Tab.payments => app.openList(const Filter()),
   Tab.plan => app.goPlan(Plan.overview),
@@ -146,6 +148,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         if (app.book.renewal(id.substring(renewPref.length)) case final r?) openRenewal(context, r.id);
         return;
       }
+      if (id.startsWith('fill:')) return openFillOf(context, id.substring(5));
       final e = app.book.all.where((e) => e.id == id || e.alert?.id == id).firstOrNull;
       if (id == 'quick') return unawaited(openQuick(context));
       if (id == 'offered') return unawaited(openOffered(context));
@@ -365,6 +368,7 @@ class _PageState extends State<_Page> {
                     children: switch (app.tab) {
                       Tab.today => todayPage(context),
                       Tab.renewals => renewalsPage(context),
+                      Tab.car => carPage(context),
                       Tab.documents => documentsPage(context),
                       Tab.home => homePage(context),
                       Tab.money => moneyPage(context),

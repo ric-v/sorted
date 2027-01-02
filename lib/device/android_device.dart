@@ -20,11 +20,13 @@ import '../core/finance_file.dart' show StatementIndex;
 import '../core/typed.dart' show typed;
 import '../say.dart';
 import '../tax.dart' show taxNews;
+import '../vehicle.dart' show kmPref, vehicleNews;
 import '../words.dart' show rs, r0;
 import 'backup.dart';
 import 'device.dart';
 import 'files.dart';
 import 'local_device.dart';
+import 'meter.dart';
 import 'notices.dart';
 import 'papers.dart';
 import 'widget.dart';
@@ -168,6 +170,8 @@ class AndroidDevice extends LocalDevice {
         await _wake();
       case 'tag':
         await _tag(a[0] as String, a[1] as String);
+      case 'meter':
+        await _meter(a[0] as String, a[1] as String, a[2] as String);
       case 'sync':
         final saved = link.isEmpty || await syncNow();
         return await savePapers() && saved;
@@ -233,6 +237,7 @@ class AndroidDevice extends LocalDevice {
     // An alert still showing from hours ago is taken in, without a question about it.
     if (id.isEmpty || now - when >= 3600000) return;
     await _question(id);
+    await _askMeter(id);
     await _budget();
     if (wants(ledger, 'payday')) await _tell(salaryIn(ledger.entry(id)));
   }
@@ -277,7 +282,8 @@ class AndroidDevice extends LocalDevice {
     if (!await _mayTell()) return;
     Notice? n;
     final tax = wants(ledger, 'tax') ? taxNews(Book({..._forBook, 'now': now}, history)) : const <(String, String)>[];
-    await put((l) => n = morning(history, l, payments, _today, now: now, tax: tax), file: false);
+    final car = wants(ledger, 'meter') ? vehicleNews(Book({..._forBook, 'now': now}, history)) : const <(String, String)>[];
+    await put((l) => n = morning(history, l, payments, _today, now: now, tax: tax, car: car), file: false);
     await _tell(n);
   }
 
@@ -286,7 +292,40 @@ class AndroidDevice extends LocalDevice {
     await edit(id, {'category': category}, remember: category == loose);
     await markSorted(id);
     await similar(id);
+    await _askMeter(id);
     await _budget();
+  }
+
+  /// Asks for the kilometres after a payment for fuel.
+  Future<void> _askMeter(String id) async {
+    if (str(ledger.entry(id), 'category') != 'Fuel' || !wants(ledger, 'meter')) return;
+    await _tell(askMeter(_book, id));
+  }
+
+  /// The notification itself is being answered, so it is not taken away.
+  bool _answering = false;
+  Book get _book => Book({..._forBook, 'now': now}, history);
+
+  /// Something was typed or tapped on that question. Android waits for the notification to change, so it does in any case.
+  Future<void> _meter(String id, String does, String text) async {
+    Notice? n;
+    _answering = true;
+    try {
+      n = await meterAnswer(this, () => _book, id, does, text);
+    } catch (_) {
+      n = askMeter(_book, id, wrong: 'That could not be saved. Try again.');
+    } finally {
+      _answering = false;
+    }
+    if (n == null) return _phone.invokeMethod('cancel', [meterTag(id)]);
+    await _tell(n);
+  }
+
+  @override
+  Future<bool> pref(String id, dynamic value) async {
+    final ok = await super.pref(id, value);
+    if (ok && !_answering && id.startsWith(kmPref)) await _phone.invokeMethod('cancel', [meterTag(id.substring(kmPref.length))]);
+    return ok;
   }
 
   @override

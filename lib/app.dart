@@ -11,10 +11,11 @@ import 'device/device.dart';
 import 'device/memory_device.dart' show SampleDevice;
 import 'device/widget.dart' show Stay;
 import 'say.dart';
+import 'vehicle.dart';
 import 'words.dart';
 
 /// The pages. Home is the first one of Money.
-enum Tab { today, home, money, find, payments, plan, review, renewals, documents, setup }
+enum Tab { today, home, money, find, payments, plan, review, renewals, car, documents, setup }
 
 /// Those in Money, with buttons at the top to go between them.
 const moneyTabs = {Tab.home, Tab.money, Tab.payments, Tab.plan, Tab.review};
@@ -23,6 +24,9 @@ enum Plan { overview, budget, payday, ahead, goals, next, loan, wealth, subs, we
 
 /// The page that [p] was opened from.
 Plan planAbove(Plan p) => switch (p) { Plan.next => Plan.goals, Plan.giveIn || Plan.proofs => Plan.tax, Plan.ais => Plan.giveIn, _ => Plan.overview };
+
+/// The pages about a car or bike.
+enum CarPage { main, mileage, service, papers, loan }
 
 /// What the list of payments shows.
 class Filter {
@@ -54,6 +58,11 @@ class App extends ChangeNotifier {
   Tab tab = Tab.today, _from = Tab.today;
   Plan plan = Plan.overview;
   Filter filter = const Filter();
+  CarPage carPage = CarPage.main;
+  String _car = '';
+
+  /// The vehicle that shows, or null when there is none.
+  Vehicle? get car => book.vehicles.where((v) => v.id == _car).firstOrNull ?? book.vehicles.firstOrNull;
   String month = '', words = '';
   /// The colours that were chosen: those of the phone unless someone picks.
   Skin skin = Skin.phone;
@@ -169,6 +178,11 @@ class App extends ChangeNotifier {
         go(Tab.find);
       case 'week' || 'payday' || 'shared' || 'ahead' || 'tax':
         goPlan(Plan.values.byName(p));
+      case 'car':
+        goCar();
+      case _ when p.startsWith('fill:'):
+        goCar();
+        ask.value = p;
       case _ when p.startsWith('renew:'):
         go(Tab.renewals);
         ask.value = p;
@@ -192,7 +206,24 @@ class App extends ChangeNotifier {
     tab = t;
     if (t == Tab.home || t == Tab.money || t == Tab.plan) month = book.thisMonth;
     if (t == Tab.plan) plan = Plan.overview;
+    if (t == Tab.car) carPage = CarPage.main;
     _turn(dir);
+  }
+
+  void goCar([CarPage p = CarPage.main, String? id]) {
+    final dir = tab == Tab.car ? (p.index - carPage.index).sign : (Tab.car.index - tab.index).sign;
+    tab = Tab.car;
+    carPage = p;
+    words = '';
+    if (id != null) _car = id;
+    _turn(dir);
+  }
+
+  /// Saves the reminder for the next service, as your kilometres stand now.
+  Future<void> keepService() async {
+    for (final e in serviceReminders(book).entries) {
+      await device.pref(e.key, e.value);
+    }
   }
 
   void goPlan(Plan p) {
@@ -237,6 +268,8 @@ class App extends ChangeNotifier {
   bool back() {
     if (tab == Tab.plan && plan != Plan.overview) {
       goPlan(planAbove(plan));
+    } else if (tab == Tab.car) {
+      carPage != CarPage.main ? goCar() : go(shows(Part.renewals) ? Tab.renewals : Tab.today);
     } else if (tab == Tab.find) {
       go(_from);
     } else if (tab == Tab.today) {

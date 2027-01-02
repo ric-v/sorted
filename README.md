@@ -23,8 +23,9 @@ The app speaks English and Hindi. Everything else works everywhere: search, tagg
 
 - **Today**: what needs you, what ends in the next 90 days, and what is safe to spend.
 - **Renewals**: insurance, PUC, warranties, rent agreements, subscriptions, passports. It reminds you before each ends and adds up what they cost in a year.
+- **Your car or bike**: what it costs in a year and for a kilometre, from the payments that are here already. After a payment for fuel, Android asks in the notification what the meter says, and the app works out how far a litre takes you, from one full tank to the next. It tells you when the next service is due, by date or by kilometres, how long your next PUC lasts under the rules of November 2026, and what is left to do with the bank once the loan is paid. A page with the emergency numbers and what to do after an accident works without internet. The app reads the meter, a service bill and the RC from a photo, on the phone itself.
 - **Documents**: photograph a bill, a policy or an ID. On Android the app reads the dates, the price and the number on the phone itself, shows you what it found, and sets the reminder. IDs open with your fingerprint or screen lock, and their number can be covered before you share them. Documents stay on the device. On Android you can switch on a copy in a place of yours, such as Google Drive. The browser version has no documents.
-- **Money, Renewals and Documents can each be switched off** at the top of Setup. That hides them and deletes nothing.
+- **Money, Renewals, Vehicle and Documents can each be switched off** at the top of Setup. That hides them and deletes nothing.
 
 - **Captures payments** from the apps you switch on, and from bank SMS if you allow it. The same payment told by two apps is counted once.
 - **Finds missing payments** (Android): banks may stop sending SMS for small payments. When the balance in one alert does not fit the balance in the one before, the app shows how much is missing, between which two alerts, and lets you add it or ignore it.

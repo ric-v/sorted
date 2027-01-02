@@ -24,9 +24,10 @@ import '../look.dart';
   _ => (Ico.cal, l.hue('grey')),
 };
 
-/// The three parts, for the switches and the bar.
+/// The parts, for the switches and the bar.
 (Ico, String, String) partLook(Part p) => switch (p) {
   Part.money => (Ico.wallet, 'Money', 'Payments, bills and plans'),
   Part.renewals => (Ico.cal, 'Renewals', 'Insurance, warranties and IDs that end'),
+  Part.vehicle => (Ico.car, 'Vehicle', 'Kilometres, service and papers'),
   Part.documents => (Ico.doc, 'Documents', 'Bills, policies and IDs'),
 };

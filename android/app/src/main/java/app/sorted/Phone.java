@@ -39,6 +39,7 @@ final class Phone {
             case "upiApps": return apps(new Intent(Intent.ACTION_VIEW, Uri.parse("upi://pay")));
             case "shareText": return shareText(text(a, 0));
             case "openWeb": return openWeb(text(a, 0));
+            case "dial": return dial(text(a, 0));
             case "openApp": return openApp(text(a, 0));
             case "letters": return Letters.read((byte[]) a.get(0), (int) number(a, 1), (int) number(a, 2));
             case "receipt": return Receipts.read(c, text(a, 0));
@@ -105,6 +106,7 @@ final class Phone {
         else b.setStyle(new Notification.BigTextStyle().bigText(get(m, "text")));
         if (m.get("buttons") instanceof List) for (Object x : (List<?>) m.get("buttons")) {
             Map<?, ?> t = (Map<?, ?>) x; PendingIntent p;
+            if (t.get("does") != null) { b.addAction(Reminder.meter(c, get(t, "label"), get(t, "id"), get(t, "does"), t.get("hint") == null ? null : get(t, "hint"))); continue; }
             if (t.get("page") != null) p = open((tag + "|" + get(t, "page")).hashCode(), get(t, "page"));
             else p = PendingIntent.getBroadcast(c, 0, new Intent(c, Reminder.class).setAction(Reminder.TAG).setData(Uri.fromParts("tag", get(t, "id"), get(t, "category"))).putExtra("id", get(t, "id")).putExtra("cat", get(t, "category")), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             b.addAction(new Notification.Action.Builder((android.graphics.drawable.Icon) null, get(t, "label"), p).build());
@@ -171,9 +173,14 @@ final class Phone {
         if (i == null) return false;
         try { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; } catch (RuntimeException e) { return false; }
     }
+    /** Puts a number into the phone app. You press the call button there. */
+    private boolean dial(String n) {
+        if (!n.matches("\\+?[0-9]{3,15}")) return false;
+        try { c.startActivity(new Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", n, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; } catch (RuntimeException e) { return false; }
+    }
     /** Opens a page in the browser. */
     private boolean openWeb(String at) {
-        if (!at.startsWith("https://github.com/") && !at.startsWith("https://www.incometax.gov.in/")) return false;
+        if (!at.startsWith("https://github.com/") && !at.startsWith("https://www.incometax.gov.in/") && !at.startsWith("https://parivahan.gov.in/")) return false;
         try { c.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(at)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; } catch (RuntimeException e) { return false; }
     }
     /** Lets you choose an app to send a message with. */
