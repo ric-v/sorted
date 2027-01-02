@@ -37,8 +37,8 @@ class YearView extends StatelessWidget {
                                   ? () => app.go(Tab.renewals)
                                   : null
                             : () {
-                                app.showMonth(at);
                                 app.go(Tab.home);
+                                app.showMonth(at);
                               },
                         label: later ? '${monthYear(at)}${ends.contains(at) ? ', something ends' : ''}' : '${monthYear(at)} ${r0(v)}',
                         selected: now,

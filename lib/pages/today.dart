@@ -27,10 +27,7 @@ List<Widget> todayPage(BuildContext context) {
   return [
     if (ring) ...[
       Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Txt.quiet(date, size: 15)),
-      MoneyRing(b.thisMonth, at: todayRing, onTap: () {
-        app.showMonth(b.thisMonth);
-        app.go(Tab.home);
-      }),
+      MoneyRing(b.thisMonth, at: todayRing, onTap: () => app.go(Tab.home)),
       const SizedBox(height: 10),
       const YearView(),
       const SizedBox(height: 22),
