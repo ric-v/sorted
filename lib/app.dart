@@ -19,7 +19,7 @@ enum Tab { today, home, money, find, payments, plan, review, renewals, documents
 /// Those in Money, with buttons at the top to go between them.
 const moneyTabs = {Tab.home, Tab.money, Tab.payments, Tab.plan, Tab.review};
 
-enum Plan { overview, budget, payday, loan, wealth, subs, week, shared, fo, tax }
+enum Plan { overview, budget, payday, ahead, goals, next, loan, wealth, subs, week, shared, fo, tax }
 
 /// What the list of payments shows.
 class Filter {
@@ -159,7 +159,7 @@ class App extends ChangeNotifier {
         go(Tab.renewals);
       case 'find':
         go(Tab.find);
-      case 'week' || 'payday' || 'shared':
+      case 'week' || 'payday' || 'shared' || 'ahead':
         goPlan(Plan.values.byName(p));
       case _ when p.startsWith('renew:'):
         go(Tab.renewals);
@@ -188,7 +188,7 @@ class App extends ChangeNotifier {
   }
 
   void goPlan(Plan p) {
-    final dir = tab == Tab.plan ? (p == Plan.overview ? -1 : 1) : (Tab.plan.index - tab.index).sign;
+    final dir = tab == Tab.plan ? (p == Plan.overview || plan == Plan.next ? -1 : 1) : (Tab.plan.index - tab.index).sign;
     tab = Tab.plan;
     plan = p;
     words = '';
@@ -228,7 +228,7 @@ class App extends ChangeNotifier {
   /// One step back. False when there is nowhere to go.
   bool back() {
     if (tab == Tab.plan && plan != Plan.overview) {
-      goPlan(Plan.overview);
+      goPlan(plan == Plan.next ? Plan.goals : Plan.overview);
     } else if (tab == Tab.find) {
       go(_from);
     } else if (tab == Tab.today) {

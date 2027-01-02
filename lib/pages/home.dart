@@ -19,6 +19,7 @@ import '../sheets/payment.dart';
 import '../sheets/sheet.dart';
 import '../sheets/when.dart';
 import '../words.dart';
+import 'ahead.dart' show shortLine;
 import 'money.dart';
 import 'plan.dart' show PlanTiles;
 
@@ -174,6 +175,7 @@ List<Widget> moneyNeeds(BuildContext context) {
   } else if (error) {
     lines.add(Line(lead: Badge(Ico.alert, l.warn), title: 'Check your data file', detail: str(b.s, 'syncError'), onTap: () => app.go(Tab.setup)));
   }
+  if (b.ahead.short.firstOrNull case final x?) lines.add(shortLine(context, x));
   if (app.device.captures) lines.addAll([for (final x in newSenders(b).take(1)) senderLine(context, x)]);
   if (!b.isNew && b.inHand <= 0) lines.add(Line(lead: Badge(Ico.wallet, l.good), title: 'Add your take-home pay', detail: 'To see what is safe to spend', onTap: () => app.goPlan(Plan.payday)));
   if (app.device.linksFile && !error && b.all.isNotEmpty && notInCloud(b)) lines.add(Line(lead: Badge(Ico.swap, l.primary), title: 'Back up to Google Drive', detail: 'It is only on this device so far', onTap: () => openDrive(context)));

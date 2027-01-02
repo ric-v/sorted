@@ -248,7 +248,7 @@ List<Widget> _phone(BuildContext context) {
       Btn(daily ? 'Turn off' : 'Turn on', () => d.ask('remind', [!daily])),
     ]),
   ];
-  const notices = {'ask': 'Ask what a payment was for', 'limits': 'Warn when a budget is nearly used', 'newBill': 'Tell me when a card bill arrives', 'renew': 'Remind me before something ends', 'bills': 'Remind me of bills at 9 am', 'week': 'Weekly summary on Monday', 'payday': 'Tell me when my salary arrives', 'shared': 'Remind me if a shared cost has not come in'};
+  const notices = {'ask': 'Ask what a payment was for', 'limits': 'Warn when a budget is nearly used', 'newBill': 'Tell me when a card bill arrives', 'renew': 'Remind me before something ends', 'bills': 'Remind me of bills at 9 am', 'ahead': 'Warn before an account runs short', 'week': 'Weekly summary on Monday', 'payday': 'Tell me when my salary arrives', 'shared': 'Remind me if a shared cost has not come in'};
   // Bank SMS is all it takes. The rest is worth having, the file first. Which apps matters only with their alerts.
   final off = [for (final i in const [3, 2, 0, 1, 4, 5]) if (!on[i] && !(i == 2 && !b.reads) && !(i == 1 && !on[0]) && !(i == 4 && !on[0])) i];
   return [

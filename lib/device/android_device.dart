@@ -275,7 +275,7 @@ class AndroidDevice extends LocalDevice {
   Future<void> _morning() async {
     if (!await _mayTell()) return;
     Notice? n;
-    await put((l) => n = morning(history, l, payments, _today), file: false);
+    await put((l) => n = morning(history, l, payments, _today, now: now), file: false);
     await _tell(n);
   }
 

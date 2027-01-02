@@ -49,11 +49,14 @@ List<_Page> _pages(BuildContext c) {
 }
 
 List<_Page> _moneyPages(BuildContext c, void Function(String) setup) {
-  final app = c.act, phone = app.device.captures;
+  final app = c.act, b = app.book, phone = app.device.captures;
   return [
     ('Safe to spend today', 'left daily allowance', Ico.wallet, () => openSafe(c)),
     ('Money', 'bank accounts credit cards balance dashboard summary limit due', Ico.wallet, () => app.go(Tab.money)),
     ('Budget', 'limits categories left', Ico.target, () => app.goPlan(Plan.budget)),
+    (b.ahead.pay == null ? 'The next 30 days' : 'Up to payday', 'balance ahead forecast short low enough salary', Ico.up, () => app.goPlan(Plan.ahead)),
+    ('Goals', 'save saving trip emergency fund target early', Ico.star, () => app.goPlan(Plan.goals)),
+    ('Where should the next ₹10,000 go?', 'extra money invest loan fund bonus', Ico.swap, () => app.goPlan(Plan.next)),
     ('Payday', 'salary emergency fund plan savings', Ico.wallet, () => app.goPlan(Plan.payday)),
     ('Bills coming up', 'due card bill', Ico.bell, () => openBills(c)),
     ('Loans', 'car loan home emi interest prepay extra', Ico.car, () => app.goPlan(Plan.loan)),
@@ -125,7 +128,8 @@ class _FindPageState extends State<FindPage> {
       return body([
         if (recent.isNotEmpty) ...[const Label('Recent'), words(recent)],
         const Label('Try'),
-        words([if (app.shows(Part.renewals)) 'insurance', if (app.shows(Part.money)) ...const ['swiggy', 'over 5000', 'last month', 'groceries october']]),
+        words([if (app.shows(Part.renewals)) 'insurance', if (app.shows(Part.money)) ...const ['over 5000', 'last month']]),
+        if (app.shows(Part.money) && questions(b).isNotEmpty) ...[const Label('You can also ask'), words(questions(b))],
         const Label('Go to'),
         Panel(top: 0, child: Column(children: [for (final p in pages.take(12)) page(p)])),
       ]);
@@ -135,6 +139,9 @@ class _FindPageState extends State<FindPage> {
       if (rows.isNotEmpty) out.addAll([Label(name), Panel(top: 0, child: Column(children: rows.toList()))]);
     }
 
+    final answer = money ? answerTo(x, b) : null;
+    if (answer != null) out.add(AnswerPanel(answer, before: _keep));
+    if (x.ask == Ask.enough) return body(out.isEmpty ? const [Panel(child: Nothing(Ico.search, 'Nothing found', ''))] : out);
     if (!x.special) {
       if (app.shows(Part.renewals)) section('Renewals', [for (final r in b.renewals.where((r) => x.hits('${r.searchText} ${say(r.kind.name).toLowerCase()}')).take(4)) RenewalLine(r)]);
       if (app.shows(Part.documents)) {
@@ -181,5 +188,41 @@ class _FindPageState extends State<FindPage> {
       ]);
     }
     return body(out.isEmpty ? const [Panel(child: Nothing(Ico.search, 'Nothing found', 'Try part of a name, an amount, or a month.'))] : out);
+  }
+}
+
+/// A question answered with a figure.
+class AnswerPanel extends StatelessWidget {
+  const AnswerPanel(this.a, {super.key, this.before});
+  final Answer a;
+  final VoidCallback? before;
+  @override
+  Widget build(BuildContext context) {
+    final l = context.look, b = context.app.book;
+    final most = [...a.bars, ...a.months].fold(1, (m, x) => x.$2 > m ? x.$2 : m);
+    return Panel(
+      pad: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Txt.quiet(a.above, size: 15),
+          if (a.top.isNotEmpty)
+            for (final e in a.top) Press(onTap: () {
+              before?.call();
+              openPayment(context, e);
+            }, scale: 1, child: Fact(e.payee.isEmpty ? 'Payment' : e.payee, r0(e.mine), detail: dayName(b, e.day)))
+          else if (a.months.isNotEmpty) ...[
+            for (final (m, v) in a.months) BarLine(monthName(m), r0(v), [(v / most, m == a.months.last.$1 ? l.primary : l.primary.withValues(alpha: .6))], valueColor: l.text),
+            Txt.quiet(a.detail),
+          ] else ...[
+            const SizedBox(height: 2),
+            Txt(a.title, size: a.bars.isEmpty && a.count == 0 ? 22 : 34, weight: 600, height: 1.25, spacing: -.02),
+            if (a.detail.isNotEmpty) Txt.quiet(a.detail, size: 15),
+            if (a.count > 0) Wells([if (a.average != null) ('A full month', r0(a.average!), null), ('Payments', number(a.count), null)]),
+            if (a.bars.isNotEmpty) Bars([for (final (m, v) in a.bars) (top: k(v), bottom: mon1(m), label: '${monthYear(m)}, ${r0(v)}', share: v / most, on: m != b.thisMonth, onTap: null)]),
+          ],
+        ],
+      ),
+    );
   }
 }

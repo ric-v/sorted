@@ -6,6 +6,7 @@ import '../core/own_things.dart';
 import '../core/fund_values.dart' show coinsIn, fundsIn;
 import '../core/holdings.dart' show tradesOf;
 import '../core/json.dart';
+import '../goals.dart' show saveGoal;
 import '../icons.dart';
 import '../look.dart';
 import '../parts.dart';
@@ -20,16 +21,21 @@ import '../sheets/statements.dart' show openStatements;
 import '../tax.dart';
 import '../ui.dart';
 import '../words.dart';
+import 'ahead.dart';
+import 'goals.dart';
 import 'home.dart' show MonthSteps, Tile, Tiles;
 
 List<Widget> planPage(BuildContext context) {
   final app = context.app;
   if (app.plan == Plan.overview) return _overview(context);
   return [
-    Align(alignment: Alignment.centerLeft, child: Link('Plan', () => app.goPlan(Plan.overview), back: true)),
+    Align(alignment: Alignment.centerLeft, child: app.plan == Plan.next ? Link('Goals', () => app.goPlan(Plan.goals), back: true) : Link('Plan', () => app.goPlan(Plan.overview), back: true)),
     ...switch (app.plan) {
       Plan.budget => _budget(context),
       Plan.payday => _payday(context),
+      Plan.ahead => aheadPage(context),
+      Plan.goals => goalsPage(context),
+      Plan.next => const [NextPage()],
       Plan.loan => const [LoanPage()],
       Plan.wealth => _wealth(context),
       Plan.subs => _subs(context),
@@ -108,6 +114,7 @@ List<Widget> _overview(BuildContext context) {
           if (b.inHand <= 0) Line(lead: Badge(Ico.wallet, l.good), title: 'Payday', detail: 'Add your take-home pay to start', onTap: to(Plan.payday)),
           if (limit <= 0) Line(lead: Badge(Ico.target, l.primary), title: 'Budget', detail: 'Set your first limit', onTap: to(Plan.budget)),
           if (b.inHand > 0) Line(lead: Mini(steps.done.length / steps.list.length, color: l.good), title: 'Payday', detail: 'For ${monthName(steps.month)}', value: '${steps.done.length} of ${steps.list.length}', onTap: to(Plan.payday)),
+          if (b.ahead.accounts.isNotEmpty) const AheadLine(),
           Line(lead: Badge(Ico.bell, l.hue('amber')), title: 'Bills', detail: bills.isEmpty ? 'Nothing coming up' : '${str(bills.first, 'name')}, ${whenDue(whole(bills.first, 'in')).toLowerCase()}', value: bills.isEmpty ? '' : r0(bills.fold(0, (t, x) => t + whole(x, 'paise'))), onTap: () => openBills(context)),
           Line(lead: Badge(Ico.list, l.violet), title: 'Last week', detail: w.words, value: r0(w.week.spent), onTap: to(Plan.week)),
           Line(lead: Badge(Ico.wifi, l.hue('teal')), title: 'Subscriptions', detail: '${b.subs.length} a month', value: r0(b.subs.fold(0, (t, s) => t + s.paise)), onTap: to(Plan.subs)),
@@ -118,6 +125,7 @@ List<Widget> _overview(BuildContext context) {
       title: 'Longer term',
       child: Column(
         children: [
+          Line(lead: Badge(Ico.star, l.good), title: 'Goals', detail: b.goals.isEmpty ? 'An emergency fund, a trip, a loan gone early' : b.goals.take(3).map((g) => g.name).join(', '), value: b.goals.isEmpty ? '' : '${b.goals.length}', onTap: to(Plan.goals)),
           if (b.loan case final x?) Line(lead: Mini(x.paidShare), title: _loanName(b), detail: b.loans.length > 1 ? '${b.loans.length} loans' : _loanEnd(b), value: r0(b.worth.loan), onTap: to(Plan.loan))
           else
             Line(lead: Badge(Ico.key, l.hue('blue')), title: 'Loans', detail: 'Add one to see when it ends', onTap: to(Plan.loan)),
@@ -202,6 +210,9 @@ List<Widget> _payday(BuildContext context) {
   Future<void> tick(Step x) async {
     final id = 'pay:${s.month}:${x.id}', was = b.pref(id);
     if (x.id == 'fund') await d.pref('fund', plain(max(0, b.fund + (was is Map ? -(was['amount'] as num) : x.paise / 100))));
+    if (b.goals.where((g) => x.id == 'goal:${g.id}').firstOrNull case final g? when g.seen == 'tell') {
+      await saveGoal(d, g, {'have': plain(max(0, g.have - (was is Map ? roundUp((was['amount'] as num) * 100.0) : -x.paise)) / 100)});
+    }
     await d.pref(id, was != null ? null : {'amount': plain(x.paise / 100), 'date': b.today});
   }
 
@@ -210,7 +221,7 @@ List<Widget> _payday(BuildContext context) {
     _Hero(p.fresh ? 'Salary received ${dayName(b, p.salary!.day).toLowerCase()}' : 'Take-home pay', p.fresh ? p.salary!.paise : b.inHand, [Meter(n / s.list.length), const SizedBox(height: 9), Txt.quiet(n == s.list.length ? 'All done for this month' : '$n of ${s.list.length} done')]),
     Panel(
       pad: true,
-      child: Strip(names: 6, [for (final (name, color, id) in [('EMI', l.hue('blue'), 'emi'), ('Extra', l.hue('sand'), 'extra'), ('Safety', l.good, 'fund'), ('Invest', l.hue('teal'), 'invest'), ('Home', l.hue('cyan'), 'rent'), ('Spend', l.violet, 'spend')]) (name, color, s.amount(id))]),
+      child: Strip(names: 7, [for (final (name, color, id) in [('EMI', l.hue('blue'), 'emi'), ('Extra', l.hue('sand'), 'extra'), ('Safety', l.good, 'fund'), ('Goals', l.hue('sky'), 'goal'), ('Invest', l.hue('teal'), 'invest'), ('Home', l.hue('cyan'), 'rent'), ('Spend', l.violet, 'spend')]) (name, color, s.amount(id))]),
     ),
     Panel(
       title: 'Tap when done',

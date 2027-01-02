@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'core/ahead.dart' hide isBank;
 import 'core/banks.dart' show banks;
 import 'core/categories.dart';
 import 'core/fund_values.dart';
@@ -8,9 +9,10 @@ import 'core/ledger.dart' show keyOf;
 import 'core/missing.dart';
 import 'core/own_things.dart';
 import 'core/renewals.dart';
-import 'core/rows.dart' show lineCategories, others;
+import 'core/rows.dart' show Payment, lineCategories, others;
 import 'core/typed.dart' show categoryOfWords;
 import 'core/transfers.dart' show notOwn, notOwnPref, ownNamesPref, pairsIn, ownTransfer;
+import 'goals.dart';
 import 'words.dart';
 
 export 'core/categories.dart' show loose, subscriptions, internet, rentals, regular, noDetails;
@@ -542,6 +544,21 @@ class Book {
   /// The account that its note in the file calls the main one.
   String get mainAccount => str(section('accounts').where((a) => str(a, 'note').toLowerCase().contains('main spending')).firstOrNull, 'name');
 
+  // ---- Look ahead ----
+  /// Each bank account up to payday.
+  late final Ahead ahead = () {
+    final times = <String, int>{}, rows = <Payment>[];
+    for (final e in all) {
+      if (!e.isOk) continue;
+      times[e.id] = e.onStatement ? startOf(e.day) : e.at;
+      rows.add(Payment(id: e.id, day: e.day, payee: e.payee, was: e.was, account: e.account, category: e.category, paise: e.paise, out: e.out, fromFile: e.onStatement, ref: e.ref, everyday: e.counts && groupOf(e.category) == 'everyday'));
+    }
+    return look(rows, balances: balances, bills: upcoming, emis: emisOf(hist, mine, today), timeOf: (id) => times[id] ?? 0, pref: pref, today: today, ms: now);
+  }();
+
+  /// What you save for, with the loan that you pay off early.
+  late final List<Goal> goals = goalsOf(this);
+
   double get fund => prefOr('fund', 0);
   late final int fundTarget = (prefOr('fundTarget', real(planned, 'emergency_fund_target')) * 100).round();
   Steps steps(String m) {
@@ -549,13 +566,19 @@ class Book {
     int limits(Set<String> c) => rows.where((r) => r.categories.any(c.contains)).fold(0, (t, r) => t + (r.limit ?? 0));
     final share = _before(m) ? 0 : rows.fold(0, (t, r) => t + (r.share * 100).round()), ex = extraPay(m);
     final target = fundTarget, have = (fund * 100).round(), gave = pref('pay:$m:fund');
-    final safety = gave is Map ? ((gave['amount'] as num) * 100).round() : max(0, min(goal, target - have)), home = limits({'Rent'}) - share + limits({'Insurance'});
+    final aims = [
+      for (final g in goals)
+        if (!g.isFixed)
+          if (pref('pay:$m:goal:${g.id}') case final Map x?) (g, ((x['amount'] as num) * 100).round()) else if (!g.reached && g.monthly > 0) (g, min(g.monthly, g.want - g.have)),
+    ], aside = aims.fold(0, (t, x) => t + x.$2);
+    final safety = gave is Map ? ((gave['amount'] as num) * 100).round() : max(0, min(fundMonthly(this, aside), target - have)), home = limits({'Rent'}) - share + limits({'Insurance'});
     final out = <Step>[
       for (final (i, x) in loans.indexed)
         if (real(x.loan, 'emi') > 0) Step(i == 0 ? 'emi' : 'emi:${loanId(x.loan)}', 'Keep in ${str(x.loan, 'paid_from').isEmpty ? 'your salary account' : str(x.loan, 'paid_from')} for the ${loans.length > 1 ? '${str(x.loan, 'name')} ' : ''}EMI', (real(x.loan, 'emi') * 100).round(), 'It goes out on the ${ordinal(whole(x.loan, 'emi_day', 1))}'),
       if (ex > 0 && loan != null) Step('extra', 'Pay extra on the ${loans.length > 1 ? str(loan!.loan, 'name') : 'loan'}', ex, 'Once your bank confirms there is no charge'),
       if (safety > 0) Step('fund', 'Move to the emergency fund', safety, '${r0(have)} of ${r0(target)} so far'),
-      if (goal - safety > 0) Step('invest', 'Invest', goal - safety, 'Mutual funds and stocks'),
+      for (final (g, v) in aims) Step('goal:${g.id}', 'Put aside for ${g.name}', v, '${r0(g.have)} of ${r0(g.want)} so far'),
+      if (goal - safety - aside > 0) Step('invest', 'Invest', goal - safety - aside, 'Mutual funds and stocks'),
       if (home > 0) Step('rent', 'Rent, home costs and insurance', home, share > 0 ? afterShare(r0(share)) : ''),
     ];
     final int rest = inHand + _shared - out.fold<int>(0, (t, x) => t + x.paise);
@@ -602,14 +625,8 @@ class Book {
   bool myBalance(String account) => yes(map(map(s, 'balances'), account), 'mine') && balances[account]?.at == whole(map(map(s, 'balances'), account), 'at');
 
   /// Balances read here, and those another writer put in the file, whichever is newer.
-  late final Map<String, ({int paise, int at})> balances = () {
-    final o = {for (final a in section('accounts')) if (a['balance'] != null && str(a, 'balance_as_of').isNotEmpty) str(a, 'name'): (paise: (real(a, 'balance') * 100).round(), at: DateTime.parse(str(a, 'balance_as_of').length == 10 ? '${a['balance_as_of']}T00:00:00Z' : str(a, 'balance_as_of')).millisecondsSinceEpoch)};
-    for (final x in (map(s, 'balances') ?? const {}).entries) {
-      final b = x.value as Json;
-      if (!o.containsKey(x.key) || whole(b, 'at') >= o[x.key]!.at) o[x.key] = (paise: whole(b, 'paise'), at: whole(b, 'at'));
-    }
-    return o;
-  }();
+  late final Map<String, Told> balances = balancesOf(hist, map(s, 'balances'));
+
 
   /// What each card owes: a bill from an alert, or the latest statement less what was paid since. Statements older than 45 days say nothing about today.
   late final Map<String, int> cardDues = () {
@@ -868,6 +885,9 @@ class LoanNow {
   final (double, String) from;
   final int past;
   double get paidShare => real(loan, 'original_amount') <= 0 ? 0 : (1 - balance / real(loan, 'original_amount')).clamp(0, 1).toDouble();
+
+  /// The same after paying [amount] once, now.
+  LoanNow after(double amount) => LoanNow(loan, rate: rate, emi: emi, balance: max(0, balance - amount), extra: extra, first: first, from: from, past: past, extraFrom: extraFrom, isTarget: isTarget, fromFile: fromFile);
 
   /// Months until the loan is paid with [extra] on top of each EMI. Null when it would never end.
   LoanRun? run(double extra) {

@@ -10,6 +10,7 @@ import '../look.dart';
 import '../parts.dart';
 import '../sheets/renewal.dart';
 import '../words.dart';
+import 'ahead.dart' show AheadLine;
 import 'home.dart';
 import 'life_look.dart';
 import 'year.dart';
@@ -44,6 +45,7 @@ List<Widget> todayPage(BuildContext context) {
     ),
     if (lines.isNotEmpty) Panel(child: Column(children: lines)),
     if (money && !ring) Panel(child: Line(lead: Badge(Ico.wallet, context.look.good), title: 'Sort your money', detail: 'Payments can add themselves', onTap: () => app.go(Tab.home))),
+    if (ring && b.ahead.accounts.isNotEmpty) const Panel(child: AheadLine()),
     if (renewals && b.renewals.isNotEmpty) const Horizon(),
     if (renewals && b.renewals.isEmpty)
       Panel(

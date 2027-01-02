@@ -1,3 +1,4 @@
+import '../core/ahead.dart';
 import '../core/bills.dart';
 import '../core/categories.dart';
 import '../core/json.dart';
@@ -123,14 +124,14 @@ Notice evening(Ledger l, int now, [List<Gap> gaps = const []]) {
 
 /// One quiet note in the morning for everything there is to say: bills, last week on Mondays, and from the 7th a shared cost that has not come in.
 /// The weekly part and the shared cost are told once, which is kept in the ledger.
-Notice? morning(Json? hist, Ledger l, List<Payment> rows, String today) {
+Notice? morning(Json? hist, Ledger l, List<Payment> rows, String today, {int? now}) {
   bool first(String k, String v) {
     if (l.box('nudged')[k] == v) return false;
     l.box('nudged')[k] = v;
     return true;
   }
 
-  final news = wants(l, 'bills') ? _due(upcomingBills(l, rows, today)) : <String>[], dayOfMonth = int.parse(today.substring(8));
+  final bills = upcomingBills(l, rows, today), news = wants(l, 'bills') ? _due(bills) : <String>[], dayOfMonth = int.parse(today.substring(8));
   var page = 'home', title = news.length == 1 ? 'A payment is coming up' : '${news.length} payments are coming up', kinds = news.isEmpty ? 0 : 1;
   // Day 0, 1 January 1970, was a Thursday.
   if (dayNumber(today) % 7 == 4 && wants(l, 'week') && first('week', today)) {
@@ -153,6 +154,15 @@ Notice? morning(Json? hist, Ledger l, List<Payment> rows, String today) {
     page = 'shared';
     title = 'Shared money';
   }
+  if (wants(l, 'ahead')) {
+    final low = _short(aheadOf(hist, l, rows, bills, now ?? startOf(today) + 9 * 3600000), l, today, first);
+    if (low.isNotEmpty) {
+      news.insertAll(0, low);
+      kinds++;
+      page = 'ahead';
+      title = 'An account runs short';
+    }
+  }
   if (wants(l, 'renew')) {
     final ends = renewalNews(l, today);
     if (ends.isNotEmpty) {
@@ -165,6 +175,20 @@ Notice? morning(Json? hist, Ledger l, List<Payment> rows, String today) {
   }
   if (news.isEmpty) return null;
   return kinds > 1 ? Notice.list('morning', 'Morning note', 'Good morning', news, 'today', 'Your morning note') : Notice.list('morning', 'Morning note', title, news, page, 'Your morning note');
+}
+
+/// Accounts that run short within two days, each told once, and the reminder to move money that you asked for.
+List<String> _short(Ahead a, Ledger l, String today, bool Function(String, String) first) {
+  final quiet = l.prefOf(aheadQuiet), move = l.prefOf(aheadMove), out = <String>[];
+  for (final x in a.short) {
+    final at = a.firstUnderOf(x), fix = a.fix(x)!;
+    if (move is Map && move['into'] == x.name && move['by'] == today && fix.from.isNotEmpty) {
+      out.add('Move ${rupees(fix.paise)} from ${fix.from} to ${x.name} today');
+    } else if (at <= 2 && !(quiet is List && quiet.contains(x.name)) && first('ahead:${x.name}', a.dayOfPoint(at))) {
+      out.add('${x.name} may be ${rupees(fix.paise)} short ${at == 0 ? 'today' : at == 1 ? 'tomorrow' : 'in 2 days'}');
+    }
+  }
+  return out;
 }
 
 /// Bills due in 3 days, tomorrow and today. Payments the app has only seen repeat are named the day before.
