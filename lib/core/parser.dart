@@ -38,12 +38,15 @@ final _bare = _p(r'\ba/?c\b.{0,24}\b(?:debited|credited) (?:by|with|for) ' + _nu
 final _balance = _p(r'(bal(ance)?|limit|lmt|avl|avbl|available|outstanding|total due|o/s)\W*(is|of|:)?\W*$');
 final _notDone = _p(r"\bdeclined\b|\bfailed\b|unsuccessful|not successful|could not be|couldn't|has requested|requested (money|rs|inr|₹)|collect request|payment request|\bwill be (auto[- ]?)?(debited|deducted|charged)|\bto be debited|\bis due\b|due (on|date|by)|\bdue:|overdue|statement (is|for|has)|bill (is )?generated|minimum (amount|due)|min(imum)? amt|upcoming|scheduled|reminder|mandate (is |has been )?(created|registered|set)|autopay (is |has been )?(set|created|registered)");
 final _promo = _p(r'\b(offer|win|flat|upto|up to|get|earn|save|apply now|pre-?approved|eligible|discount|coupon|voucher|click here|t&c|invest now|hurry|limited period)\b');
-final _out = _p(r'\b(debited|spent|sent|paid|withdrawn|deducted|charged|purchase[d]?|dr\.?)\b|\bdebit (of|for|alert)\b|\b(txn|transaction|payment) (of|for)\b|\b(?:txn|debit) ?:? ?(?:rs|inr|₹)|\btransaction number \w+ (?:of|for) (?:rs|inr|₹)|thank you for using\b.{0,60}\bfor (?:rs|inr|₹)');
+final _out = _p(r'\b(debited|spent|sent|paid|withdrawn|deducted|charged|purchase[d]?|dr\.?)\b|\bdebit (of|for|alert)\b|\b(txn|transaction|payment) (of|for)\b|\b(?:txn|debit) ?:? ?(?:rs|inr|₹)|\btransaction number \w+ (?:of|for) (?:rs|inr|₹)|thank you for using\b.{0,60}\bfor (?:rs|inr|₹)|\byour payment (?:on|at)\b.{0,80}\busing your\b.{0,90}\b(?:processed|successful)');
 final _into = _p(r'\b(credited|received|refund(ed)?|reversed|reversal|deposited|cashback of)\b|\bcredit (of|alert|by)\b|\bcredit ?:? ?(?:rs|inr|₹)|\bpaid you\b|\bsent you\b');
 final _toMe = _p(r'\byour?\b.{0,60}\bcredited\b|\bcredited (to|in) (your|a/c|ac|acct|account)|\breceived\b|\brefund|\breversed\b|\breversal\b|\bpaid you\b|\bsent you\b|\bcredit (of|alert|by)\b|\bcredit ?:? ?(?:rs|inr|₹)|\bdeposited\b');
 final _strongOut = _p(r"\bdr\.? from\b|\b(debited|spent|withdrawn|deducted|charged)\b|^\W*sent (rs|inr|₹)|\bsent (rs|inr|₹)|\byou(?:'ve| have)? (paid|sent)\b|\bpaid (rs|inr|₹)");
 final _maybe = _p(r'\b(txn|transaction|payment|a/c|acct|upi|card)\b');
-final _acctMask = _p(r'(a/?c|acct?|account|card|ending)\.?\s*(no\.?|number|with|in|ending)?\s*[xX*.]*\s*\d{3,4}\b');
+final _acctMask = _p(r'(a/?c|acct?|account|card|ending)\.?\s*(no\.?|number|with|in|ending)?[\s:]*[xX*.]*\s*\d{3,6}\b');
+
+/// Scapia's SMS give no card number: "your txn of ₹450.00 at X on your Scapia Federal RuPay credit card was successful".
+final _myCard = _p(r'\byour [^\n.]{0,40}\b(?:credit|debit) card\b');
 final _cardBill = _p(r'payment .{0,60}(received|credited).{0,60}(credit )?card|received .{0,60}towards your .{0,40}card|(credit )?card (bill )?payment|bill ?payment|cred\.?club|\bcred club|card bill');
 final _own = _p(r'own account|self transfer|sweep|to self\b');
 final _invest = _p(r'zerodha|indian clearing|indmoney|bse ?star|groww|nextbillion|upstox|angel (?:one|broking)|5paisa|dhan\b|smallcase|et ?money|kuvera|nse clearing|(?:icici|hdfc|kotak|sbi|axis) ?(?:direct|sec(?:urities)?\b)|mutual fund|\bnach.{0,20}(mf|sip)\b|\bsip\b|\bppf\b|public provident|sukanya|\be?nps\b|national pension|protean|safe ?gold|digi(?:tal)? ?gold|augmont|coin ?dcx|neblio|coin ?switch|bitcipher|wazir ?x|zanmai|zeb ?pay|mudrex|giottus');
@@ -52,16 +55,27 @@ final _bal = _p(r'\b(?:avl|avbl|avail(?:able)?|clear|closing|current|updated|a/c
 
 /// "Available Bal in HDFC Bank A/c XX1234 as on 31-DEC-26 is INR 5,000.00": other figures stand before the balance.
 final _balIn = _p(r'\bbal(?:ance)?\.? (?:in|of|for)\b[^\n₹]{0,40}?\b(?:a/?c|acct?|account)\b[^\n₹]{0,60}?(?:\bis|:) ?(?:Rs\.?|INR|₹)\s*' + _num);
+/// "Available Balance on 04-01-2027 is INR 12,000.00", from Yes Bank.
+final _balOn = _p(r'\bbal(?:ance)?\.? (?:as )?on [\w/:.,\- ]{6,24}?\s*(?:is|:)\s*(?:Rs\.?|INR|₹)\s*' + _num);
 final _limit = _p(r'\b(?:avl|avbl|avail(?:able)?)\.? ?(?:credit )?(?:limit|lmt|lt)\b[^0-9\n₹]{0,30}?(?:Rs\.?|INR|₹)\s*' + _num);
 /// Axis Bank: UPI/P2M/629555556666/CHAAYOS.
-final _payeeUpi = _p(r'\bUPI[/:-] ?(?:(?:P2[AM]|DR|CR)/)?\d{6,}/([^\n/]{2,60}?)(?=/|\s*\n|\.(?:\s|[A-Z][a-z]|$)|\s+(?:not you|avl|aval|bal|value)|\s*$)');
+final _payeeUpi = _p(r'\b(?:UPI|IMPS)[/:-] ?(?:(?:P2[AM]|DR|CR)/)?\d{6,}/([^\n/]{2,60}?)(?=/|\s*\n|\.(?![\w.-]*@)(?:\s|[A-Z][a-z]|$)|\s+(?:not you|avl|aval|bal|value)|\s*$)');
 
 /// "Info: UPI/DMART. IDFC FIRST Bank" and Axis Bank cards, which give the shop a line of its own under the time.
 final _payeeInfo = _p(r'\binfo ?[:-]* ?UPI/([a-z][^\n/]{1,50}?)(?=[/.\n]|$)'), _payeeLine = _p(r'\n\d\d-\d\d-\d{2,4},? \d\d:\d\d(?::\d\d)?(?: IST)?\n(?!UPI/|not you|avl|bal)([^\n]{2,50})\n');
+
+/// "Amount ₹406.00 Merchant Swiggy Not you?" from Scapia, and "towards VPA cafe@okbank (COPPER CAFE)" from HDFC Bank.
+final _payeeShop = _p(r'\bmerchant ?:?\s+(?!name\b)([^\n]{2,58}?)(?=\s+(?:not you|date|time|card|transaction|category|if |for |head |in case)\b|\.(?:\s|$)|\s*\n|\s*$)'), _payeeVpa = _p(r'\bVPA\s+\S+\s*\(([^()\n]{2,50})\)');
+
+/// "on account of NEFT-ASHA" from Yes Bank, and "by ACH-DR-COPPER FUND 22102026" from Axis Bank.
+final _payeeFor = _p(r'\b(?:on account of|by(?=\s+(?:ach|nach|autobpay|neft|imps|rtgs)\b))\s+(?:(?:ach|nach|neft|imps|rtgs|upi|autobpay|dr|cr|trf)\b[-/: ]*)*(?:[a-z]{0,6}\d{6,}[-/: ]+)?([a-z][^\n/]{1,58}?)(?=\s+\d{6,}|/|\.(?:\s|$)|\s+(?:avl|available|not you|if)\b|\s*[(;\n]|\s*$)');
 final _payeeOut = [
+  _payeeShop,
+  _payeeVpa,
   _payeeUpi,
   _payeeInfo,
   _payeeLine,
+  _payeeFor,
   // Emails of ICICI Bank and of Axis Bank.
   _p(r'\binfo ?: ?(?!UPI[/:-])([a-z][^\n]{1,58}?)(?=\.(?:\s|$)|\s*\n|\s*$)'),
   _p(r'\bmerchant name ?: ?([^\n]{2,58}?)(?=\s+(?:(?:' + bankWords + r')\b|card\b|date\b|available\b)|\s*\n|\s*$)'),
@@ -77,6 +91,8 @@ final _payeeOut = [
 ];
 final _payeeIn = [
   _payeeUpi,
+  _p(r'\bsender ?: ?([^\n]{2,50}?)(?=\s*\(|\s+[a-z]\. |\s*\n|\s*$)'),
+  _payeeFor,
   _p(r'^\s*([^\n]{2,50}?)\s+(?:paid|sent) you\b'),
   _p(r'\bfrom\s+(?!your\b)([^\n]{2,60}?)' + _end),
   _p(r'\bby\s+(?!your\b)([^\n]{2,60}?)' + _end),
@@ -122,7 +138,7 @@ Alert parse(bool bankApp, String appLabel, String title, String body, [List<Stri
   body = inEnglish(body);
   final all = title.isEmpty ? body : '$title\n$body';
   if (isLoginCode(all)) return r..why = 'code';
-  if (!bankApp && !((bankOfSender(title, own) != null || anyBank.hasMatch(all)) && (_acctMask.hasMatch(all) || _strongOut.hasMatch(all)))) return r..why = 'not a bank message';
+  if (!bankApp && !((bankOfSender(title, own) != null || anyBank.hasMatch(all)) && (_acctMask.hasMatch(all) || _strongOut.hasMatch(all) || _myCard.hasMatch(all) && (_out.hasMatch(all) || _toMe.hasMatch(all))))) return r..why = 'not a bank message';
 
   var amt = _amount(body);
   if (amt <= 0) amt = _amount(title);
@@ -190,7 +206,7 @@ String numberIn(String s) {
 
 /// The balance of a bank account, or the limit left on a card, in paise. -1 when the message has none.
 int balance(String body, bool card) {
-  final s = inEnglish(clean(body)), m = card ? _limit.firstMatch(s) : _bal.firstMatch(s) ?? _balIn.firstMatch(s);
+  final s = inEnglish(clean(body)), m = card ? _limit.firstMatch(s) ?? (_credit.hasMatch(s) ? _bal.firstMatch(s) : null) : _bal.firstMatch(s) ?? _balOn.firstMatch(s) ?? _balIn.firstMatch(s);
   return m == null ? -1 : (double.parse(m[1]!.replaceAll(',', '')) * 100).round();
 }
 
@@ -213,8 +229,12 @@ int _amount(String s) {
 
 /// Emails give the UPI address and then the name.
 final _address = RegExp(r'^[\w.-]+@\w+\s+(?=[A-Za-z])');
-final _titles = RegExp(r'^(?:VPA|UPI|M/s\.?|Mr\.?|Ms\.?|Mrs\.?)[\s:]+'), _tail = RegExp(r'[\s*:_-]+$'), _letter = RegExp('[A-Za-z]');
-final _notPayee = _p(r'^(your|the|a/c|ac|acct|account|you|(rs|inr)\b|₹|(kotak|idfc)( first)? ?bank|' + bankWords + r')');
+final _titles = RegExp(r'^(?:VPA|UPI|M/s\.?|Mr\.?|Ms\.?|Mrs\.?)[\s:]+|^UPI_'), _tail = RegExp(r'[\s*:_-]+$'), _letter = RegExp('[A-Za-z]');
+final _notPayee = _p(r'^(?:your|the|an?|a/c|ac|acct|account|you|us|this|it|rs|inr|support|customer care|(?:check|click|know|block|report|contact|call|reach|view|avoid|dispute|log ?in|ensure|stop)(?= |$))(?![\w-])|^(?:₹|(kotak|idfc)( first)? ?bank|' + bankWords + r')');
+
+/// False for what no shop or person is called, such as "Support" from "Head to Support", and for a name with a code of the bank in front.
+bool isPayee(String s) => s.isNotEmpty && !_notPayee.hasMatch(s) && !_coded.hasMatch(s);
+final _coded = _p(r'^(?:UPI_|(?:IMPS|NEFT|RTGS|UPI)/)');
 String _payee(List<RegExp> patterns, String s) {
   for (final p in patterns) {
     for (final m in p.allMatches(s)) {

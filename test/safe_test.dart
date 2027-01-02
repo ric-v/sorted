@@ -236,7 +236,7 @@ void main() {
     await tap(t, '10 minutes');
     await tap(t, 'Hide it in recent apps');
     await tap(t, 'Hide amounts in notifications');
-    await tap(t, 'Hide the amount on the widget');
+    await tap(t, 'Hide amounts on widgets');
     expect([for (final k in ['lock', 'lockAfter', 'secure', 'quiet', 'widget']) d.notes[k]], ['on', '10', 'on', 'yes', 'quiet']);
     expect(d.asked, contains('secure'));
     hindi(t);

@@ -1,4 +1,5 @@
 import 'banks.dart' show senderName;
+import 'categories.dart' show loose;
 import 'bills.dart';
 import 'json.dart';
 import 'ledger.dart';
@@ -62,6 +63,28 @@ Took takeIn(Ledger l, String pkg, bool bank, String label, String title, String 
   if (got != Took.nothing && r.kind == Kind.drop) l.numbered(named, no);
   if (got == Took.nothing && r.kind == Kind.drop && through == null) count('skipped');
   return got;
+}
+
+/// Reads what was saved by older versions once more where they missed the name, or whether it was a payment. What you changed stays.
+///
+/// To do it again after a change to the reading, raise [readings].
+const readings = 2;
+void readAgain(Ledger l, int now) {
+  if (whole(l.d, 'readings') >= readings) return;
+  l.d['readings'] = readings;
+  for (final e in l.entries) {
+    final text = str(e, 'text'), unsure = e['status'] == 'unsure';
+    if (text.isEmpty || yes(e, 'edited') || yes(e, 'manual') || e['status'] == 'ignored' || !unsure && isPayee(str(e, 'payee'))) continue;
+    final at = text.indexOf('\n'), r = parse(true, str(e, 'by'), at < 0 ? '' : text.substring(0, at), text.substring(at + 1), l.accounts, l.senders);
+    if (r.kind != Kind.payment || r.paise != e['paise'] || r.out != e['out'] || !unsure && r.payee.isEmpty && str(e, 'payee').isEmpty) continue;
+    e['payee'] = r.payee;
+    if (unsure || r.out && (str(e, 'category').isEmpty || e['category'] == loose) && r.spending) {
+      e['category'] = r.spending ? l.guess(r.payee, r.category) : r.category;
+      e['spending'] = r.spending;
+    }
+    e['status'] = 'ok';
+    Ledger.touch(e, now);
+  }
 }
 
 /// The balance that EPFO tells each month, and when you ask it by a missed call. Nothing else of its messages is kept.

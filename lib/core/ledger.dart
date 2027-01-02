@@ -73,7 +73,8 @@ class Ledger {
   /// Nothing is remembered unless [keep] is set.
   String numbered(String account, String number, {bool keep = true}) {
     final a = str(box('joined'), account, account);
-    if (a.isEmpty || a == 'Cash' || number.length < 3) return a;
+    // One Scapia card has a RuPay, a Visa and a virtual number, all with one limit and one bill.
+    if (a.isEmpty || a == 'Cash' || number.length < 3 || _card(a) && a.toLowerCase().contains('scapia')) return a;
     final kin = [for (final x in {a, ...accounts, ...box('numbers').keys}) if (!box('joined').containsKey(x) && _kin(a, x)) x];
     void add(String x) {
       if (keep) box('numbers')[x] = <dynamic>[...numbersOf(x).where((n) => !number.endsWith(n)), number];
@@ -88,6 +89,12 @@ class Ledger {
     final free = kin.where((x) => numbersOf(x).isEmpty).firstOrNull, b = bankOfAccount(a), made = free ?? '${b == null ? _root(a) : _card(a) ? b.card : b.name} $number';
     add(made);
     return made;
+  }
+
+  /// What you say is in an account now. The balances it stated before are left out from here on, because one of them may have been read wrong.
+  void setBalance(String account, int paise, int now) {
+    box('balances')[account] = <String, dynamic>{'paise': paise, 'at': now, 'mine': true};
+    box('marks')[account] = <dynamic>[[now, paise, '']];
   }
 
   /// Two names turned out to be one account, such as a card that was replaced. Everything under [from] moves to [into].
@@ -228,7 +235,9 @@ class Ledger {
     final k = keyOf(payee);
     if (k.isEmpty) return builtin;
     for (final m in ['payees', 'learn']) {
-      if (str(box(m), k).isNotEmpty) return finer(str(box(m), k), payee);
+      // Yes Bank writes UPI_ in front of a name, which older versions kept.
+      final c = str(box(m), k, str(box(m), 'upi $k'));
+      if (c.isNotEmpty) return finer(c, payee);
     }
     // A name like one you have tagged. "exact" holds the names whose lookalikes were undone.
     final n = similarName(payee);

@@ -9,6 +9,7 @@ import '../parts.dart';
 import '../sources.dart';
 import '../ui.dart';
 import '../words.dart';
+import 'outside.dart';
 import 'sheet.dart';
 
 // Shows for each bank whether its SMS, its app and its emails reach Sorted.
@@ -98,13 +99,24 @@ class FastWays extends StatelessWidget {
   const FastWays({super.key});
   @override
   Widget build(BuildContext context) {
-    final d = context.app.device, s = context.app.book.s, tile = yes(s, 'canTile'), widget = yes(s, 'canWidget');
-    return Fold('Add in one tap', [
-      const Txt.quiet('The home screen widget shows what is safe to spend today. Its plus, and a button in Quick Settings, open one line to type in: 250 lunch.'),
-      Pills([if (widget) Btn('Add the widget', () => d.ask('pinWidget'), primary: true), if (tile) Btn('Add the button', () => d.ask('addTile'))]),
-      if (!widget) const Note('Touch and hold an empty place on your home screen, then choose Widgets and Sorted.', line: 'How to add the widget', inset: 4),
-      if (!tile) const Note('Swipe down twice, tap the pencil and drag Sorted up to the other buttons.', line: 'How to add the button', inset: 4),
-      const Note('Screenshots of a payment, statements and bills can be shared to Sorted from any app. It reads them on this phone and asks before it adds anything.', line: 'Share to Sorted', inset: 4),
-    ]);
+    final app = context.app, d = app.device, l = context.look, s = app.book.s, tile = yes(s, 'canTile'), have = (list(s, 'widgets') ?? const []).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Panel(
+          child: Column(
+            children: [
+              Line(lead: Badge(Ico.bell, l.primary), title: 'Always in notifications', detail: app.stay.on ? 'On' : 'Off', onTap: () => openStay(context)),
+              Line(lead: Badge(Ico.home, l.good), title: 'Widgets', detail: have == 0 ? 'For your home screen' : '$have on your home screen', onTap: () => openWidgets(context)),
+            ],
+          ),
+        ),
+        Fold('Add in one tap', [
+          const Txt.quiet('A button in Quick Settings opens one line to type in: 250 lunch.'),
+          if (tile) Pills([Btn('Add the button', () => d.ask('addTile'))]) else const Note('Swipe down twice, tap the pencil and drag Sorted up to the other buttons.', line: 'How to add the button', inset: 4),
+          const Note('Screenshots of a payment, statements and bills can be shared to Sorted from any app. It reads them on this phone and asks before it adds anything.', line: 'Share to Sorted', inset: 4),
+        ]),
+      ],
+    );
   }
 }

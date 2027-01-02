@@ -26,6 +26,8 @@ import 'sheets/add.dart';
 import 'sheets/missing.dart';
 import 'sheets/offered.dart';
 import 'sheets/others.dart';
+import 'sheets/paper.dart';
+import 'sheets/pay.dart';
 import 'sheets/payment.dart';
 import 'sheets/quick.dart';
 import 'sheets/renewal.dart';
@@ -141,6 +143,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       if (id == 'quick') return unawaited(openQuick(context));
       if (id == 'offered') return unawaited(openOffered(context));
       if (id == 'gaps') return openGaps(context);
+      if (id == 'pay') return openPay(context);
+      if (id == 'photo') return app.shows(Part.documents) ? unawaited(addPaper(context, camera: true)) : openAdd(context);
       if (e != null || id == 'add') openPayment(context, e);
     });
   }

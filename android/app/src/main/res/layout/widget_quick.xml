@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/box" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_back" android:padding="8dp" android:baselineAligned="false" android:orientation="horizontal">
+  <LinearLayout android:id="@+id/add" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+    <ImageView android:layout_width="48dp" android:layout_height="40dp" android:background="@drawable/widget_key" android:importantForAccessibility="no" android:scaleType="center" android:src="@drawable/do_add"/>
+    <TextView android:id="@+id/add_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="@color/widget_quiet" android:textSize="12sp" android:layout_marginTop="3dp"/>
+  </LinearLayout>
+  <LinearLayout android:id="@+id/pay" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+    <ImageView android:layout_width="48dp" android:layout_height="40dp" android:background="@drawable/widget_key" android:importantForAccessibility="no" android:scaleType="center" android:src="@drawable/do_pay"/>
+    <TextView android:id="@+id/pay_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="@color/widget_quiet" android:textSize="12sp" android:layout_marginTop="3dp"/>
+  </LinearLayout>
+  <LinearLayout android:id="@+id/photo" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+    <ImageView android:layout_width="48dp" android:layout_height="40dp" android:background="@drawable/widget_key" android:importantForAccessibility="no" android:scaleType="center" android:src="@drawable/do_photo"/>
+    <TextView android:id="@+id/photo_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="@color/widget_quiet" android:textSize="12sp" android:layout_marginTop="3dp"/>
+  </LinearLayout>
+  <LinearLayout android:id="@+id/find" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+    <ImageView android:layout_width="48dp" android:layout_height="40dp" android:background="@drawable/widget_key" android:importantForAccessibility="no" android:scaleType="center" android:src="@drawable/do_find"/>
+    <TextView android:id="@+id/find_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="@color/widget_quiet" android:textSize="12sp" android:layout_marginTop="3dp"/>
+  </LinearLayout>
+</LinearLayout>

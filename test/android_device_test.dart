@@ -34,6 +34,9 @@ class Phone {
   List<List<Object?>> offered = const [];
   int writes = 0, planned = 0;
 
+  /// How often the notification that stays was asked to show.
+  int stays = 0;
+
   /// The next write stops after so many bytes.
   int? cut;
   bool online = true, access = true;
@@ -60,6 +63,8 @@ class Phone {
         return widget != null;
       case 'widget':
         widget = a[0] as String;
+      case 'stay':
+        stays++;
       case 'offered':
         return offered;
       case 'watch':
@@ -171,6 +176,30 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 600));
       expect(before, contains('Safe to spend today'));
       expect(phone.widget, isNot(before));
+    });
+    test('the notification that stays takes what is typed into it', () async {
+      await start({'prefs': {'inHand': {'value': 50000, 'ut': 1000}}});
+      expect(phone.widget, null);
+      await d.setNote('stay', 'on|safe|add,sort|back');
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      final w = (jsonDecode(phone.widget!) as Json), s = w['stay'] as Json;
+      expect((phone.stays, (s['buttons'] as List).join(','), s['back'], ((s['days'] as List).first as Json)['line']), (1, 'add,sort', true, 'Safe to spend today'));
+      final said = await phone.tell('typed', ['250 lunch']) as List;
+      expect(said.first, '₹250 added, Eating out');
+      expect(said[1], endsWith('for today'));
+      expect((entries().length, entries().last['paise'], entries().last['category'], said[2]), (1, 25000, eating, entries().last['id']));
+      expect((jsonDecode(phone.widget!) as Json), isNot(w), reason: 'the new amount is there before the answer');
+      await phone.tell('undoTyped', [said[2]]);
+      expect(entries().last['status'], 'ignored');
+      expect(await phone.tell('typed', ['lunch']), ['There was no amount in that', 'An amount and what for: 250 lunch', '']);
+      expect(entries(), hasLength(1));
+      await d.setNote('quiet', 'yes');
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      expect(jsonEncode((jsonDecode(phone.widget!) as Json)['stay']), isNot(contains('₹')));
+      expect((await phone.tell('typed', ['90 tea']) as List).take(2), ['Added', 'In Cash']);
+      await d.setNote('stay', 'off|safe|add,sort|back');
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      expect((jsonDecode(phone.widget!) as Json)['stay'], null, reason: 'that takes it away');
     });
     test('what another app shared is read once it is asked for', () async {
       await start();

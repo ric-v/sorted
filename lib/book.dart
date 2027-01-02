@@ -9,6 +9,7 @@ import 'core/missing.dart';
 import 'core/own_things.dart';
 import 'core/renewals.dart';
 import 'core/rows.dart' show lineCategories, others;
+import 'core/typed.dart' show categoryOfWords;
 import 'core/transfers.dart' show notOwn, notOwnPref, ownNamesPref, pairsIn, ownTransfer;
 import 'words.dart';
 
@@ -597,6 +598,9 @@ class Book {
   int? get onCards => cardDues.isEmpty ? null : cardDues.values.fold<int>(0, (t, x) => t + x);
 
   // ---- Investments and net worth ----
+  /// True when you entered this balance, and no alert has told another one since.
+  bool myBalance(String account) => yes(map(map(s, 'balances'), account), 'mine') && balances[account]?.at == whole(map(map(s, 'balances'), account), 'at');
+
   /// Balances read here, and those another writer put in the file, whichever is newer.
   late final Map<String, ({int paise, int at})> balances = () {
     final o = {for (final a in section('accounts')) if (a['balance'] != null && str(a, 'balance_as_of').isNotEmpty) str(a, 'name'): (paise: (real(a, 'balance') * 100).round(), at: DateTime.parse(str(a, 'balance_as_of').length == 10 ? '${a['balance_as_of']}T00:00:00Z' : str(a, 'balance_as_of')).millisecondsSinceEpoch)};
@@ -990,4 +994,10 @@ class FoMonth {
   FoMonth(this.month);
   final String month;
   int net = 0, charges = 0, trades = 0;
+}
+
+/// What you chose for a payee before, or else what the words point to.
+String likelyCategory(Book b, String payee) {
+  final k = keyOf(payee);
+  return k.isEmpty ? '' : b.all.where((e) => e.out && e.category.isNotEmpty && e.category != loose && keyOf(e.payee) == k).firstOrNull?.category ?? categoryOfWords(payee);
 }

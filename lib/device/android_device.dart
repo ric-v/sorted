@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../book.dart' show Book, likelyCategory, shortName;
 import '../core/bills.dart' show upcomingBills;
 import '../core/banks.dart' show payingApps, senderName, bankOfSender, maybeBank;
 import '../core/categories.dart';
@@ -16,7 +17,9 @@ import '../core/parser.dart' show bankSender;
 import '../core/tables.dart' show isPdf;
 import '../core/transfers.dart' show settleOwn;
 import '../core/finance_file.dart' show StatementIndex;
+import '../core/typed.dart' show typed;
 import '../say.dart';
+import '../words.dart' show rs, r0;
 import 'backup.dart';
 import 'device.dart';
 import 'files.dart';
@@ -126,7 +129,12 @@ class AndroidDevice extends LocalDevice {
     await _watch();
   }
 
-  Future<void> _look() async => _rights = (await _phone.invokeMapMethod<String, dynamic>('rights')) ?? {};
+  Future<void> _look() async {
+    final was = _rights;
+    _rights = (await _phone.invokeMapMethod<String, dynamic>('rights')) ?? {};
+    // What stays could not show before it was allowed.
+    if (was.isNotEmpty && !yes(was, 'notify') && yes(_rights, 'notify') && Stay.of(await note('stay')).on) await _phone.invokeMethod('stay');
+  }
   Future<void> _watch() => _phone.invokeMethod('watch', ledger.box('sources').keys.toList());
   Future<void> _wake() async {
     await _alarms();
@@ -145,6 +153,8 @@ class AndroidDevice extends LocalDevice {
       case 'widget':
         _shownThere = '';
         await _widget();
+        await _look();
+        show();
       case 'alert':
         await _alert(a[0] as String, a[1] as String, a[2] as String, a[3] as int);
       case 'isBank':
@@ -160,6 +170,11 @@ class AndroidDevice extends LocalDevice {
       case 'sync':
         final saved = link.isEmpty || await syncNow();
         return await savePapers() && saved;
+      case 'typed':
+        return _typed(a[0] as String);
+      case 'undoTyped':
+        await edit(a[0] as String, {'status': 'ignored'});
+        await _shown();
       case 'backup':
         return await backUp();
       case 'photo':
@@ -597,7 +612,9 @@ class AndroidDevice extends LocalDevice {
   @override
   Future<void> setNote(String k, String v) async {
     await _phone.invokeMethod('setNote', [k, v]);
-    if (k == 'widget') changed();
+    if (const ['widget', 'quiet', 'stay', 'language'].contains(k)) changed();
+    // Switched off or on, it shows at once.
+    if (k == 'stay') await _phone.invokeMethod('stay');
   }
 
   /// Files that another app shared. They are read right away, because Android takes the right to them back once the app closes.
@@ -618,14 +635,37 @@ class AndroidDevice extends LocalDevice {
   // ---- The home screen widget ----
   String _shownThere = '';
 
-  /// Works out what the widget says, today and on the next days in case nothing wakes the app. Nothing happens when there is no widget.
+  /// Works out what the widgets and the notification that stays say, today and on the next days in case nothing wakes the app. Nothing happens when there is neither.
   Future<void> _widget() async {
-    if (await _phone.invokeMethod<bool>('hasWidget') != true) return;
+    final stay = Stay.of(await note('stay'));
+    if (await _phone.invokeMethod<bool>('hasWidget') != true && !stay.on) return;
     await listen(this);
-    final w = jsonEncode(widgetDays({...ledger.d, 'dup': matches, 'upcoming': upcomingBills(ledger, payments, _today)}, history, now, quiet: await note('widget') == 'quiet'));
+    final w = jsonEncode(glance(_forBook, history, now, stay: stay, quiet: await note('widget') == 'quiet', quietNotice: await note('quiet') == 'yes'));
     if (w == _shownThere) return;
     _shownThere = w;
     await _phone.invokeMethod('widget', [w]);
+  }
+
+  Json get _forBook => {...ledger.d, 'dup': matches, 'upcoming': upcomingBills(ledger, payments, _today)};
+  Future<void> _shown() {
+    _later?.cancel();
+    return _widget().catchError((Object e) => debugPrint('no widget: ${e.runtimeType}'));
+  }
+
+  /// A payment typed into the notification. Gives back what to say there, and its id to take it back, or an empty one when no amount was in it.
+  Future<List<String>> _typed(String text) async {
+    await listen(this);
+    final b = Book({..._forBook, 'now': now}, history), d = typed(text, b.accounts, b.today);
+    if (d.paise <= 0) return [say('There was no amount in that'), say('An amount and what for: 250 lunch'), ''];
+    final had = {for (final e in ledger.entries) e['id']}, c = likelyCategory(b, d.payee), t = DateTime.fromMillisecondsSinceEpoch(now), day = DateTime.parse(d.day);
+    if (!await add({'amount': d.paise / 100, 'payee': d.payee, 'category': c, 'account': d.account.isEmpty ? 'Cash' : d.account, if (d.day != b.today) 'at': DateTime(day.year, day.month, day.day, t.hour, t.minute).millisecondsSinceEpoch})) return [say('It could not be saved'), say('Open Sorted and try again.'), ''];
+    await _shown();
+    final safe = Book({..._forBook, 'now': now}, history).safe, quiet = await note('quiet') == 'yes', name = c.isEmpty ? '' : shortName(c);
+    return [
+      say(quiet ? 'Added' : '${rs(d.paise)} added${name.isEmpty ? '' : ', $name'}'),
+      quiet || safe == null ? say('In ${d.account.isEmpty ? 'Cash' : d.account}') : say(safe.now < 0 ? '${r0(-safe.now)} over for today' : '${r0(safe.now)} left for today'),
+      '${ledger.entries.firstWhere((e) => !had.contains(e['id']), orElse: () => const {})['id'] ?? ''}',
+    ];
   }
 
   Timer? _later;

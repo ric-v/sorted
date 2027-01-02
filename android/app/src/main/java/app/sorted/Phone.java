@@ -44,8 +44,9 @@ final class Phone {
             case "receipt": return Receipts.read(c, text(a, 0));
             case "dropReceipt": Receipts.remove(c, text(a, 0)); return null;
             case "page": return Receipts.page(c, (byte[]) a.get(0));
-            case "hasWidget": return Widget.any(c);
-            case "widget": Widget.say(c, text(a, 0)); return null;
+            case "hasWidget": return !Widget.present(c).isEmpty();
+            case "widget": Glance.keep(c, text(a, 0)); Widget.drawAll(c); Stay.draw(c); return null;
+            case "stay": Stay.back(c); return null;
             case "note": return note(text(a, 0));
             case "setNote": prefs(c).edit().putString("note." + text(a, 0), text(a, 1)).apply(); return null;
         }
@@ -70,6 +71,7 @@ final class Phone {
         m.put("maker", Build.MANUFACTURER);
         m.put("canTile", Build.VERSION.SDK_INT >= 33);
         m.put("canWidget", android.appwidget.AppWidgetManager.getInstance(c).isRequestPinAppWidgetSupported());
+        m.put("widgets", Widget.present(c));
         m.put("smsAllowed", Sms.allowed(c));
         m.put("notify", manager(c).areNotificationsEnabled());
         m.put("battery", ((PowerManager) c.getSystemService(Context.POWER_SERVICE)).isIgnoringBatteryOptimizations(c.getPackageName()));

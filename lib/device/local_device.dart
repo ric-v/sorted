@@ -9,6 +9,7 @@ import '../core/finance_file.dart';
 import '../book.dart' show Book;
 import '../core/fund_values.dart';
 import '../core/imports.dart';
+import '../core/intake.dart' show readAgain, readings;
 import '../core/json.dart';
 import '../core/own_things.dart';
 import '../core/ledger.dart';
@@ -119,6 +120,7 @@ class LocalDevice extends Device with Papers, Backup {
     } catch (_) {}
     await openPapers();
     await openBackup();
+    if (ledger.entries.isNotEmpty && whole(ledger.d, 'readings') < readings) await put((l) => readAgain(l, now));
     show();
     started();
   }
@@ -312,6 +314,8 @@ class LocalDevice extends Device with Papers, Backup {
   });
   @override
   Future<bool> moveCategory(String from, String to, Map<String, Json> rows) => put((l) => l.moveCategory(from, to, rows, now));
+  @override
+  Future<bool> setBalance(String account, int paise) => put((l) => l.setBalance(account, paise, now));
   @override
   Future<bool> joinAccount(String from, String into) => put((l) => l.joinAccount(from, into, now));
   @override

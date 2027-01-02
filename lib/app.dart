@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 
 import 'book.dart';
 import 'core/categories.dart' show groupOf;
+import 'core/json.dart';
 import 'core/renewals.dart' show Part;
 import 'device/device.dart';
 import 'device/memory_device.dart' show SampleDevice;
+import 'device/widget.dart' show Stay;
 import 'say.dart';
 import 'words.dart';
 
@@ -155,13 +157,15 @@ class App extends ChangeNotifier {
         go(Tab.home);
       case 'renewals':
         go(Tab.renewals);
+      case 'find':
+        go(Tab.find);
       case 'week' || 'payday' || 'shared':
         goPlan(Plan.values.byName(p));
       case _ when p.startsWith('renew:'):
         go(Tab.renewals);
         ask.value = p;
       default:
-        go(const {'add', 'quick', 'offered', 'gaps'}.contains(p) ? Tab.today : Tab.review);
+        go(const {'add', 'quick', 'offered', 'gaps', 'pay', 'photo'}.contains(p) ? Tab.today : Tab.review);
         ask.value = p.startsWith('entry:') ? p.substring(6) : p;
     }
   }
@@ -295,6 +299,7 @@ class App extends ChangeNotifier {
   bool get canLock => _own.locks;
 
   Future<void> _readLock() async {
+    stay = Stay.of(await _own.note('stay'));
     if (!canLock) return;
     lockOn = await _own.note('lock') == 'on';
     lockAfter = int.tryParse(await _own.note('lockAfter') ?? '') ?? 1;
@@ -355,6 +360,16 @@ class App extends ChangeNotifier {
     quietNotices = on;
     _own.setNote('quiet', on ? 'yes' : 'no');
     notifyListeners();
+  }
+
+  // ---- What shows outside the app ----
+  Stay stay = const Stay();
+  Future<void> setStay(Stay s) async {
+    final first = s.on && !stay.on;
+    stay = s;
+    await _own.setNote('stay', '$s');
+    notifyListeners();
+    if (first && !yes(book.s, 'notify')) await _own.ask('askPost');
   }
 
   void setQuietWidget(bool on) {

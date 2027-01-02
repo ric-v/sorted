@@ -49,7 +49,7 @@ void main() {
     reads(false, m, hdfc, 'Spent Rs.499 On HDFC Bank Card 1234 At SWIGGY INSTAMART On 2026-12-26:13:22:11.Not You? To Block+Reissue Call 18002586161', amount: 499, payee: 'SWIGGY INSTAMART', account: 'HDFC card', category: 'Groceries');
     reads(false, m, 'JD-ICICIT-S', 'INR 1,499.00 spent using ICICI Bank Card XX1234 on 26-Dec-26 on AMAZON PAY IN. Avl Limit: INR 1,23,456.00. If not you, call 1800 2662/SMS BLOCK 1234 to 9215676766.', amount: 1499, payee: 'AMAZON PAY IN', account: 'ICICI card', category: 'Shopping');
     reads(false, m, 'JX-IDFCFB-S', 'Transaction Successful! INR 245.00 spent on your IDFC FIRST Bank Credit Card ending XX1234 at ZOMATO on 26 DEC 2026 at 01:12 PM Avbl Limit: INR 98,000.00', amount: 245, payee: 'ZOMATO', account: 'IDFC card', category: eating);
-    reads(false, m, 'AD-YESBNK-S', 'INR 500.00 spent on YES BANK Card X1234 @UPI_SHELL INDIA 26-12-2026 01:12:00 pm. Avl Lmt INR 40,000.00', amount: 500, payee: 'UPI_SHELL INDIA', account: 'Yes Bank card', category: 'Fuel');
+    reads(false, m, 'AD-YESBNK-S', 'INR 500.00 spent on YES BANK Card X1234 @UPI_SHELL INDIA 26-12-2026 01:12:00 pm. Avl Lmt INR 40,000.00', amount: 500, payee: 'SHELL INDIA', account: 'Yes Bank card', category: 'Fuel');
     reads(false, m, 'AD-YESBNK-S', 'Your A/C XX2222 with YES BANK is debited for INR 9,500.00 on 03-12-2026 towards ABCB LOAN. Avl bal INR 1,20,000.00', amount: 9500, payee: 'ABCB LOAN', account: 'Yes Bank');
     reads(false, m, kotak, '123456 is your OTP for Rs.2,000 txn at AMAZON on Kotak Bank card 1234. Do not share', drop: true);
     reads(true, own, own, 'Use login code 445566 to sign in', drop: true);

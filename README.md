@@ -29,14 +29,16 @@ The app speaks English and Hindi. Everything else works everywhere: search, tagg
 - **Captures payments** from the apps you switch on, and from bank SMS if you allow it. The same payment told by two apps is counted once.
 - **Finds missing payments** (Android): banks may stop sending SMS for small payments. When the balance in one alert does not fit the balance in the one before, the app shows how much is missing, between which two alerts, and lets you add it or ignore it.
 - **Shows what each bank tells you** (Android): Setup lists, for each of your banks, whether its SMS, app alerts and emails reach the app, and how to switch the missing ones on. Emails are read from the alert your mail app shows, never from the mailbox.
-- **Quick to add by hand**: type "250 lunch" or "250 lunch yesterday". On Android a home screen widget and a button in Quick Settings open that line.
+- **Quick to add by hand**: type "250 lunch" or "250 lunch yesterday". On Android widgets, the notification that stays and a button in Quick Settings open that line.
+- **At hand** (Android): five widgets (today, safe to spend, coming up, this month, quick buttons), and a quiet notification that stays. It shows what is safe to spend and has up to three buttons, and you can type a payment into it. Android 14 and later let you swipe it away. Setup says whether it then comes back at once or in the morning.
+- **Lock and backup**: on Android the app can ask for your fingerprint or screen lock. A backup of everything, documents included, goes to one file with a password, by hand or once a week.
 - **Takes what you share** (Android): share a statement, a bill or a screenshot of a UPI payment to Sorted. It shows what it read and adds nothing until you say so.
 - **Leaves out money you move between your own accounts.** It is neither spending nor income. The app recognises both sides by the bank's reference or by your own name, and asks when it is only likely. You can switch it on or off for any payment.
 - **Any month or day**: tap the month above the ring in Money.
 - **Splits**: what others owe you and what you owe. Ask for a share with a message that has your UPI ID, or pay yours with your UPI app.
 - **Pay with UPI** (Android): opens the UPI app you choose, and shows the payment here once the bank's alert arrives. UPI does not let other apps start a payment to a person, so you enter the amount there.
 - **Your own categories**: make new ones and change the name, icon and colour of any. Hide what you never use, or remove one of yours and move its payments. In `finance.json` a renamed category keeps its first name; what you changed is in `settings`, under `cat:` and that name. Files made before 0.17 have three wide categories, such as "Fuel and car". They keep them, and the app shows each payment in its part: Fuel or Car.
-- **Shows your money on one page:** the balance of each bank account, and what each card is due and when.
+- **Shows your money on one page:** the balance of each bank account, which you can correct, and what each card is due and when.
 - **Reads statements** of bank accounts and credit cards, as PDF or Excel (with a password too) or CSV. On Android it also reads scans and photos, on the phone itself. It checks the payments against the balances or totals on the statement, shows you what it read before it adds anything, and does not add a payment twice. You can choose several files at once, from different banks. If the app does not understand a table, you say which column is which, and it remembers that for the next file. The browser version reads Excel and CSV only.
 - **Asks for a tag** when it does not know a payment, and passes the tag on to payments that look alike.
 - **Reads investments**: the consolidated account statement (CAS) of CDSL, NSDL, CAMS or KFintech as PDF, and the holdings, P&L and capital gains reports of Indian brokers as Excel or CSV. Columns are found by their headings and checked against the totals in the report. What stands in several reports counts once. It also reads EPF passbooks, NPS statements, the AIS, crypto reports and reports in dollars. PPF and Sukanya statements count as savings, not spending.
@@ -44,7 +46,7 @@ The app speaks English and Hindi. Everything else works everywhere: search, tagg
 - **Plans**: safe to spend today, budget, payday steps, loans, investments and net worth, subscriptions, weekly summary, shared costs, F&O results and an Indian tax estimate. You can type in your take-home pay, limits, loans, what you own and your yearly salary.
 - **Reminds** you of bills, budgets that are nearly used, and loose ends at the end of the day.
 
-It is written for people in India: amounts in rupees, and Indian tax rules. It knows about 65 banks and cards and the 28 regional rural banks by name. When another sender looks like a bank, the app asks you once whether it is yours. Accounts and cards at the same bank are kept apart by their last digits. The list is in `lib/core/banks.dart`, one line for each. It reads alerts in English, Hindi and nine other Indian languages, and card payments in other currencies. Banks word their alerts in many ways and change them. If yours is read wrongly, open an issue with the wording, and change the names, numbers and amounts first.
+It is written for people in India: amounts in rupees, and Indian tax rules. It knows about 65 banks and cards and the 28 regional rural banks by name. When another sender looks like a bank, the app asks you once whether it is yours. Accounts and cards at the same bank are kept apart by their last digits. The list is in `lib/core/banks.dart`, one line for each. It reads alerts in English, Hindi and nine other Indian languages, and card payments in other currencies. Banks word their alerts in many ways and change them. If yours is read wrongly, open the payment and tap "Is something read wrong?". The app covers the names, numbers and amounts and opens the report for you to check and post.
 
 ## Add a language
 
@@ -63,7 +65,7 @@ The full text is in [docs/privacy.md](docs/privacy.md). What Google Play needs i
 - Statements are read on the device. The file and its password are not kept.
 - Long numbers in alert and statement texts are masked.
 - `finance.json` holds your finances and the dates of your renewals in plain text, so keep it in a private folder.
-- Documents and their numbers are never in `finance.json`. The optional copy, `sorted-documents.zip`, has them without a lock.
+- Documents and their numbers are never in `finance.json`. The optional copy, `sorted-documents.zip`, has them without a lock. The backup, `sorted-backup.sorted`, is encrypted with your password (scrypt, AES-256, HMAC-SHA-256; `lib/core/locked.dart`).
 
 ## Build
 

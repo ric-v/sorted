@@ -21,7 +21,7 @@ class Bank {
 String _w(String s) => '(?<![@\\w])(?:$s)(?!\\w)';
 
 final banks = [
-  Bank('Federal Bank', 'Scapia card', r'scapia|federal|fedbnk', 'SCAPIA|FEDBNK|FEDFIB|FEDER'),
+  Bank('Federal Bank', 'Scapia card', r'scapia|federal|fedbnk', 'SCAPIA|FEDSCP|FEDBNK|FEDFIB|FEDER'),
   Bank('Kotak', 'Kotak card', r'kotak', 'KOTAK'),
   Bank('HDFC Bank', 'HDFC card', r'hdfc', 'HDFCB'),
   Bank('ICICI Bank', 'ICICI card', r'icici', 'ICICI[TB]'),

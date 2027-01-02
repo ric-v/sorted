@@ -12,6 +12,8 @@ public class Reminder extends BroadcastReceiver {
     @Override public void onReceive(Context c, Intent i) {
         String a = i.getAction(), what = FIRE.equals(a) ? "evening" : BILLS.equals(a) ? "morning" : TAG.equals(a) ? "tag" : "wake";
         final Runnable done = Sms.finish(goAsync());
+        if (Stay.came(c.getApplicationContext(), i, done)) return;
+        if (what.equals("morning") || what.equals("wake")) Stay.back(c);
         Engine.ask(c, what, what.equals("tag") ? Arrays.asList(i.getStringExtra("id"), i.getStringExtra("cat")) : null, new Engine.Done() { public void done(Object x) { done.run(); } });
     }
 

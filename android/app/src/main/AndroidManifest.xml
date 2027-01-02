@@ -29,6 +29,22 @@
       <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget"/>
     </receiver>
+    <receiver android:name=".WidgetToday" android:exported="true" android:label="@string/widget_today">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_today"/>
+    </receiver>
+    <receiver android:name=".WidgetNext" android:exported="true" android:label="@string/widget_next">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_next"/>
+    </receiver>
+    <receiver android:name=".WidgetMonth" android:exported="true" android:label="@string/widget_month">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_month"/>
+    </receiver>
+    <receiver android:name=".WidgetQuick" android:exported="true" android:label="@string/widget_quick">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_quick"/>
+    </receiver>
     <!-- The button in Quick Settings that opens one line to type a payment in. -->
     <service android:name=".Tile" android:exported="true" android:label="@string/tile" android:icon="@drawable/note" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
       <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>

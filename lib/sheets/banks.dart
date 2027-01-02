@@ -27,6 +27,15 @@ void openAccount(BuildContext context, String a) => openSheet(context, (c) {
         if (p.balance != null) (card ? 'Limit left' : dayAt(p.at) == b.today ? 'Balance today' : 'Balance on ${dayMon(dayAt(p.at))}', r0(p.balance!), null),
         if (p.digits.isNotEmpty) ('Ends in', p.digits, null),
       ]),
+    if (!card && a != 'Cash')
+      Panel(
+        child: Line(
+          lead: Badge(Ico.pen, l.primary),
+          title: p?.balance == null ? 'Enter the balance' : 'Correct the balance',
+          detail: b.myBalance(a) ? 'You entered this one' : p?.balance == null ? 'No alert has told it yet' : 'Read from an alert or a statement',
+          onTap: () => openBalance(c, a),
+        ),
+      ),
     Wells(top: p == null || p.due == null && p.balance == null && p.digits.isEmpty ? 14 : 8, [(card ? 'Purchases' : 'Money out', r0(o.out), null), (card ? 'Refunds' : 'Money in', r0(o.into), l.good)]),
     Wells(top: 8, [(card ? 'Bill payments received' : 'Moved in', r0(o.movedIn), null), (card ? 'Other moves out' : 'Moved out', r0(o.movedOut), null)]),
     Note('${card ? 'Bill payments are not income: the purchases are already counted.' : 'Moved means your own transfers and card bill payments. They are not income or spending.'}$late', inset: 4),
@@ -45,6 +54,24 @@ void openAccount(BuildContext context, String a) => openSheet(context, (c) {
     const SizedBox(height: 14),
     Btn('See the payments', () => toList(c, Filter(show: 'all', account: a, month: m)), wide: true),
     if (others.isNotEmpty) Link('This is the same as another ${card ? 'card' : 'account'}', () => _openJoin(c, a), middle: true),
+  ];
+});
+
+/// The balance as you see it in your bank's app.
+void openBalance(BuildContext context, String a) => openSheet(context, (c) {
+  final b = c.app.book, have = b.balances[a]?.paise;
+  return [
+    SheetTop('What is in it now?', above: a),
+    Panel(
+      pad: true,
+      child: SaveField('Balance now', have == null ? null : have / 100, (v) async {
+        final ok = await c.act.device.setBalance(a, (v * 100).round());
+        if (!c.mounted) return;
+        Navigator.pop(c);
+        if (ok) c.act.tell('The balance is ${r0((v * 100).round())}');
+      }),
+    ),
+    const Padding(padding: EdgeInsets.fromLTRB(6, 12, 6, 0), child: Txt.quiet('Your payments do not change. The next alert or statement that shows a newer balance takes over.')),
   ];
 });
 

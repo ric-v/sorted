@@ -1,7 +1,6 @@
 import '../app.dart';
 import '../book.dart';
 import '../core/json.dart';
-import '../core/ledger.dart' show keyOf;
 import '../core/typed.dart';
 import '../look.dart';
 import '../marks.dart';
@@ -13,12 +12,6 @@ import 'sheet.dart';
 
 /// Adds a payment from one line, such as "250 lunch". The widget and the Quick Settings tile open it.
 Future<void> openQuick(BuildContext context) => openSheet(context, (_) => const [_Quick()]);
-
-/// What you chose for a payee before, or else what the words point to.
-String likelyCategory(Book b, String payee) {
-  final k = keyOf(payee);
-  return k.isEmpty ? '' : b.all.where((e) => e.out && e.category.isNotEmpty && e.category != loose && keyOf(e.payee) == k).firstOrNull?.category ?? categoryOfWords(payee);
-}
 
 class _Quick extends StatefulWidget {
   const _Quick();

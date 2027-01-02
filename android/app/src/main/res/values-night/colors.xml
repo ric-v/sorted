@@ -1,2 +1,2 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources><color name="widget_back">#1B2029</color><color name="widget_text">#E8ECF3</color><color name="widget_quiet">#A3ADBE</color><color name="widget_warn">#F0B45E</color><color name="widget_button">#3567B5</color></resources>
+<resources><color name="widget_back">#1B2029</color><color name="widget_text">#E8ECF3</color><color name="widget_quiet">#A3ADBE</color><color name="widget_warn">#F0B45E</color><color name="widget_button">#3567B5</color><color name="widget_track">#323A48</color><color name="widget_meter">#7AA3DC</color><color name="widget_soft">#283040</color></resources>

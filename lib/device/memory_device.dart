@@ -90,6 +90,8 @@ class MemoryDevice extends Device {
   @override
   Future<bool> moveCategory(String from, String to, Map<String, Json> rows) async => put(() => ledger.moveCategory(from, to, rows, now));
   @override
+  Future<bool> setBalance(String account, int paise) async => put(() => ledger.setBalance(account, paise, now));
+  @override
   Future<bool> joinAccount(String from, String into) async => put(() => ledger.joinAccount(from, into, now));
   @override
   Future<void> markSorted(String id) async => put(() => ledger.markSorted(id, now));

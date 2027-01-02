@@ -121,8 +121,6 @@ void main() {
     await tap(t, find.text('Add in one tap'));
     await shot(t, 'catch-ways');
     hindi(t);
-    await tap(t, find.text('Add the widget'));
-    expect(d.asked, contains('pinWidget'));
   });
 
   final png = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==');

@@ -24,7 +24,7 @@ void openLock(BuildContext context) => openSheet(context, (c) {
         children: [
           SwitchFact('Hide it in recent apps', 'Also stops screenshots of Sorted', app.secure, app.setSecure),
           SwitchFact('Hide amounts in notifications', '“A payment to tag” in place of the amount and the shop', app.quietNotices, app.setQuietNotices),
-          SwitchFact('Hide the amount on the widget', 'The plus stays', app.quietWidget, app.setQuietWidget),
+          SwitchFact('Hide amounts on widgets', 'The buttons stay', app.quietWidget, app.setQuietWidget),
         ],
       ),
     ),

@@ -16,7 +16,7 @@ import java.util.*;
 
 /** The window for the screens, and what only a window can do: pickers, permissions, settings pages and the camera. */
 public class MainActivity extends FlutterActivity {
-    static final Set<String> ASKS = new HashSet<String>(Arrays.asList("opening", "pick", "askSms", "askPost", "askNotifications", "appInfo", "battery", "clock", "addReceipt", "theme", "photo", "unlock", "offered", "pinWidget", "addTile", "secure"));
+    static final Set<String> ASKS = new HashSet<String>(Arrays.asList("opening", "pick", "askSms", "askPost", "askNotifications", "appInfo", "battery", "clock", "addReceipt", "theme", "photo", "unlock", "offered", "pinWidget", "order", "addTile", "secure"));
     private static final int POST = 5, SMS = 6, CAMERA = 10, PICTURE = 11, PHOTO = 12, LOCK = 13;
     /** What a chosen file is for. The numbers are request codes. */
     private static final List<String> PICKS = Arrays.asList("make", "open", "update", "copy", "papers", "bring", "backup");
@@ -55,7 +55,7 @@ public class MainActivity extends FlutterActivity {
     }
 
     /** A notification opens the app at a page. Anything else in the intent is ignored. */
-    private void page(Intent i) { String p = i == null ? null : i.getStringExtra("page"); if (p != null && p.matches("review|add|quick|gaps|plan|home|today|renewals|week|payday|shared|(entry|renew):[0-9a-f]+")) page = p; }
+    private void page(Intent i) { String p = i == null ? null : i.getStringExtra("page"); if (p != null && p.matches("review|add|quick|gaps|pay|photo|find|plan|home|today|renewals|week|payday|shared|(entry|renew):[0-9a-f]+")) page = p; }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); page(i); offered(i); }
 
     /** A finance.json opened or shared to this app, such as the monthly update in Drive. Any app can send one, so nothing is taken in without a yes. */
@@ -117,7 +117,9 @@ public class MainActivity extends FlutterActivity {
             case "addReceipt": addReceipt(Phone.text(a, 0), Phone.yes(a, 1)); break;
             case "photo": photo(); break;
             case "unlock": unlock(Phone.text(a, 0)); break;
-            case "pinWidget": android.appwidget.AppWidgetManager.getInstance(this).requestPinAppWidget(new ComponentName(this, Widget.class), null, null); break;
+            case "pinWidget": android.appwidget.AppWidgetManager.getInstance(this).requestPinAppWidget(Widget.named(this, Phone.text(a, 0)), null, null); break;
+            // Where the order of notifications is chosen. Not every phone has this page.
+            case "order": open(new Intent("android.settings.NOTIFICATION_SETTINGS")); break;
             case "addTile": if (Build.VERSION.SDK_INT >= 33) Tile.ask(this); break;
             case "theme": theme(Phone.yes(a, 0)); break;
             case "secure": Phone.prefs(this).edit().putBoolean("secure", Phone.yes(a, 0)).apply(); secure(Phone.yes(a, 0)); break;
