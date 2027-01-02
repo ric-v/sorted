@@ -163,10 +163,12 @@ class Ledger {
     for (final e in entries.toList().reversed) {
       // One that you filled in for a gap is this payment, if the alert comes after all.
       final filled = yes(e, 'exact') && when > whole(e, 'since') - 10 * _minute && when < whole(e, 'at') + 10 * _minute;
-      if (yes(e, 'manual') && !filled || e['paise'] != r.paise) continue;
-      final gap = (whole(e, 'at') - when).abs(), same = (e['src'] as List).where((s) => s is Map && s['p'] == pkg);
+      final same = (e['src'] as List).where((s) => s is Map && s['p'] == pkg);
       // The same alert shown again, by a refresh or after a restart.
+      // This comes first, because its amount may have been put right since.
       if (same.any((s) => s['h'] == h && ((s['w'] as int) - when).abs() < 2 * _minute)) return false;
+      if (yes(e, 'manual') && !filled || e['paise'] != r.paise) continue;
+      final gap = (whole(e, 'at') - when).abs();
       if (e['out'] != r.out || sure) continue;
       final ref = str(e, 'ref'), acct = str(e, 'account');
       if (ref.isNotEmpty && r.ref.isNotEmpty) {
@@ -264,6 +266,12 @@ class Ledger {
     if (str(e, 'fx').isNotEmpty && whole(x, 'paise') > 0 && x['paise'] != e['paise']) {
       e['paise'] = whole(x, 'paise');
       e['fxSure'] = true;
+    }
+    // What a message said was read wrong, and is put right by hand.
+    if (yes(x, 'fix')) {
+      if (whole(x, 'paise') > 0) e['paise'] = whole(x, 'paise');
+      if (whole(x, 'at') > 0) e['at'] = whole(x, 'at');
+      if (x['out'] is bool && x['out'] != yes(e, 'out')) e.addAll({'out': x['out'], 'spending': x['out'], 'category': x['out'] == true ? '' : 'Money in'});
     }
     e['edited'] = true;
     touch(e, now);

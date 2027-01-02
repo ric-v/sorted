@@ -4,11 +4,13 @@ import 'package:flutter/services.dart';
 
 import 'app.dart';
 import 'book.dart';
+import 'core/json.dart';
 import 'core/renewals.dart';
 import 'guide.dart';
 import 'hello.dart';
 import 'icons.dart';
 import 'look.dart';
+import 'locked.dart';
 import 'pages/documents.dart';
 import 'pages/find.dart';
 import 'pages/money.dart';
@@ -47,6 +49,8 @@ class SortedApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           theme: look.theme,
           themeAnimationDuration: const Duration(milliseconds: 300),
+          // Above the sheets as well, which are pages of their own.
+          builder: (context, child) => Locked(child: child!),
           home: AnnotatedRegion(
             value: (look.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(statusBarColor: Colors.transparent, systemNavigationBarColor: look.panel, systemNavigationBarContrastEnforced: false),
             // A new language builds everything anew.
@@ -111,6 +115,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
     if (s == AppLifecycleState.paused) app.left();
+    if (s == AppLifecycleState.hidden || s == AppLifecycleState.inactive) app.coming();
     if (s == AppLifecycleState.resumed) app.resumed();
   }
 
@@ -231,7 +236,7 @@ class _Top extends StatelessWidget {
   final ValueChanged<String> set;
   @override
   Widget build(BuildContext context) {
-    final app = context.app, l = context.look, find = app.tab == Tab.find, due = app.device.captures && !app.book.reads || app.book.s['syncError'] is String && app.book.s['syncError'] != '';
+    final app = context.app, l = context.look, find = app.tab == Tab.find, due = app.device.captures && !app.book.reads || app.book.s['syncError'] is String && app.book.s['syncError'] != '' || str(map(app.book.s, 'backup'), 'error').isNotEmpty;
     return Center(
       heightFactor: 1,
       child: ConstrainedBox(

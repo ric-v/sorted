@@ -22,6 +22,10 @@ class Phone {
   final Directory dir;
   final rights = <String, dynamic>{'allowed': true, 'smsAllowed': true, 'notify': true, 'battery': true};
   final shown = <String, Json>{}, inbox = <List<Object?>>[], opened = <Object?>[], calls = <String>[];
+  final notes = <String, String>{};
+
+  /// Whether the backup of each week is planned.
+  bool weekly = false;
   List<Object?> watching = const [], alarms = const [];
   List<int> cloud = [];
 
@@ -46,6 +50,12 @@ class Phone {
         return rights;
       case 'apps':
         return [['com.hdfc', 'HDFC Bank'], ['com.upi', 'Google Pay'], ['com.game', 'Chess']];
+      case 'note':
+        return notes[a[0]];
+      case 'setNote':
+        notes[a[0] as String] = a[1] as String;
+      case 'weekly':
+        weekly = a[0] == true;
       case 'hasWidget':
         return widget != null;
       case 'widget':

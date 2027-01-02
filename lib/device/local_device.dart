@@ -19,6 +19,7 @@ import '../core/invest.dart' show Report;
 import '../core/statement.dart';
 import '../core/transfers.dart' as transfers;
 import '../core/transfers.dart' show markOwn, refusePair, settleOwn;
+import 'backup.dart';
 import 'device.dart';
 import 'fetch.dart' as net;
 import 'files.dart';
@@ -59,7 +60,7 @@ class SaveProblem implements Exception {
 }
 
 /// Keeps the ledger in the app's own files, and in step with the finance.json you picked.
-class LocalDevice extends Device with Papers {
+class LocalDevice extends Device with Papers, Backup {
   LocalDevice({this.wait = const Duration(seconds: 2)});
 
   /// How long to wait after a change before the file is written, so that several changes go out together.
@@ -117,6 +118,7 @@ class LocalDevice extends Device with Papers {
       _funds = jsonDecode(await Files.read('funds.json') ?? '{}') as Json;
     } catch (_) {}
     await openPapers();
+    await openBackup();
     show();
     started();
   }
@@ -176,7 +178,7 @@ class LocalDevice extends Device with Papers {
       _next = upcomingBills(ledger, payments, dayAt(at));
       _nextAt = day;
     }
-    state = {...ledger.d, 'dup': _matches, 'now': at, 'full': history != null, 'upcoming': _next, 'funds': _funds, ...paperState, ...about};
+    state = {...ledger.d, 'dup': _matches, 'now': at, 'full': history != null, 'upcoming': _next, 'funds': _funds, ...paperState, ...backupState, ...about};
     notifyListeners();
   }
 
@@ -392,6 +394,24 @@ class LocalDevice extends Device with Papers {
   Future<void> bringPapers() async {
     final l = await Files.pickAny(zip: true);
     if (l.isNotEmpty) await takePapers(l.first.bytes);
+  }
+
+  // ---- The backup ----
+  @override
+  bool get backsUp => Files.linked;
+  @override
+  Future<void> backupPlace() async {
+    final at = await Files.placeFor(Backup.backupName);
+    if (at != null) await backupPlaceIs(at, Files.placeOf(at));
+  }
+
+  @override
+  Future<String?> wholeFile() => copyOfAll('');
+  @override
+  Future<bool> takeFile(String text) async {
+    if (!await load(text)) return false;
+    queue();
+    return true;
   }
 
   /// False when it is worth trying again.

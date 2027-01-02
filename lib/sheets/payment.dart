@@ -17,6 +17,7 @@ import 'categories.dart';
 import 'own.dart' show openOwing;
 import 'pay.dart';
 import 'sheet.dart';
+import 'wrong.dart';
 
 /// A payment in a list.
 class PaymentLine extends StatelessWidget {
@@ -228,6 +229,7 @@ class _PaymentState extends State<_Payment> {
         ),
         if (e != null && e.text.isNotEmpty)
           Container(margin: const EdgeInsets.only(top: 14), padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11), decoration: BoxDecoration(color: l.lift.withValues(alpha: .6), borderRadius: BorderRadius.circular(14)), child: Txt(e.text, size: 14, color: l.text2)),
+        if (e != null && e.text.isNotEmpty && !e.onStatement && !context.app.sample) Link('Is something read wrong?', () => _instead((page) => openWrong(page, e))),
         if (e != null && e.foreign.isNotEmpty) ...[
           Field(label: 'Amount in rupees', text: amount, node: amountNode, hint: rs(e.paise), number: true),
           Note('This was ${e.foreign}. The amount in rupees is a guess until your card statement is in. You can type the right one here.', line: 'Why the amount is only about right', inset: 4),

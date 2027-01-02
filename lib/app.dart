@@ -69,6 +69,7 @@ class App extends ChangeNotifier {
 
   Future<void> open() async {
     dark = await device.note('mode') != 'light';
+    await _readLock();
     await listen(_own);
     await _own.open();
     final at = await _own.note('guide');
@@ -76,12 +77,15 @@ class App extends ChangeNotifier {
     month = book.thisMonth;
     opened = true;
     notifyListeners();
+    if (closed) return enter();
     await _wanted();
   }
 
   Future<void> resumed() async {
     if (!opened) return;
+    final away = _left != null;
     _back();
+    if (closed && away) unawaited(enter());
     await _own.resumed();
     _changed();
     await _wanted();
@@ -134,6 +138,8 @@ class App extends ChangeNotifier {
   /// The payment a notification asked for, or "add" for a new one. The shell opens it.
   final ask = ValueNotifier<String>('');
   Future<void> _wanted() async {
+    // What a notification asked for waits behind the lock.
+    if (closed) return;
     final p = await _own.wanted();
     if (p.isNotEmpty) leaveSample();
     switch (p) {
@@ -255,15 +261,111 @@ class App extends ChangeNotifier {
   /// Until when the IDs are open. They lock again when the app was left for a minute.
   bool unlocked = false;
   DateTime? _left;
-  void left() => _left = DateTime.now();
+
+  /// Android may cover the app with its own screen to ask for the lock. That is not leaving.
+  void left() {
+    if (!_asking) _left = DateTime.now();
+  }
+
+  /// Comes before the first picture after a return, so that nothing of the app shows in between.
+  void coming() {
+    if (_left == null || !lockOn || closed || DateTime.now().difference(_left!).inMinutes < lockAfter) return;
+    closed = true;
+    unlocked = false;
+    notifyListeners();
+  }
+
   void _back() {
+    coming();
     if (_left != null && DateTime.now().difference(_left!).inSeconds >= 60) unlocked = false;
     _left = null;
   }
 
+  // ---- The lock of the whole app ----
+  /// The app is behind its lock now.
+  bool closed = false;
+  bool lockOn = false, secure = false, quietNotices = false, quietWidget = false;
+
+  /// Minutes away from the app before it asks again.
+  int lockAfter = 1;
+  bool _asking = false;
+
+  /// Why the lock could not be switched on, or empty.
+  String lockProblem = '';
+  bool get canLock => _own.locks;
+
+  Future<void> _readLock() async {
+    if (!canLock) return;
+    lockOn = await _own.note('lock') == 'on';
+    lockAfter = int.tryParse(await _own.note('lockAfter') ?? '') ?? 1;
+    secure = await _own.note('secure') == 'on';
+    quietNotices = await _own.note('quiet') == 'yes';
+    quietWidget = await _own.note('widget') == 'quiet';
+    closed = lockOn;
+  }
+
+  /// Asks for the lock of the phone, and opens the app. A phone that has no lock any more opens it too.
+  Future<void> enter() async {
+    if (!closed || _asking) return;
+    if (await _ask('Unlock Sorted') == Unlocked.refused) return;
+    closed = false;
+    unlocked = true;
+    notifyListeners();
+    await _wanted();
+  }
+
+  Future<Unlocked> _ask(String why) async {
+    _asking = true;
+    try {
+      return await device.unlock(why);
+    } finally {
+      _asking = false;
+    }
+  }
+
+  /// Switches the lock on or off, after the phone's own lock was opened. False when it was not, or when the phone has none.
+  Future<bool> setLock(bool on) async {
+    final r = await _ask(on ? 'Lock Sorted' : 'Turn the lock off');
+    if (r == Unlocked.refused || on && r == Unlocked.noLock) {
+      lockProblem = r == Unlocked.noLock ? 'This phone has no screen lock. Set one in its settings first.' : '';
+      notifyListeners();
+      return false;
+    }
+    lockProblem = '';
+    lockOn = on;
+    await _own.setNote('lock', on ? 'on' : 'off');
+    notifyListeners();
+    return true;
+  }
+
+  void setLockAfter(int minutes) {
+    lockAfter = minutes;
+    _own.setNote('lockAfter', '$minutes');
+    notifyListeners();
+  }
+
+  void setSecure(bool on) {
+    secure = on;
+    _own.setNote('secure', on ? 'on' : 'off');
+    _own.ask('secure', [on]);
+    notifyListeners();
+  }
+
+  void setQuietNotices(bool on) {
+    quietNotices = on;
+    _own.setNote('quiet', on ? 'yes' : 'no');
+    notifyListeners();
+  }
+
+  void setQuietWidget(bool on) {
+    quietWidget = on;
+    _own.setNote('widget', on ? 'quiet' : 'full');
+    notifyListeners();
+  }
+
   /// True when the IDs may show.
   Future<Unlocked> unlock() async {
-    final r = unlocked || !device.locks ? Unlocked.open : await device.unlock('Unlock your IDs');
+    final r = unlocked || !device.locks ? Unlocked.open : await _ask('Unlock your IDs');
     unlocked = r != Unlocked.refused;
     notifyListeners();
     return r;

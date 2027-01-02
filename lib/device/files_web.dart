@@ -30,7 +30,7 @@ class Files {
   }
 
   /// Any files, because phones and browsers name the kinds of a statement in many ways.
-  static Future<List<({String name, Uint8List bytes})>> pickAny({bool papers = false, bool zip = false}) async {
+  static Future<List<({String name, Uint8List bytes})>> pickAny({bool papers = false, bool zip = false, bool any = false}) async {
     return [for (final f in await openFiles(acceptedTypeGroups: const [XTypeGroup(label: 'Statements', extensions: ['pdf', 'xlsx', 'xls', 'csv', 'txt'])])) (name: f.name, bytes: await f.readAsBytes())];
   }
 

@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:sorted/core/finance_file.dart';
 import 'package:sorted/core/intake.dart';
 import 'package:sorted/core/json.dart';
+import 'package:sorted/core/locked.dart';
 import 'package:sorted/core/sample_data.dart';
 import 'package:sorted/core/tables.dart' show isPdf;
 import 'package:sorted/device/device.dart';
@@ -112,6 +113,42 @@ class FakeDevice extends MemoryDevice {
     show();
   }
 
+  // ---- The backup, without a file ----
+  Uint8List? backupFile;
+  Found found = const Found();
+  @override
+  bool get backsUp => phone;
+  @override
+  Future<void> backupPassword(String password) async => asked.add('password');
+  @override
+  Future<void> backupWeekly(bool on) async {
+    extra['backup'] = {...?extra['backup'] as Json?, 'weekly': on};
+    show();
+  }
+
+  @override
+  Future<void> backupPlace() async {
+    asked.add('backupPlace');
+    extra['backup'] = {...?extra['backup'] as Json?, 'on': true, 'where': 'Google Drive', 'at': _now, 'size': 48000000, 'counts': {'payments': 3912, 'renewals': 9, 'documents': 14}};
+    show();
+  }
+
+  @override
+  Future<void> stopBackup() async {
+    extra.remove('backup');
+    show();
+  }
+
+  @override
+  Future<Uint8List?> pickBackup() async => backupFile;
+  @override
+  Future<Found> lookIn(Uint8List data, String password) async => password == 'right one' ? found : throw const WrongPassword();
+  @override
+  Future<bool> bringBack(Found f) async {
+    asked.add('bringBack');
+    return true;
+  }
+
   /// What another app shared.
   List<Picked> shareds = [];
   @override
@@ -145,6 +182,10 @@ class FakeDevice extends MemoryDevice {
     asked.add(what);
     if (what == 'sms') onSms?.call();
     if (what == 'shareText') {
+      shared = '${args.first}';
+      return true;
+    }
+    if (what == 'openWeb') {
       shared = '${args.first}';
       return true;
     }

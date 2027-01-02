@@ -1,3 +1,4 @@
+import 'banks.dart' show senderName;
 import 'bills.dart';
 import 'json.dart';
 import 'ledger.dart';
@@ -45,6 +46,7 @@ Took takeIn(Ledger l, String pkg, bool bank, String label, String title, String 
     final first = r.kind == Kind.payment && l.likeSalary(r.out, r.category, r.account, r.paise);
     if (first) r.category = 'Salary';
     if (l.add(pkg, r, when)) got = Took.payment;
+    if (got == Took.payment) l.entry(l.touched)?.putIfAbsent('by', () => pkg == 'sms' ? senderName(title) : label);
     if (first && got == Took.payment) l.d['salary'] = <String, dynamic>{'account': r.account, 'paise': r.paise};
   }
   final left = acct.isEmpty ? -1 : balance(body, acct.contains('card')), have = map(l.box('balances'), acct);

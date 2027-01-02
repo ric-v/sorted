@@ -78,11 +78,11 @@ class Files {
   }
 
   /// Any files, because phones and browsers name the kinds of a statement in many ways.
-  static Future<List<({String name, Uint8List bytes})>> pickAny({bool papers = false, bool zip = false}) async {
+  static Future<List<({String name, Uint8List bytes})>> pickAny({bool papers = false, bool zip = false, bool any = false}) async {
     const kinds = XTypeGroup(label: 'Statements', extensions: ['pdf', 'xlsx', 'xls', 'csv', 'txt'], uniformTypeIdentifiers: ['com.adobe.pdf', 'org.openxmlformats.spreadsheetml.sheet', 'com.microsoft.excel.xls', 'public.comma-separated-values-text', 'public.plain-text']);
     const archive = XTypeGroup(label: 'Copy of documents', extensions: ['zip'], mimeTypes: ['application/zip', 'application/octet-stream'], uniformTypeIdentifiers: ['public.zip-archive']);
     const pictures = XTypeGroup(label: 'Documents', extensions: ['pdf', 'jpg', 'jpeg', 'png', 'webp'], mimeTypes: ['application/pdf', 'image/*'], uniformTypeIdentifiers: ['com.adobe.pdf', 'public.image']);
-    final files = papers || zip ? [?await openFile(acceptedTypeGroups: [if (papers) pictures else archive])] : await openFiles(acceptedTypeGroups: Platform.isAndroid ? const [] : const [kinds]), out = [for (final f in files) (name: f.name, bytes: await f.readAsBytes())];
+    final files = any ? [?await openFile()] : papers || zip ? [?await openFile(acceptedTypeGroups: [if (papers) pictures else archive])] : await openFiles(acceptedTypeGroups: Platform.isAndroid ? const [] : const [kinds]), out = [for (final f in files) (name: f.name, bytes: await f.readAsBytes())];
     // Phones hand over a copy. It is not needed any more.
     if (!linked) {
       for (final f in files) {

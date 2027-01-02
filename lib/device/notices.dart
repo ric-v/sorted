@@ -24,6 +24,9 @@ class Notice {
   /// Several lines under one title.
   Notice.list(this.channel, this.name, this.title, this.lines, this.page, this.plain) : tag = channel, text = '${lines.first}${lines.length > 1 ? ' and more' : ''}', buttons = const [], once = false;
 
+  /// The same without amounts and names, also when the phone is open.
+  Notice get quiet => Notice(tag: tag, channel: channel, name: name, title: plain, text: '', plain: plain, page: page, buttons: buttons, once: once);
+
   Json toMap() => {
     'tag': tag, 'channel': channel, 'name': say(name), 'title': say(title), 'text': say(text), 'plain': say(plain), 'page': page, 'once': once,
     if (lines.isNotEmpty) 'lines': [for (final x in lines) say(x)],

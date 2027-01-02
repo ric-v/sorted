@@ -839,11 +839,34 @@ class SwitchLine extends StatelessWidget {
   Widget build(BuildContext context) => Press(onTap: () => set(!on), toggled: on, label: text, firm: false, scale: 1, child: SizedBox(height: 52, child: Row(children: [Expanded(child: Txt(text)), Toggle(on)])));
 }
 
+/// The same with a line below it that says what it does.
+class SwitchFact extends StatelessWidget {
+  const SwitchFact(this.text, this.detail, this.on, this.set, {super.key});
+  final String text, detail;
+  final bool on;
+  final ValueChanged<bool> set;
+  @override
+  Widget build(BuildContext context) => Press(
+    onTap: () => set(!on),
+    toggled: on,
+    label: text,
+    firm: false,
+    scale: 1,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 9),
+      child: Row(children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Txt(text, weight: 500), if (detail.isNotEmpty) Txt.quiet(detail)])), const SizedBox(width: 12), Toggle(on)]),
+    ),
+  );
+}
+
 class Field extends StatelessWidget {
-  const Field({super.key, this.label, required this.text, this.hint, this.number = false, this.big = false, this.focus = false, this.max, this.done, this.node, this.changed});
+  const Field({super.key, this.label, required this.text, this.hint, this.number = false, this.big = false, this.focus = false, this.hidden = false, this.max, this.done, this.node, this.changed});
   final String? label, hint;
   final TextEditingController text;
   final bool number, big, focus;
+
+  /// For a password: dots in place of what is typed.
+  final bool hidden;
   final int? max;
   final VoidCallback? done;
   final FocusNode? node;
@@ -855,6 +878,7 @@ class Field extends StatelessWidget {
       controller: text,
       focusNode: node,
       autofocus: focus,
+      obscureText: hidden,
       autocorrect: false,
       enableSuggestions: false,
       onChanged: changed,

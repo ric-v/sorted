@@ -87,3 +87,6 @@ String unitsText(num v) {
 }
 
 String many(int n, String one, [String? more]) => '$n ${n == 1 ? one : more ?? '${one}s'}';
+
+/// The same as in pubspec.yaml, which a test checks.
+const appVersion = '0.20.0';

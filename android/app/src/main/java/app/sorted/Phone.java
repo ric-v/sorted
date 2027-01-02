@@ -29,6 +29,7 @@ final class Phone {
             case "cancel": manager(c).cancel(text(a, 0), 1); return null;
             case "alarms": Reminder.set(c, number(a, 0), number(a, 1)); return null;
             case "schedule": schedule(); return null;
+            case "weekly": weekly(yes(a, 0)); return null;
             case "smsList": return smsList(number(a, 0));
             case "smsBody": return smsBody(number(a, 0));
             case "readFile": return readFile(Uri.parse(text(a, 0)), yes(a, 1));
@@ -37,6 +38,7 @@ final class Phone {
             // Apps that can pay by UPI. They are only opened: no payment is handed to them.
             case "upiApps": return apps(new Intent(Intent.ACTION_VIEW, Uri.parse("upi://pay")));
             case "shareText": return shareText(text(a, 0));
+            case "openWeb": return openWeb(text(a, 0));
             case "openApp": return openApp(text(a, 0));
             case "letters": return Letters.read((byte[]) a.get(0), (int) number(a, 1), (int) number(a, 2));
             case "receipt": return Receipts.read(c, text(a, 0));
@@ -108,6 +110,12 @@ final class Phone {
         // Brings in changes made by others while no payment comes in.
         if (js.getPendingJob(2) == null) js.schedule(new JobInfo.Builder(2, n).setPeriodic(3 * 3600000L).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).build());
     }
+    /** The backup, once in seven days, while the phone charges. */
+    private void weekly(boolean on) {
+        JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+        if (on) js.schedule(new JobInfo.Builder(3, new ComponentName(c, SyncJob.class)).setPeriodic(7 * 86400000L).setRequiresCharging(true).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).build());
+        else js.cancel(3);
+    }
     private void connected(boolean needed) throws Refused {
         if (!needed) return;
         NetworkInfo net = ((ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE)).getActiveNetworkInfo();
@@ -119,7 +127,7 @@ final class Phone {
         try {
             InputStream i = c.getContentResolver().openInputStream(u); if (i == null) throw new IOException("closed");
             ByteArrayOutputStream b = new ByteArrayOutputStream(); byte[] buf = new byte[16384]; int k;
-            try { while ((k = i.read(buf)) > 0) { b.write(buf, 0, k); if (b.size() > 160000000) throw new IOException("too large"); } } finally { i.close(); }
+            try { while ((k = i.read(buf)) > 0) { b.write(buf, 0, k); if (b.size() > 170000000) throw new IOException("too large"); } } finally { i.close(); }
             return b.toByteArray();
         } catch (SecurityException e) { throw new Refused("access"); }
     }
@@ -152,6 +160,11 @@ final class Phone {
         Intent i = c.getPackageManager().getLaunchIntentForPackage(app);
         if (i == null) return false;
         try { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; } catch (RuntimeException e) { return false; }
+    }
+    /** Opens a page in the browser. */
+    private boolean openWeb(String at) {
+        if (!at.startsWith("https://github.com/")) return false;
+        try { c.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(at)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; } catch (RuntimeException e) { return false; }
     }
     /** Lets you choose an app to send a message with. */
     private boolean shareText(String s) {

@@ -10,7 +10,9 @@ import '../icons.dart';
 import '../look.dart';
 import '../marks.dart';
 import '../parts.dart';
+import '../sheets/backup.dart';
 import '../sheets/banks.dart';
+import '../sheets/lock.dart';
 import '../sheets/categories.dart';
 import '../sheets/drive.dart';
 import '../sheets/help.dart';
@@ -87,6 +89,7 @@ List<Widget> setupPage(BuildContext context) {
       const OwnCategories(),
     ]),
     _yourData(context),
+    if (app.canLock || app.device.backsUp && !b.isNew) const _Safe(),
     if (app.device.captures) ...[
       const _Apps(),
       Fold('What the app ignored', [Facts([Fact('Login codes dropped', '${whole(map(b.s, 'stats'), 'codes')}'), Fact('Other alerts ignored', '${whole(map(b.s, 'stats'), 'skipped')}')])]),
@@ -128,6 +131,36 @@ class _File extends StatelessWidget {
             if (have && !linked) Btn('Save a copy', d.saveCopy),
           ]),
           const Note('Payment alerts are read on your Android phone. This device shows the same data and can change it.', line: 'Where new payments come from'),
+        ],
+      ),
+    );
+  }
+}
+
+/// The lock of the app and the backup of everything.
+class _Safe extends StatelessWidget {
+  const _Safe();
+  @override
+  Widget build(BuildContext context) {
+    final app = context.app, l = context.look, x = backupOf(app), on = yes(x, 'on'), error = str(x, 'error');
+    return Panel(
+      child: Column(
+        children: [
+          if (app.canLock) Line(lead: Badge(Ico.lock, l.primary), title: 'Lock Sorted', detail: app.lockOn ? 'On' : 'Off', onTap: () => openLock(context)),
+          if (app.device.backsUp && !app.book.isNew)
+            Line(
+              lead: Badge(error.isNotEmpty ? Ico.alert : Ico.cloud, error.isNotEmpty ? l.warn : l.good),
+              title: 'Backup',
+              detail: error.isNotEmpty
+                  ? 'Please check'
+                  : !on
+                  ? 'Everything in one file with a password'
+                  : whole(x, 'at') == 0
+                  ? 'No backup yet'
+                  : 'Backed up ${backupWhen(app)}',
+              detailColor: error.isNotEmpty ? l.warn : null,
+              onTap: () => openBackup(context),
+            ),
         ],
       ),
     );

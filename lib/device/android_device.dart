@@ -17,6 +17,7 @@ import '../core/tables.dart' show isPdf;
 import '../core/transfers.dart' show settleOwn;
 import '../core/finance_file.dart' show StatementIndex;
 import '../say.dart';
+import 'backup.dart';
 import 'device.dart';
 import 'files.dart';
 import 'local_device.dart';
@@ -159,6 +160,8 @@ class AndroidDevice extends LocalDevice {
       case 'sync':
         final saved = link.isEmpty || await syncNow();
         return await savePapers() && saved;
+      case 'backup':
+        return await backUp();
       case 'photo':
         _photo?.complete((a[0] is Uint8List ? a[0] as Uint8List : null, a[1] as String));
         _photo = null;
@@ -223,7 +226,7 @@ class AndroidDevice extends LocalDevice {
   Future<void> _tell(Notice? n) async {
     if (n == null) return;
     await listen(this);
-    await _phone.invokeMethod('notify', [n.toMap()]);
+    await _phone.invokeMethod('notify', [(await note('quiet') == 'yes' ? n.quiet : n).toMap()]);
   }
 
 
@@ -444,6 +447,9 @@ class AndroidDevice extends LocalDevice {
       case 'papers':
         if (refused.isNotEmpty) return paperProblem('That place does not let the app save in the background. Choose another, such as Google Drive.');
         await paperPlace(at, _place(app));
+      case 'backup':
+        if (refused.isNotEmpty) return backupProblem('That place does not let the app save in the background. Choose another, such as Google Drive.');
+        await backupPlaceIs(at, _place(app));
       case 'bring':
         Uint8List? data;
         try {
@@ -523,6 +529,20 @@ class AndroidDevice extends LocalDevice {
   @override
   Future<void> bringPapers() => _phone.invokeMethod('pick', ['bring', '', '']);
 
+  // ---- The backup ----
+  @override
+  bool get backsUp => true;
+  @override
+  Future<void> backupPlace() => _phone.invokeMethod('pick', ['backup', Backup.backupName, '']);
+  @override
+  Future<void> writeBackup(String at, Uint8List data) => _asCloud(() => _cloud.invokeMethod<void>('writeFile', [at, data, true]));
+  @override
+  void planBackup(bool on) => unawaited(_phone.invokeMethod<void>('weekly', [on]).catchError((Object e) => debugPrint('no backup planned')));
+  @override
+  Iterable<String> get receiptIds => ledger.box('receipts').keys;
+  @override
+  Future<void> receiptsBack(List<String> ids) => put((l) => l.box('receipts').addAll({for (final id in ids) id: now}), file: false);
+
   // ---- What the pages ask ----
   @override
   Future<dynamic> ask(String what, [List<Object?> args = const []]) async {
@@ -575,7 +595,11 @@ class AndroidDevice extends LocalDevice {
   @override
   Future<String?> note(String k) => _phone.invokeMethod<String>('note', [k]);
   @override
-  Future<void> setNote(String k, String v) => _phone.invokeMethod('setNote', [k, v]);
+  Future<void> setNote(String k, String v) async {
+    await _phone.invokeMethod('setNote', [k, v]);
+    if (k == 'widget') changed();
+  }
+
   /// Files that another app shared. They are read right away, because Android takes the right to them back once the app closes.
   @override
   Future<List<Picked>> offered() async {
@@ -598,7 +622,7 @@ class AndroidDevice extends LocalDevice {
   Future<void> _widget() async {
     if (await _phone.invokeMethod<bool>('hasWidget') != true) return;
     await listen(this);
-    final w = jsonEncode(widgetDays({...ledger.d, 'dup': matches, 'upcoming': upcomingBills(ledger, payments, _today)}, history, now));
+    final w = jsonEncode(widgetDays({...ledger.d, 'dup': matches, 'upcoming': upcomingBills(ledger, payments, _today)}, history, now, quiet: await note('widget') == 'quiet'));
     if (w == _shownThere) return;
     _shownThere = w;
     await _phone.invokeMethod('widget', [w]);

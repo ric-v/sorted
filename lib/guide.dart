@@ -9,6 +9,7 @@ import 'icons.dart';
 import 'look.dart';
 import 'pages/home.dart' show Enter;
 import 'parts.dart';
+import 'sheets/backup.dart';
 import 'sheets/banks.dart';
 import 'sheets/drive.dart';
 import 'sheets/help.dart';
@@ -222,7 +223,7 @@ class _GuideState extends State<Guide> {
         if (error.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 14), child: Txt(error, color: l.warn)),
         const Note('Search for finance.json in the Google Drive app. If nothing shows, look in your other Google accounts. If you never saved it to Drive, open Sorted on the old phone, go to Setup, Your data, Save a copy, and send the file to yourself. Without the old phone, start new and add your bank statements.', line: 'I cannot find the file', inset: 4),
       ],
-      [_next('Choose the file', d.chooseFile), Btn('Start new instead', _begin, wide: true)],
+      [_next('Choose the file', d.chooseFile), if (d.keepsPapers) Btn('I have a locked backup', () => openBringBack(context), wide: true), Btn('Start new instead', _begin, wide: true)],
       null,
     );
   }

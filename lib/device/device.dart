@@ -11,6 +11,15 @@ typedef Picked = ({String name, Uint8List bytes});
 /// [open] also stands for a phone without any lock, and [refused] for one that was not opened.
 enum Unlocked { open, noLock, refused }
 
+/// What a backup has in it, and how much of that is new here.
+class Found {
+  const Found({this.text = '', this.papers = const {}, this.files = const {}, this.receipts = const {}, this.made = 0, this.payments = 0, this.renewals = 0, this.fresh = 0, this.newPapers = 0});
+  final String text;
+  final Json papers;
+  final Map<String, Uint8List> files, receipts;
+  final int made, payments, renewals, fresh, newPapers;
+}
+
 /// What the screens need from the device: the data, ways to change it, and what the device itself can do.
 ///
 /// On Android the app's own capture service keeps the data. Everywhere else [LocalDevice] does.
@@ -132,6 +141,30 @@ abstract class Device extends ChangeNotifier {
 
   /// Brings the documents of a copy back. Those that are here already stay.
   Future<void> bringPapers() async {}
+
+  // ---- The backup: all of it in one file that only a password opens ----
+  /// Can write one by itself. How that goes is in state['backup'].
+  bool get backsUp => false;
+
+  /// The password of the next backup. Only what it turns into is kept.
+  Future<void> backupPassword(String password) async {}
+
+  /// Lets you choose where it is kept, and makes the first one there.
+  Future<void> backupPlace() async {}
+  Future<void> backupWeekly(bool on) async {}
+
+  /// Makes one now. False when it is worth trying again.
+  Future<bool> backUp() async => true;
+
+  /// Forgets the password and the place. The file that is there stays.
+  Future<void> stopBackup() async {}
+  Future<Uint8List?> pickBackup() async => null;
+
+  /// Opens a backup and compares it with what is here. Changes nothing.
+  Future<Found> lookIn(Uint8List data, String password) async => const Found();
+
+  /// Adds what it has. Nothing here is deleted. False when it could not be saved.
+  Future<bool> bringBack(Found f) async => false;
 
   // ---- Small things to remember, such as the look ----
   Future<String?> note(String k);

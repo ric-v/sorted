@@ -181,7 +181,11 @@ mixin Papers on Device {
   }
 
   /// All documents in one zip. Pictures and PDFs are packed already, so they go in as they are.
-  Future<Uint8List> _pack() async {
+  Future<Uint8List> _pack() async => compute(zipPapers, await papersToPack());
+
+  /// What a copy has in it: the list without passwords, and the files by name.
+  @protected
+  Future<(String, List<(String, Uint8List)>)> papersToPack() async {
     final files = <(String, Uint8List)>[];
     var size = 0;
     for (final x in _papers.values.cast<Json>()) {
@@ -194,7 +198,7 @@ mixin Papers on Device {
     }
     // The password of a PDF stays on the phone.
     final about = {for (final e in _papers.entries) e.key: {...e.value as Json, if (str(e.value as Json, 'pass').isNotEmpty) 'needsPass': true}..remove('pass')};
-    return compute(_zip, (jsonEncode(about), files));
+    return (jsonEncode(about), files);
   }
 
   /// Takes in a copy. What is here already stays, unless the copy has a newer version.
@@ -202,27 +206,37 @@ mixin Papers on Device {
   Future<void> takePapers(Uint8List data) async {
     var n = 0;
     final ok = await _change(() async {
-      final (about, files) = await compute(_unzip, data);
-      final next = {..._papers};
-      for (final e in about.entries) {
-        final x = e.value, had = map(_papers, e.key);
-        if (x is! Map || !_id.hasMatch(e.key) || had != null && whole(had, 'ut') >= whole(x.cast(), 'ut')) continue;
-        final pages = [for (final p in x['pages'] is List ? x['pages'] as List : const []) if (_named.hasMatch('$p') && files.containsKey('$p')) '$p'];
-        if (pages.isEmpty) continue;
-        for (final p in pages) {
-          await Files.writeBytes('$_folder/$p', files[p]!);
-        }
-        next[e.key] = {...x.cast<String, dynamic>(), 'pages': pages, 'pass': ?had?['pass']};
-        n++;
-      }
-      if (n > 0) await _write(next);
+      n = await _takeIn(await compute(unzipPapers, data));
       await _note({'brought': n, 'error': ''});
     });
     if (!ok) await paperProblem('That file is not a copy of your documents. Nothing was changed.');
   }
+
+  /// The same for documents that are unpacked already. False when they could not be saved.
+  @protected
+  Future<bool> bringIn(Json about, Map<String, Uint8List> files) => _change(() => _takeIn((about, files)));
+
+  Future<int> _takeIn((Json, Map<String, Uint8List>) x) async {
+    final (about, files) = x;
+    final next = {..._papers};
+    var n = 0;
+    for (final e in about.entries) {
+      final x = e.value, had = map(_papers, e.key);
+      if (x is! Map || !_id.hasMatch(e.key) || had != null && whole(had, 'ut') >= whole(x.cast(), 'ut')) continue;
+      final pages = [for (final p in x['pages'] is List ? x['pages'] as List : const []) if (_named.hasMatch('$p') && files.containsKey('$p')) '$p'];
+      if (pages.isEmpty) continue;
+      for (final p in pages) {
+        await Files.writeBytes('$_folder/$p', files[p]!);
+      }
+      next[e.key] = {...x.cast<String, dynamic>(), 'pages': pages, 'pass': ?had?['pass']};
+      n++;
+    }
+    if (n > 0) await _write(next);
+    return n;
+  }
 }
 
-Uint8List _zip((String, List<(String, Uint8List)>) x) {
+Uint8List zipPapers((String, List<(String, Uint8List)>) x) {
   final a = Archive()..addFile(ArchiveFile.string('documents.json', x.$1));
   for (final (name, b) in x.$2) {
     a.addFile(ArchiveFile.noCompress('papers/$name', b.length, b));
@@ -230,7 +244,7 @@ Uint8List _zip((String, List<(String, Uint8List)>) x) {
   return ZipEncoder().encodeBytes(a);
 }
 
-(Json, Map<String, Uint8List>) _unzip(Uint8List b) {
+(Json, Map<String, Uint8List>) unzipPapers(Uint8List b) {
   final zip = ZipDecoder().decodeBytes(b), about = zip.findFile('documents.json');
   if (about == null || about.size > 5000000) throw const FormatException('no list');
   final files = <String, Uint8List>{};
